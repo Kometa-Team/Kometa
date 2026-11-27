@@ -404,6 +404,50 @@ def test_cache_disabled_creates_no_directory_until_needed(tmp_path, monkeypatch)
     assert created == []
 
 
+@pytest.mark.parametrize(
+    "data, expected",
+    [
+        ("Tom Hanks", {"name": "Tom Hanks", "style": "bw"}),
+        ({"name": "Tom Hanks"}, {"name": "Tom Hanks", "style": "bw"}),
+        ({"Name": " Tom Hanks ", "STYLE": "Rainier"}, {"name": "Tom Hanks", "style": "rainier"}),
+        ({"name": "Tom Hanks", "style": "1500"}, {"name": "Tom Hanks", "style": "1500"}),
+    ],
+)
+def test_parse_spec(data, expected):
+    assert people_posters_module.parse_spec(data) == expected
+
+
+@pytest.mark.parametrize("data, error", [({"name": ""}, "requires a name"), ({"name": "A", "style": "sepia"}, "invalid"), ({"name": "A", "size": 1}, "unknown attributes")])
+def test_parse_spec_errors(data, error):
+    with pytest.raises(Failed, match=error):
+        people_posters_module.parse_spec(data)
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("https://raw.githubusercontent.com/Kometa-Team/People-Images-bw/master/T/Images/Tom%20Hanks.jpg", {"name": "Tom Hanks", "style": "bw"}),
+        ("https://raw.githubusercontent.com/Kometa-Team/People-Images-diiivoycolor/main/%23/Images/50%20Cent%20(2).jpg", {"name": "50 Cent (2)", "style": "diiivoycolor"}),
+        ("https://raw.githubusercontent.com/Kometa-Team/People-Images-1500/master/T/Images/Tom%20Hanks.jpg", None),
+        ("https://raw.githubusercontent.com/Someone/People-Images-bw/master/T/Images/Tom%20Hanks.jpg", None),
+        ("https://example.com/People-Images-bw/master/T/Images/Tom%20Hanks.jpg", None),
+    ],
+)
+def test_legacy_spec(url, expected):
+    assert people_posters_module.legacy_spec(url) == expected
+
+
+def test_image_for_original_and_transparent_styles(tmp_path):
+    requests = Requests({"Tom Hanks": "sha"})
+    posters = _make(tmp_path, requests, original_repo=TRANSPARENT)
+    original = posters.image({"name": "Tom Hanks", "style": "original"})
+    transparent = posters.image({"name": "Tom Hanks", "style": "transparent"})
+    assert original.is_url and original.location.endswith("/master/T/Images/Tom%20Hanks.png")
+    assert transparent.is_url and transparent.location.startswith(f"https://raw.githubusercontent.com/{TRANSPARENT}/")
+    assert original.compare == transparent.compare == "sha"
+    assert posters.rendered == 0
+
+
 def test_cache_disabled_always_fetches_full_tree(tmp_path):
     requests = Requests()
     _make(tmp_path, requests, cache=None).get("Tom Hanks", "bw")
