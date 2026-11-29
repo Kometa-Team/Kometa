@@ -707,6 +707,9 @@ def start(attrs):
             # Shut down the run's thread pool before closing Cache - no worker may still be touching the SQLite connection during teardown
             if config.thread_pool:
                 config.thread_pool.shutdown(wait=True)
+            people_posters = getattr(config, "PeoplePosters", None)
+            if people_posters:
+                people_posters.finish()
             # Close cache connection to clean up WAL/SHM files
             if config.Cache:
                 config.Cache.close()
@@ -1299,7 +1302,7 @@ def run_collection(config, library, metadata, requested_collections, music_playl
                 if builder.details["delete_below_minimum"] and builder.obj:
                     logger.info("")
                     logger.info(builder.delete())
-                    delete_status = f"Deleted; {delete_status}"
+                    delete_status = f"{'Deleted' if builder.deleted else 'Kept'}; {delete_status}"
                 library.status[str(mapping_name)]["status"] = delete_status
 
             run_item_details = True
