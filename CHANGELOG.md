@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix the `content_rating_*` defaults missing Emby ratings stored with their country in front, such as `GB-15`, `DE-16`, `FSK-16` and `AU-MA15+`. Jellyfin and Emby content-rating collections and filters now also match these ratings in the defaults' form (`gb/15`, `de/16`, `au/MA15+`); filters written in the stored form still match. #3932
 - Fix the item count of an existing Jellyfin or Emby collection after collection operations list the collections without item counts. A collection that gained no item in a run was reported below `minimum_items`, received no detail update, and was deleted with `delete_below_minimum` enabled. With the true count, `limit` and `sync_mode: sync` now apply to an existing collection as they do on Plex.
 - Map the full library during scoped schedule runs so provider-ID playlists retain existing members and do not treat out-of-scope items as missing. #3903
 - Fix library connections that returned HTTP 401 on Jellyfin 12 with legacy authorization disabled by also sending the key in the `Authorization` header.

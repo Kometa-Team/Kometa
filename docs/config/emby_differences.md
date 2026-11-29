@@ -20,7 +20,7 @@ Use `emby_all` for native all-item builders. Supported uses of `plex_all` and `p
 | Collection display order | Native release and alphabetical order are supported. A client's browsing preferences can override that default. |
 | People and metadata-based defaults | Discovery reads credits, classifications, genres, and other metadata stored on Emby. Missing server credits are not inferred from another media server. |
 
-Searches and ordinary collection filters use native catalog and media-source metadata. Missing values do not match, including negative filters; unsupported fields and options produce explicit errors. Classifications are the stored `OfficialRating` values: enabling multiple countries' defaults does not translate them into other classification systems. The [connection reference](jellyfin.md#search-and-filtering-fields) lists supported fields and modifiers.
+Searches and ordinary collection filters use native catalog and media-source metadata. Missing values do not match, including negative filters; unsupported fields and options produce explicit errors. Classifications are the stored `OfficialRating` values. A rating Emby stores with its country in front, such as `GB-15`, `AU-MA15+` or the German `FSK-16`, is also matched in the form the `content_rating` defaults use (`gb/15`, `au/MA15+`, `de/16`), so filters can use either form. Enabling multiple countries' defaults does not translate ratings into other classification systems. The [connection reference](jellyfin.md#search-and-filtering-fields) lists supported fields and modifiers.
 
 ## Tags, overlays, and local state
 

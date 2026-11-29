@@ -32,7 +32,7 @@ New Jellyfin collections are created with locked metadata to prevent automatic m
 
 Actor, director, producer, and writer dynamic collections use the credits stored on the selected server. Their discovery cache is scoped to that server, library, profile/user, and item; credits cached from another server are not reused. Missing crew credits must be populated on Jellyfin or Emby before Kometa can discover and match those people.
 
-Dynamic content-rating, genre, studio, and country collections discover values from the library's native metadata. Content-rating defaults match the stored `OfficialRating`; enabling several countries' rating defaults does not translate a movie's rating into those countries' classification systems.
+Dynamic content-rating, genre, studio, and country collections discover values from the library's native metadata. Content-rating defaults match the stored `OfficialRating`. A rating stored with its country in front, such as `GB-15`, is matched as `gb/15`, the form the defaults use, and filters can use either form. US ratings such as `PG-13` and `TV-MA` are matched as stored. Enabling several countries' rating defaults does not translate a movie's rating into those countries' classification systems.
 
 Audio- and subtitle-language dynamic collections discover language codes from native media streams across all reported versions, including external subtitle tracks. Track details are reused during the run. Tracks without a language code are omitted.
 

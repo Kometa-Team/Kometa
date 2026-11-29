@@ -45,7 +45,8 @@ def values(item, field):
         return [normalize_language(track["language"]) for version in data.get("versions") or [] for track_field in track_fields for track in version.get(track_field) or [] if isinstance(track.get("language"), str) and track["language"].strip()]
     if field == "content_rating":
         rating = data.get(field)
-        return [rating.strip()] if isinstance(rating, str) and rating.strip() else []
+        ratings = [rating] if isinstance(rating, str) else rating if isinstance(rating, list) else []
+        return [value.strip() for value in ratings if isinstance(value, str) and value.strip()]
     if field in ("actor", "director", "writer", "producer"):
         return data.get(field) or [person.tag for person in getattr(item, f"{field}s", [])]
     overlay = data.get("overlay_summary") or {}
