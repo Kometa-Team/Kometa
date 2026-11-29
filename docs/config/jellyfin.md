@@ -120,8 +120,18 @@ libraries:
 | `user`       | User id for catalog and playlist calls. Omit to use the first administrator.                        | Any user id                                                  |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `timeout`    | Timeout for server communication, in seconds.                                                        | Integer, e.g. **`60`**                                       |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `verify_ssl` | Enable or disable SSL verification for this server.                                                 | `true`, `false`, or leave **blank**                          |  :fontawesome-solid-circle-xmark:{ .red }  |
+| `collection_scope` | How libraries on this server share collections that have the same name. See [Collections shared between libraries](#collections-shared-between-libraries). | **`shared`** or `library` |  :fontawesome-solid-circle-xmark:{ .red }  |
 
 </div>
+
+### Collections shared between libraries
+
+Jellyfin and Emby collections belong to the whole server, not to one library: a collection can hold items from any library, and the server allows only one collection with each name. When two libraries on the same server use the same collection name, such as `IMDb Popular` from the `imdb` default in both a movie and a TV library, `collection_scope` decides what happens:
+
+* **`shared`** (the default): the libraries share one collection. Each library only adds and removes its own items in it, so a TV run never removes the movies. When a library would delete the collection, for example because it's below `minimum_items`, only that library's items are removed; the collection is deleted when no other library's items are left in it. The collection's poster, summary and sort title are shared, so the last library to run sets them.
+* **`library`**: each library keeps its own collection, named after the library, for example `IMDb Popular (Movies)` and `IMDb Popular (TV)`. Kometa still matches and reports these collections by their configured name. It records which library a collection belongs to in its provider IDs, under `KometaLibrary`, and ignores collections that belong to another library. Collections created before you switch to `library`, under the plain name, are left as they are.
+
+To give each library's collections different names instead, set the `name_<key>` template variables of the defaults.
 
 Libraries that omit `server` keep using `plex`.
 
