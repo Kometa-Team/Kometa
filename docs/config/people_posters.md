@@ -33,6 +33,8 @@ people_posters:
 * Any collection or playlist can use the [`people_poster`](../files/updates.md#artwork-sources) attribute.
 * A `url_poster` pointing at one of the old styled repositories, such as `https://raw.githubusercontent.com/Kometa-Team/People-Images-rainier/master/T/Images/Tom%20Hanks.jpg`, is generated locally in the same style instead of being downloaded, in collections, playlists and metadata files.
 
+If a poster can't be generated, for example because GitHub can't be reached, Kometa uses the same person's published poster from the `People-Images-<style>` repository for that run. A person with no image in the repositories falls back to the next poster source, such as their TMDb profile photo.
+
 ## How the cache works
 
 Generated posters are saved in `cache/people_posters/<style>/<first letter>/<name>.jpg` next to your config file, and the cache database records which source image and which version of the poster artwork each one was made from.

@@ -214,6 +214,9 @@ or playlist name, or `name_mapping` when set.
     `People-Images-<style>` repositories are [generated locally](../config/people_posters.md)
     rather than downloaded. If the person has no image, Kometa logs a warning and
     falls back to the next poster source, such as the profile from `tmdb_person`.
+    If the poster can't be generated for another reason, such as GitHub being
+    unreachable, Kometa uses the published poster from the `People-Images-<style>`
+    repository instead.
     If the run's `render_limit` has been reached, the current poster is left
     unchanged and the new one is generated on a later run.
 

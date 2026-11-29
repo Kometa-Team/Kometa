@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from modules.people_posters import Missing
 from modules.poster import ImageData
 from modules.util import Failed
 from tests.factories import make_builder, make_image_requests, make_plex
@@ -20,10 +21,15 @@ class Generator:
         self.tmp_path = tmp_path
         self.specs = []
 
+    def repo_url(self, spec):
+        return f"https://raw.githubusercontent.com/Kometa-Team/People-Images-{spec['style']}/master/T/Images/Tom%20Hanks.jpg"
+
     def image(self, spec):
         self.specs.append(spec)
         if self.result == "missing":
-            raise Failed(f"People Posters Error: No image for {spec['name']}")
+            raise Missing(f"People Posters Error: No image for {spec['name']}")
+        if self.result == "unavailable":
+            raise Failed("People Posters Error: The file list for Kometa-Team/People-Images-transparent-1500 is unavailable this run")
         if self.result == "limit":
             return None
         if self.result == "url":
@@ -40,6 +46,10 @@ def logger(monkeypatch):
     monkeypatch.setattr("modules.library.logger", test_logger)
     monkeypatch.setattr("modules.builder.logger", test_logger)
     return test_logger
+
+
+def _head(mock_head, status_code=200):
+    mock_head.return_value = SimpleNamespace(status_code=status_code, headers={"Content-Type": "image/jpeg"})
 
 
 def _library(generator):
@@ -89,11 +99,42 @@ def test_legacy_url_untouched_when_people_posters_unavailable(logger):
     assert image.attribute == "url_poster" and image.location == LEGACY_URL
 
 
-def test_people_poster_skipped_when_people_posters_unavailable(logger):
-    library, _, _ = _library(None)
+def test_people_poster_uses_published_poster_when_people_posters_unavailable(logger):
+    library, _, mock_head = _library(None)
+    _head(mock_head)
     image = library.pick_image("Tom Hanks", {"people_poster": {"name": "Tom Hanks", "style": "bw"}, "tmdb_person": TMDB_URL}, False, False, None)
-    assert image.attribute == "tmdb_person"
-    logger.error.assert_called_once()
+    assert image.attribute == "people_poster" and image.is_url
+    assert image.location == "https://raw.githubusercontent.com/Kometa-Team/People-Images-bw/master/T/Images/Tom%20Hanks.jpg"
+
+
+def test_generation_failure_uses_published_poster(logger):
+    library, _, mock_head = _library(Generator("unavailable"))
+    _head(mock_head)
+    image = library.pick_image("Tom Hanks", {"people_poster": {"name": "Tom Hanks", "style": "rainier"}, "tmdb_person": TMDB_URL}, False, False, None)
+    assert image.attribute == "people_poster" and image.is_url
+    assert image.location == "https://raw.githubusercontent.com/Kometa-Team/People-Images-rainier/master/T/Images/Tom%20Hanks.jpg"
+    assert "using Tom Hanks's published People Poster" in logger.warning.call_args.args[0]
+
+
+def test_generation_failure_keeps_legacy_url(logger):
+    library, _, mock_head = _library(Generator("unavailable"))
+    _head(mock_head)
+    image = library.pick_image("Tom Hanks", {"url_poster": LEGACY_URL, "tmdb_person": TMDB_URL}, False, False, None)
+    assert image.location == LEGACY_URL and image.is_url
+    assert mock_head.call_args.args[0] == LEGACY_URL
+
+
+def test_generation_failure_without_published_poster_falls_back_to_tmdb(logger):
+    library, _, mock_head = _library(Generator("unavailable"))
+    _head(mock_head, 404)
+    image = library.pick_image("Tom Hanks", {"people_poster": {"name": "Tom Hanks", "style": "bw"}, "tmdb_person": TMDB_URL}, False, False, None)
+    assert image.attribute == "tmdb_person" and image.location == TMDB_URL
+
+
+def test_missing_person_does_not_try_published_poster(logger):
+    library, _, mock_head = _library(Generator("missing"))
+    library.pick_image("Tom Hanks", {"people_poster": {"name": "Tom Hanks", "style": "bw"}, "tmdb_person": TMDB_URL}, False, False, None)
+    mock_head.assert_not_called()
 
 
 def test_original_style_uses_url_path(logger):

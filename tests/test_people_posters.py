@@ -437,6 +437,25 @@ def test_legacy_spec(url, expected):
     assert people_posters_module.legacy_spec(url) == expected
 
 
+@pytest.mark.parametrize(
+    "spec, expected",
+    [
+        ({"name": "Tom Hanks", "style": "signature"}, "https://raw.githubusercontent.com/Kometa-Team/People-Images-signature/master/T/Images/Tom%20Hanks.jpg"),
+        ({"name": "50 Cent", "style": "bw"}, "https://raw.githubusercontent.com/Kometa-Team/People-Images-bw/master/5/Images/50%20Cent.jpg"),
+        ({"name": "'Weird Al' Yankovic", "style": "bw"}, "https://raw.githubusercontent.com/Kometa-Team/People-Images-bw/master/%27/Images/%27Weird%20Al%27%20Yankovic.jpg"),
+        ({"name": "Tom Hanks", "style": "original"}, f"https://raw.githubusercontent.com/{ORIGINAL}/HEAD/T/Images/Tom%20Hanks.jpg"),
+        ({"name": "Tom Hanks", "style": "transparent"}, f"https://raw.githubusercontent.com/{TRANSPARENT}/HEAD/T/Images/Tom%20Hanks.png"),
+    ],
+)
+def test_repo_url(spec, expected):
+    assert people_posters_module.repo_url(spec) == expected
+
+
+def test_missing_person_raises_missing(tmp_path):
+    with pytest.raises(people_posters_module.Missing):
+        _make(tmp_path, Requests()).get("Meryl Streep", "bw")
+
+
 def test_image_for_original_and_transparent_styles(tmp_path):
     requests = Requests({"Tom Hanks": "sha"})
     posters = _make(tmp_path, requests, original_repo=TRANSPARENT)

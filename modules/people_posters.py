@@ -61,6 +61,21 @@ def parse_spec(data, source="People Poster"):
     return {"name": str(name).strip(), "style": style}
 
 
+class Missing(Failed):
+    """Raised when a person has no image in a People Images repository, so no published poster exists for them either."""
+
+
+def repo_url(spec, original_repo=DEFAULT_ORIGINAL_REPO, transparent_repo=DEFAULT_TRANSPARENT_REPO, branch="HEAD"):
+    """Returns the URL of the poster for a parsed ``people_poster`` spec in the published People Images repositories, used when it can't be generated."""
+    name, style = spec["name"], spec["style"]
+    path = quote(f"{unicodedata.normalize('NFC', name)[:1].upper()}/Images/{name}")
+    if style in ORIGINAL_STYLES:
+        return f"{raw_url}/{original_repo}/{branch}/{path}.jpg"
+    if style in TRANSPARENT_STYLES:
+        return f"{raw_url}/{transparent_repo}/{branch}/{path}.png"
+    return f"{raw_url}/Kometa-Team/People-Images-{style}/master/{path}.jpg"
+
+
 def legacy_spec(url):
     """Returns the person and style of a ``People-Images-<style>`` poster URL, which Kometa now generates locally."""
     match = LEGACY_URL_RE.match(str(url))
@@ -214,7 +229,7 @@ class PeoplePosters:
                     return entry
         with self._lock:
             self.missing += 1
-        raise Failed(f"People Posters Error: No image for {name} in {repo}")
+        raise Missing(f"People Posters Error: No image for {name} in {repo}")
         return entry
 
     def original_url(self, name):
@@ -232,6 +247,9 @@ class PeoplePosters:
             path, sha = self._lookup(self.transparent_repo, name)
             return ImageData("people_poster", f"{raw_url}/{self.transparent_repo}/{self.branch}/{quote(path)}", prefix=f"{name}'s ", compare=sha)
         return self.get(name, style)
+
+    def repo_url(self, spec):
+        return repo_url(spec, self.original_repo, self.transparent_repo, self.branch)
 
     def _source_path(self, sha):
         return os.path.join(self.cache_dir, "_source", sha[:2], f"{sha}.png")
