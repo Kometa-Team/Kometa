@@ -103,6 +103,27 @@ class TestMDbObj:
         assert not m.ratings_valid
         assert any("response will not be cached" in message for message in logger.warning_messages)
 
+    @pytest.mark.parametrize("unscored", [-1, "-1", -1.0])
+    def test_unscored_minus_one_is_missing_not_invalid(self, unscored, monkeypatch):
+        """MDBList returns -1 for a score it doesn't have yet (#3935)."""
+        from modules.mdblist import MDbObj
+
+        logger = FakeLogger()
+        monkeypatch.setattr("modules.mdblist.logger", logger)
+
+        m = MDbObj({**self._BASE, "score": unscored, "score_average": unscored, "ratings": [{"source": "imdb", "value": 7.5}, {"source": "tomatoes", "value": unscored}]})
+
+        assert m.ratings_valid
+        assert (m.score, m.average, m.tomatoes_rating) == (None, None, None)
+        assert m.imdb_rating == 7.5
+        assert logger.warning_messages == []
+
+    def test_other_negative_scores_stay_invalid(self, monkeypatch):
+        from modules.mdblist import MDbObj
+
+        monkeypatch.setattr("modules.mdblist.logger", FakeLogger())
+        assert not MDbObj({**self._BASE, "score": -2}).ratings_valid
+
     def test_missing_provider_ratings_are_not_treated_as_invalid(self):
         from modules.mdblist import MDbObj
 
@@ -292,6 +313,22 @@ class TestMDBList:
         assert result[101].title == "Cached"
         adapter._request.assert_not_called()
         adapter.cache.update_mdb.assert_not_called()
+
+    def test_unscored_response_is_cached(self, adapter, monkeypatch):
+        """A -1 score means MDBList has no score yet; the response is cached so it isn't requested again every run (#3935)."""
+        logger = FakeLogger()
+        monkeypatch.setattr("modules.mdblist.logger", logger)
+        adapter.cache.query_mdb.return_value = ({}, None)
+        adapter._request = MagicMock(return_value=([{"id": 101, "imdb_id": "tt101", "title": "Tony Awards", "score": -1, "ratings": [{"source": "imdb", "value": 7.1}]}], {}))
+
+        result = adapter.get_items("tmdb", "movie", [101])
+
+        assert result[101].score is None and result[101].imdb_rating == 7.1
+        adapter.cache.update_mdb.assert_called_once()
+        assert logger.warning_messages == []
+        adapter._request.reset_mock()
+        assert adapter.get_items("tmdb", "movie", [101])[101].imdb_rating == 7.1
+        adapter._request.assert_not_called()
 
     def test_invalid_response_is_returned_but_not_cached_in_memory_or_sqlite(self, adapter, monkeypatch):
         monkeypatch.setattr("modules.mdblist.logger", FakeLogger())
@@ -671,6 +708,6 @@ def test_invalid_score_warning_identifies_movie(monkeypatch, data, identity):
 
     logger = FakeLogger()
     monkeypatch.setattr("modules.mdblist.logger", logger)
-    MDbObj({**data, "score": -1})
+    MDbObj({**data, "score": -2})
     assert len(logger.warning_messages) == 1
-    assert f"Example Movie ({identity}): score rating value -1" in logger.warning_messages[0]
+    assert f"Example Movie ({identity}): score rating value -2" in logger.warning_messages[0]
