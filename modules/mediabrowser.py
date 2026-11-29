@@ -36,6 +36,9 @@ logger = util.logger
 LIBRARY_TYPES = {"movies": "Movie", "movie": "Movie", "tvshows": "Show", "tv": "Show"}
 ITEM_TYPES = {"Movie": "movie", "Series": "show", "Season": "season", "Episode": "episode", "BoxSet": "collection", "Playlist": "playlist"}
 COLLECTION_FIELDS = "ProviderIds,Overview,Tags,Genres,Studios,SortName,ImageTags,Path,LockedFields,ChildCount,RecursiveItemCount,Settings"
+# Returned by Jellyfin 12 on GET but not accepted on POST /Items/{id}
+READ_ONLY_ITEM_FIELDS = ("Trickplay",)
+
 ITEM_FIELDS = (
     "ProviderIds,Genres,Studios,ProductionLocations,People,Overview,Tags,DateCreated,ProductionYear,PremiereDate,"
     "CommunityRating,CriticRating,OfficialRating,ChildCount,RecursiveItemCount,SortName,ImageTags,LockedFields,Path,"
@@ -315,6 +318,10 @@ class MediaBrowserClient:
             raise util.CollectionNotFound(f"{self.server.type_label} Error: Collection {item_id} not found")
         return rows[0]
 
+    @staticmethod
+    def _item_update_body(item):
+        return {key: value for key, value in item.items() if key not in READ_ONLY_ITEM_FIELDS}
+
     def update_item(self, item_id, fields, current=None):
         queue = getattr(self, "_metadata_write_queue", None)
         if queue is not None:
@@ -326,7 +333,7 @@ class MediaBrowserClient:
         current = self.get_item(item_id)
         current.update(fields)
         current["Id"] = str(item_id)
-        self.request("POST", f"/Items/{_path_id(item_id)}", json_body=current)
+        self.request("POST", f"/Items/{_path_id(item_id)}", json_body=self._item_update_body(current))
         return current
 
     def update_user_data(self, item_id, fields, current=None):
@@ -397,7 +404,7 @@ class MediaBrowserClient:
                         payload = edits[kind]
                         try:
                             if kind == "metadata":
-                                self.request("POST", f"/Items/{_path_id(item_id)}", json_body=payload)
+                                self.request("POST", f"/Items/{_path_id(item_id)}", json_body=self._item_update_body(payload))
                             elif self.server.type_name == "emby":
                                 self.request("POST", f"/Users/{_path_id(self.ensure_user())}/Items/{_path_id(item_id)}/UserData", json_body=payload)
                             else:

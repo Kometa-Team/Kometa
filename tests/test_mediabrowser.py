@@ -2539,3 +2539,30 @@ def test_client_drops_the_credential_on_a_server_redirect(monkeypatch: pytest.Mo
     client.request("GET", "/System/Info")
     assert [request.headers.get("X-Emby-Token") for request in adapter.requests] == ["token", None]
     assert len(patch_util_logger.warning_messages) == 1
+
+
+def _item_with_trickplay() -> dict:
+    return {"Id": "movie-1", "Name": "Film", "Tags": [], "Trickplay": {"abc123": {"320": {"Width": 320, "Height": 180}}}}
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_item_update_does_not_send_the_read_only_trickplay_field(monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
+    # Jellyfin 12 answers 500 when the POST body repeats the Trickplay block it returned on GET.
+    client = MediaBrowserClient(_server(kind))
+    sent: list[dict] = []
+    monkeypatch.setattr(client, "get_item", lambda item_id: _item_with_trickplay())
+    monkeypatch.setattr(client, "request", lambda method, path, **kwargs: sent.append({"method": method, "path": path, "json": kwargs["json_body"]}))
+    updated = client.update_item("movie-1", {"Tags": ["Overlay"]})
+    assert sent == [{"method": "POST", "path": "/Items/movie-1", "json": {"Id": "movie-1", "Name": "Film", "Tags": ["Overlay"]}}]
+    assert "Trickplay" in updated
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_batched_item_updates_do_not_send_the_read_only_trickplay_field(monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
+    client = MediaBrowserClient(_server(kind))
+    sent: list[dict] = []
+    monkeypatch.setattr(client, "get_item", lambda item_id: _item_with_trickplay())
+    monkeypatch.setattr(client, "request", lambda method, path, **kwargs: sent.append({"method": method, "path": path, "json": kwargs["json_body"]}))
+    with client.batch_metadata_updates():
+        client.update_item("movie-1", {"Tags": ["Overlay"]})
+    assert sent == [{"method": "POST", "path": "/Items/movie-1", "json": {"Id": "movie-1", "Name": "Film", "Tags": ["Overlay"]}}]
