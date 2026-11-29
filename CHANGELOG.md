@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add a built-in People Poster renderer that recreates the BW, Diiivoy, Diiivoycolor, Rainier and Signature styles at 1000 × 1500 from a transparent person image, with bundled artwork and fonts, as groundwork for generating these posters locally instead of downloading them from the per-style People-Images repositories. Diiivoycolor and Rainier now always keep the subject's color. Adds the `fonttools` and `uharfbuzz` dependencies.
+- Add a persistent People Poster cache in `cache/people_posters` next to the config file, configured with the new `people_posters` mapping (`original_repo`, `transparent_repo`, `branch`, `prune_days`, `render_limit`). Kometa reads each source repository's file list from GitHub one letter folder at a time, only for the folders a run needs and only when a folder has changed, reuses a cached poster until its source image or the style's artwork changes, caps how many posters are generated per run, and removes posters left unused for `prune_days`.
+- Generate People Posters for the `actor`, `director`, `producer` and `writer` defaults locally instead of downloading them from the per-style People-Images repositories, and add the `people_poster` collection and playlist attribute (`name` and `style`). `url_poster` values that point at a `People-Images-<style>` repository are generated locally too. A per-person `url_poster_<<key>>` template variable still overrides the generated poster, and `style: original` uses the plain photograph. When a poster can't be generated, for example because GitHub can't be reached, the published People-Images poster is used for that run.
 - Add the `unused_assets_report` library operation, which writes a YAML list of asset files and folders that no item, collection or playlist uses, checking every library that shares the asset directories and never changing them.
 - Support Silo collection promotion with `visible_library`, `visible_home`, and `visible_shared` using native section rows and acting-profile overrides, with optional multi-server promotion validation cases.
 - Sinhala (Sri Lanka), Southern Soho (Lesotho), Armenian (Armenia), and Dzongkha (Bhutan) added to defaults > overlays > languages
@@ -26,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fix Jellyfin and Emby libraries that use the same collection name removing each other's items from the shared server-wide collection, or deleting it. Each library now only adds, removes and counts its own items in a shared collection, and deletes it only when no other library's items remain. The new `collection_scope: library` server setting gives each library its own collection instead, named after the library. #3920
+- Fix Jellyfin 12 rejecting item updates with HTTP 500 for items that have trickplay images. Item updates on Jellyfin and Emby no longer send back read-only fields (`Trickplay`, `MediaSources`, `MediaStreams`, `Chapters`, `ImageBlurHashes`, `UserData`) or Kometa's internal fields. One item failing to get the `Overlay` label no longer stops the rest from being labeled. #3919
+- Fix the People-Images poster of the `actor`, `director`, `producer` and `writer` defaults for people whose name starts with a digit or punctuation, such as 50 Cent. The `key_name_first_letter` template variable is now the name's first character uppercased, matching the repositories' folders, instead of `#`.
 - Fix the item count of an existing Jellyfin or Emby collection after collection operations list the collections without item counts. A collection that gained no item in a run was reported below `minimum_items`, received no detail update, and was deleted with `delete_below_minimum` enabled. With the true count, `limit` and `sync_mode: sync` now apply to an existing collection as they do on Plex.
 - Map the full library during scoped schedule runs so provider-ID playlists retain existing members and do not treat out-of-scope items as missing. #3903
 - Fix library connections that returned HTTP 401 on Jellyfin 12 with legacy authorization disabled by also sending the key in the `Authorization` header.
@@ -68,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Avoid Jellyfin playback-state aggregation when reloading collection metadata during collection operations.
 - Use lightweight pages for Jellyfin/Emby collection listings to avoid repeated expensive metadata timeouts, and stop collection creation when an existence lookup fails.
 - Skip `docker-bake.hcl` in Docker source integrity scans while continuing to verify it in source checkouts.
+- Fix the IMDb option of library operations, IMDb overlay ratings and IMDb rating filters on Jellyfin, Emby and Silo libraries, which stopped the library with `no attribute 'prefetch_imdb'`. #3925
 
 ### Security
 

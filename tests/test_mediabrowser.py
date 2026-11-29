@@ -1470,6 +1470,18 @@ def test_movie_provider_lookup_preserves_native_tvdb_id(kind):
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_prefetch_imdb_batches_provider_ids_for_jellyfin_and_emby(kind):
+    session = FakeSession([])
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    library.config = SimpleNamespace(IMDb=MagicMock())
+    movie = MediaBrowserItem({"Id": "movie", "Type": "Movie", "ProviderIds": {"Imdb": "tt1"}}, library)
+    episode = MediaBrowserItem({"Id": "episode", "Type": "Episode", "ProviderIds": {"Imdb": "tt2"}}, library)
+    library.prefetch_imdb([movie, episode], ratings=True, genres=True)
+    library.config.IMDb.cache_library_ratings.assert_called_once_with(["tt1"])
+    library.config.IMDb.cache_library_genres.assert_called_once_with(["tt1"])
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("duplicate,expected", [(True, ["group"]), (False, ["single"])])
 def test_duplicate_search_filters_actual_media_versions_before_split(kind, duplicate, expected):
     rows = [
@@ -2715,3 +2727,55 @@ def test_library_scope_reads_emby_lowercased_owner_key():
     assert state.boxsets["box"]["ProviderIds"] == {"kometalibrary": "shows"}
     movies = _scoped_library(state, "movies", MOVIES, "library", kind="emby")
     assert movies.get_all_collections() == []
+READ_ONLY_DTO = {
+    "Trickplay": {"src": {"320": {"Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 100, "Interval": 10000, "Bandwidth": 1}}},
+    "MediaSources": [{"Id": "src"}],
+    "MediaStreams": [{"Type": "Video"}],
+    "Chapters": [{"StartPositionTicks": 0}],
+    "ImageBlurHashes": {"Primary": {"tag": "hash"}},
+    "UserData": {"Played": True},
+    "_kometa_collections": ["Example"],
+}
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_metadata_update_omits_read_only_fields(kind):
+    """Jellyfin 12 answers 500 when POST /Items/{id} echoes the read-only Trickplay field (#3919)."""
+    session = FakeSession([FakeResponse({"Id": "558", "Name": "Star Trek", "Overview": "Old", "Tags": ["Old"], **READ_ONLY_DTO}), FakeResponse(None, status_code=204)])
+    client = MediaBrowserClient(_server(kind), session=session)
+    returned = client.update_item("558", {"Overview": "New"})
+    assert session.calls[1]["json"] == {"Id": "558", "Name": "Star Trek", "Overview": "New", "Tags": ["Old"]}
+    assert returned["Trickplay"] == READ_ONLY_DTO["Trickplay"]
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_metadata_batch_omits_read_only_fields(kind):
+    from modules.native_metadata import apply_edit
+
+    session = FakeSession([FakeResponse(None, status_code=204), FakeResponse(None, status_code=204)])
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    item = MediaBrowserItem({"Id": "movie", "Type": "Movie", "Name": "Movie", "Overview": "Keep", "Tags": [], **READ_ONLY_DTO}, library)
+    with library.batch_metadata_updates():
+        apply_edit(library, item, tags={"label": (["Overlay"], [])})
+    metadata = session.calls[0]["json"]
+    assert metadata["Tags"] == ["Overlay"] and metadata["Overview"] == "Keep" and metadata["Name"] == "Movie"
+    assert not set(metadata) & set(READ_ONLY_DTO)
+
+
+def test_batch_add_label_continues_after_a_failed_item(monkeypatch):
+    logger = MagicMock()
+    monkeypatch.setattr(browser_module, "logger", logger)
+    library = _library(MediaBrowserClient(_server(), session=FakeSession([])))
+    items = [MediaBrowserItem({"Id": str(i), "Type": "Movie", "Name": f"Movie {i}", "Tags": []}, library) for i in range(3)]
+    labeled = []
+
+    def edit_tags(attr, item, add_tags=None, do_print=True):
+        if item.ratingKey == "1":
+            raise Failed("Jellyfin Error: POST /Items/1 failed: 500 Error processing request")
+        labeled.append(item.ratingKey)
+
+    monkeypatch.setattr(library, "edit_tags", edit_tags)
+    library.batch_add_label(items, "Overlay")
+    assert labeled == ["0", "2"]
+    assert any("Movie 1" in call.args[0] for call in logger.error.call_args_list)
+    assert any("1 items didn't get the Overlay label" in call.args[0] for call in logger.warning.call_args_list)
