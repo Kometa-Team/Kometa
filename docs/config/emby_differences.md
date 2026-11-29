@@ -18,6 +18,7 @@ Use `emby_all` for native all-item builders. Supported uses of `plex_all` and `p
 | Collection visibility and Plex collection modes | They have no native equivalent. Shared mass collection-mode settings warn and skip. |
 | Collection sort title | Kometa writes `ForcedSortName` and `SortName`, locks `SortName`, and verifies the saved result. Existing unrelated locks remain. |
 | Collection display order | Native release and alphabetical order are supported. A client's browsing preferences can override that default. |
+| TV network defaults | Emby stores networks and production companies together in `Studios`, with no separate network field, so `network` dynamic collections and the `network` default are not supported. Use the `studio` default, or `type: studio` with an `include` list of networks. |
 | People and metadata-based defaults | Discovery reads credits, classifications, genres, and other metadata stored on Emby. Missing server credits are not inferred from another media server. |
 
 Searches and ordinary collection filters use native catalog and media-source metadata. Missing values do not match, including negative filters; unsupported fields and options produce explicit errors. Classifications are the stored `OfficialRating` values: enabling multiple countries' defaults does not translate them into other classification systems. The [connection reference](jellyfin.md#search-and-filtering-fields) lists supported fields and modifiers.
