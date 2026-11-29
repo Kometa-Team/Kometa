@@ -1490,6 +1490,10 @@ class ConfigFile:
                 "db_cache": check_for_attribute(self.data, "db_cache", parent="plex", var_type="int", default_is_none=True),
             }
             for attr in ["clean_bundles", "empty_trash", "optimize"]:
+                if not isinstance(self.data.get("plex"), dict):
+                    # No global plex block, as in a config whose libraries all use media_servers: nothing to check or warn about (#3936).
+                    self.general["plex"][attr] = False
+                    continue
                 try:
                     self.general["plex"][attr] = check_for_attribute(self.data, attr, parent="plex", var_type="bool", default=False, throw=True)
                 except Failed as e:

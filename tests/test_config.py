@@ -1419,3 +1419,35 @@ plex:
     assert [list(playlist_file.playlists) for playlist_file in config.playlist_files] == [["Daily Mix"]]
     assert [list(playlist_file.playlists) for playlist_file in config.unscheduled_playlist_files] == [["Weekly Mix"]]
     assert config.incomplete_playlist_files == []
+
+
+def test_no_plex_maintenance_warnings_without_a_plex_block(tmp_path, monkeypatch):
+    """A config whose libraries all use media_servers has nothing to warn about for clean_bundles, empty_trash or optimize (#3936)."""
+    monkeypatch.setattr(config_module, "Emby", lambda *args, **kwargs: _library_double(args[1]["mapping_name"]))
+    config = make_config(
+        tmp_path,
+        config_yaml="""
+settings:
+  cache: false
+libraries:
+  Films:
+    server: Cinema
+    collection_files: []
+tmdb:
+  apikey: fake-tmdb-key
+media_servers:
+  Cinema:
+    type: emby
+    url: http://localhost:8096
+    token: emby-token
+""",
+    )
+    assert not [message for message in config_module.logger.warning_messages if message.startswith("Config Warning: plex sub-attribute")]
+    assert {attr: config.general["plex"][attr] for attr in ("clean_bundles", "empty_trash", "optimize")} == {"clean_bundles": False, "empty_trash": False, "optimize": False}
+
+
+def test_plex_block_without_maintenance_settings_still_warns(tmp_path):
+    make_config(tmp_path)
+    warnings = config_module.logger.warning_messages
+    for attr in ("clean_bundles", "empty_trash", "optimize"):
+        assert any(message.startswith(f"Config Warning: plex sub-attribute {attr} not found using False as default") for message in warnings)
