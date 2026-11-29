@@ -52,7 +52,22 @@ TAG_FIELDS = {"genre": "Genres", "studio": "Studios", "label": "Tags", "labels":
 # defaults and Plex use "gb/15" (#3932). These values have a country-like prefix but are US ratings or Kometa's own, and stay as they are.
 COUNTRY_RATING = re.compile(r"^([A-Za-z]{2})-(.+)$")
 COUNTRY_RATING_EXCEPTIONS = {"PG-13", "NC-17", "MA-17"}
+# Jellyfin and Emby collections belong to the whole server, not one library, and the server allows only one collection per name (#3920).
+# shared: libraries using the same collection name share one collection, and each manages only its own items in it.
+# library: each library keeps its own collection, named "<name> (<library>)" and recorded under this ProviderIds key with the library's ID.
+COLLECTION_SCOPES = ("shared", "library")
+COLLECTION_OWNER_KEY = "KometaLibrary"
 LOCK_FIELDS = {"Genres": "Genres", "Studios": "Studios", "Tags": "Tags", "Name": "Name", "Overview": "Overview", "OfficialRating": "OfficialRating"}
+# Item fields the server returns but never reads from POST /Items/{id}. Jellyfin 12 can't even deserialize Trickplay on input and answers 500 (#3919).
+READ_ONLY_ITEM_FIELDS = frozenset({"Trickplay", "MediaSources", "MediaStreams", "Chapters", "ImageBlurHashes", "UserData"})
+
+
+def _item_update_body(item):
+    """Returns an item DTO without read-only fields or Kometa's own ``_`` keys, for POST /Items/{id}.
+
+    The server replaces every editable field from the body, so editable fields are all kept: leaving one out would clear it.
+    """
+    return {key: value for key, value in item.items() if key not in READ_ONLY_ITEM_FIELDS and not str(key).startswith("_")}
 
 
 def _browser_capabilities():
@@ -112,9 +127,13 @@ class JellyfinMediaServer(MediaServer):
     type_name = "jellyfin"
     type_label = "Jellyfin"
 
-    def __init__(self, url, token, timeout=60, verify_ssl=None, db_cache=None, name=None, user_id=None):
+    def __init__(self, url, token, timeout=60, verify_ssl=None, db_cache=None, name=None, user_id=None, collection_scope=None):
         super().__init__(url=url, token=token, timeout=timeout, verify_ssl=verify_ssl, db_cache=db_cache, name=name)
         self.user_id = str(user_id).strip() if user_id else None
+        scope = "shared" if collection_scope is None else str(collection_scope).strip().lower()
+        if scope not in COLLECTION_SCOPES:
+            raise Failed(f"Config Error: {self.type_label} collection_scope must be one of {', '.join(COLLECTION_SCOPES)}, not {collection_scope}")
+        self.collection_scope = scope
 
     @property
     def capabilities(self) -> CapabilityMatrix:
@@ -130,6 +149,7 @@ class JellyfinMediaServer(MediaServer):
             verify_ssl=server_config.get("verify_ssl"),
             name=name,
             user_id=user_id if user_id is not None else server_config.get("user"),
+            collection_scope=server_config.get("collection_scope"),
         )
 
 
@@ -331,7 +351,7 @@ class MediaBrowserClient:
         current = self.get_item(item_id)
         current.update(fields)
         current["Id"] = str(item_id)
-        self.request("POST", f"/Items/{_path_id(item_id)}", json_body=current)
+        self.request("POST", f"/Items/{_path_id(item_id)}", json_body=_item_update_body(current))
         return current
 
     def update_user_data(self, item_id, fields, current=None):
@@ -402,7 +422,7 @@ class MediaBrowserClient:
                         payload = edits[kind]
                         try:
                             if kind == "metadata":
-                                self.request("POST", f"/Items/{_path_id(item_id)}", json_body=payload)
+                                self.request("POST", f"/Items/{_path_id(item_id)}", json_body=_item_update_body(payload))
                             elif self.server.type_name == "emby":
                                 self.request("POST", f"/Users/{_path_id(self.ensure_user())}/Items/{_path_id(item_id)}/UserData", json_body=payload)
                             else:
@@ -617,7 +637,33 @@ class MediaBrowserItem(NativeItemMetadata):
 
 
 class MediaBrowserCollection(MediaBrowserItem):
-    pass
+    def apply(self, data):
+        super().apply(data)
+        # With collection_scope: library, this library's collections are named "<name> (<library>)" on the server, but Kometa matches, reports and
+        # compares them by the configured name.
+        library = self.library
+        if getattr(library, "collection_scope", None) == "library" and library._collection_owner(self) == str(library.library_id):
+            suffix = library._library_suffix()
+            if self.title.endswith(suffix):
+                self.title = self.title[: -len(suffix)]
+
+    @property
+    def childCount(self):
+        """The number of items in the collection; with ``collection_scope: shared``, only the running library's items (#3920).
+
+        The builder's ``minimum_items`` check and the ``delete_collections`` ``less`` condition read this, so they count what this library manages.
+        """
+        library = self.library
+        if getattr(library, "collection_scope", None) != "shared" or not self.ratingKey:
+            return self._server_child_count
+        if getattr(self, "_library_child_count", None) is None:
+            self._library_child_count = len(library._library_member_ids(library._collection_member_rows(self)))
+        return self._library_child_count
+
+    @childCount.setter
+    def childCount(self, value):
+        self._server_child_count = value
+        self._library_child_count = None
 
 
 class MediaBrowserPlaylist(MediaBrowserItem):
@@ -796,9 +842,16 @@ class MediaBrowser(Library):
         return []
 
     def batch_add_label(self, items, label):
+        failures = 0
         for item in items:
             if label not in item.tags:
-                self.edit_tags("label", item, add_tags=[label], do_print=False)
+                try:
+                    self.edit_tags("label", item, add_tags=[label], do_print=False)
+                except Failed as error:
+                    failures += 1
+                    logger.error(f"{self.server.type_label} Error: Could not add the {label} label to {self.get_item_display_title(item)}: {error}")
+        if failures:
+            logger.warning(f"{self.server.type_label} Warning: {failures} items didn't get the {label} label")
 
     def get_item_display_title(self, item, sort=False):
         title = item.titleSort if sort else item.title
@@ -1116,6 +1169,49 @@ class MediaBrowser(Library):
         name = item if isinstance(item, (str, MediaBrowserItem)) else item.title
         return Plex.find_item_assets(cast("Plex", self), name, item_asset_directory=item_asset_directory, asset_directory=directories, folder_name=folder_name, read_only=read_only)
 
+    @property
+    def collection_scope(self):
+        return getattr(self.server, "collection_scope", "shared")
+
+    def _library_member_ids(self, rows):
+        """Returns the IDs of the collection members in ``rows`` that belong to this library.
+
+        A Jellyfin or Emby collection can hold items from every library on the server. Movies and shows are matched against this library's items, and
+        seasons and episodes by their show, because Jellyfin ignores ``parentId`` when an ``ids`` filter is given.
+        """
+        own = vars(self).get("_library_item_ids")
+        if own is None:
+            own = self._library_item_ids = {str(item.ratingKey) for item in self.get_all()}
+        return {str(row["Id"]) for row in rows if row.get("Id") and (str(row["Id"]) in own or str(row.get("SeriesId") or "") in own)}
+
+    def _collection_member_rows(self, collection):
+        return self.client.items({"parentId": collection.ratingKey, "recursive": "false"})
+
+    @staticmethod
+    def _collection_owner(collection):
+        # Emby stores provider ID keys case-insensitively and can return this one as "kometalibrary".
+        owner = next((value for key, value in (collection.data.get("ProviderIds") or {}).items() if str(key).casefold() == COLLECTION_OWNER_KEY.casefold()), None)
+        return str(owner) if owner else None
+
+    def _scoped_collections(self, collections):
+        """With ``collection_scope: library``, hides collections that belong to another library."""
+        if self.collection_scope != "library":
+            return collections
+        return [collection for collection in collections if self._collection_owner(collection) in (None, str(self.library_id))]
+
+    def _library_suffix(self):
+        return f" ({self.name})"
+
+    def _server_collection_name(self, title):
+        """The collection's name on the server: ``<name> (<library>)`` with ``collection_scope: library``, because the server allows one collection per name."""
+        return f"{title}{self._library_suffix()}" if self.collection_scope == "library" else title
+
+    def _claim_collection(self, collection):
+        provider_ids = {key: value for key, value in (collection.data.get("ProviderIds") or {}).items() if str(key).casefold() != COLLECTION_OWNER_KEY.casefold()}
+        provider_ids[COLLECTION_OWNER_KEY] = str(self.library_id)
+        collection.apply(self.client.update_item(collection.ratingKey, {"ProviderIds": provider_ids}))
+        return collection
+
     def get_collection(self, data, force_search=False, debug=True):
         self.require(Capability.GET_COLLECTION_BY_NAME)
         if isinstance(data, MediaBrowserCollection):
@@ -1123,19 +1219,26 @@ class MediaBrowser(Library):
         title = data if isinstance(data, str) else str(getattr(data, "title", data))
         # force_search selects Plex's lookup strategy; native lookups share
         # the current collection catalog, including negative results.
-        collections = self._collections()
-        matches = [collection for collection in collections if str(collection.title).casefold() == title.casefold()]
+        collections = self._scoped_collections(self._collections())
+        if self.collection_scope == "library":
+            name = self._server_collection_name(title).casefold()
+            matches = [collection for collection in collections if str(collection.data.get("Name") or "").casefold() == name]
+            # A collection named for this library that a person made or an older run left unmarked becomes this library's.
+            matches = [collection if self._collection_owner(collection) else self._claim_collection(collection) for collection in matches]
+        else:
+            matches = [collection for collection in collections if str(collection.title).casefold() == title.casefold()]
         if not matches and self.server.type_name == "jellyfin":
             # Providers can rename unlocked boxsets while their original folder
             # names survive. Recover only an unambiguous exact folder match.
-            folder = f"{title} [boxset]".casefold()
+            folder = f"{self._server_collection_name(title)} [boxset]".casefold()
             renamed = [collection for collection in collections if str(collection.data.get("Path") or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].casefold() == folder]
             if len(renamed) > 1:
                 raise Failed(f"Jellyfin Error: Multiple renamed collections match the original folder for '{title}'; cannot safely recover")
             if renamed:
                 collection = renamed[0]
                 logger.warning(f"Jellyfin Warning: Restoring collection '{collection.title}' to '{title}' using its original folder name and locking metadata")
-                collection.apply(self.client.update_item(collection.ratingKey, {"Name": title, "LockData": True, "ProviderIds": {}}))
+                owner = {COLLECTION_OWNER_KEY: self._collection_owner(collection)} if self._collection_owner(collection) else {}
+                collection.apply(self.client.update_item(collection.ratingKey, {"Name": self._server_collection_name(title), "LockData": True, "ProviderIds": owner}))
                 matches = [collection]
         if not matches:
             if debug:
@@ -1153,7 +1256,12 @@ class MediaBrowser(Library):
             return [self._wrap(row) for row in self.client.playlist_entries(collection.ratingKey)]
         if isinstance(collection, MediaBrowserCollection):
             self.require(Capability.GET_COLLECTION_ITEMS)
-            return [self._wrap(row) for row in self.client.items({"parentId": collection.ratingKey, "recursive": "false"})]
+            rows = self._collection_member_rows(collection)
+            if self.collection_scope == "shared":
+                # Other libraries' items in a shared collection are theirs to sync, so this library never sees or removes them.
+                own = self._library_member_ids(rows)
+                rows = [row for row in rows if str(row.get("Id")) in own]
+            return [self._wrap(row) for row in rows]
         return []
 
     def get_collection_name_and_items(self, collection, smart_label_collection):
@@ -1174,9 +1282,13 @@ class MediaBrowser(Library):
                 "to an item present in this library (for example, placeholder_imdb_id: tt0068646). Otherwise, "
                 "use a builder-based collection."
             )
-        created = self.client.create_collection(title, parent_id=self.library_id)
+        name = self._server_collection_name(title)
+        created = self.client.create_collection(name, parent_id=self.library_id)
         vars(self).pop("_collection_catalog", None)
-        return self._wrap_collection(self.client.get_item(created.get("Id")) or {"Id": created.get("Id"), "Name": title, "Type": "BoxSet"})
+        collection = self._wrap_collection(self.client.get_item(created.get("Id")) or {"Id": created.get("Id"), "Name": name, "Type": "BoxSet"})
+        if self.collection_scope == "library" and collection.ratingKey:
+            self._claim_collection(collection)
+        return collection
 
     def alter_collection(self, items, collection, smart_label_collection=False, add=True):
         if smart_label_collection:
@@ -1196,8 +1308,10 @@ class MediaBrowser(Library):
                 self.require(Capability.CREATE_COLLECTION)
                 # Emby creates the boxset with its initial members, without a
                 # movie-library parent. These IDs must not be added twice.
-                self.client.create_collection(collection, item_ids=ids)
+                created = self.client.create_collection(self._server_collection_name(collection), item_ids=ids)
                 vars(self).pop("_collection_catalog", None)
+                if self.collection_scope == "library" and created.get("Id"):
+                    self.client.update_item(created["Id"], {"ProviderIds": {COLLECTION_OWNER_KEY: str(self.library_id)}})
                 return
         else:
             target = self.create_blank_collection(collection) if add and isinstance(collection, str) else self._collection(collection)
@@ -1220,6 +1334,17 @@ class MediaBrowser(Library):
         else:
             self.require(Capability.DELETE_ITEM)
             label = "Item"
+        if isinstance(obj, MediaBrowserCollection) and self.collection_scope == "shared":
+            rows = self._collection_member_rows(obj)
+            own = self._library_member_ids(rows)
+            if len(own) < len(rows):
+                # Other libraries still have items in this shared collection, so only this library's items leave it. Returns False so
+                # callers don't report the collection as deleted.
+                if own:
+                    self.client.remove_collection_items(obj.ratingKey, sorted(own))
+                vars(self).pop("_collection_catalog", None)
+                logger.info(f"{label} {obj.title} kept because {len(rows) - len(own)} items from other libraries remain; removed {len(own)} items from {self.name}")
+                return False
         self.client.delete_item(obj.ratingKey)
         if isinstance(obj, MediaBrowserCollection):
             vars(self).pop("_collection_catalog", None)
@@ -1635,7 +1760,7 @@ class MediaBrowser(Library):
     def get_all_collections(self, label=None, load=False, include_counts=True):
         if load:
             vars(self).pop("_collection_catalog", None)
-        collections = self._collections() if include_counts else self._collections(include_counts=False)
+        collections = self._scoped_collections(self._collections() if include_counts else self._collections(include_counts=False))
         if label is None:
             return collections
         return [collection for collection in collections if str(label) in list(getattr(collection, "tags", None) or [])]

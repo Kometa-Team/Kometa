@@ -28,6 +28,7 @@ from modules import (
     mal,
     mdblist,
     mojo,
+    people_posters,
     plex,
     radarr,
     serializd,
@@ -253,7 +254,7 @@ summary_details = [
     "flicklist_description",
     "wetrakr_description",
 ]
-poster_details = ["url_poster", "tmdb_poster", "tmdb_profile", "tvdb_poster", "file_poster"]
+poster_details = ["url_poster", "tmdb_poster", "tmdb_profile", "tvdb_poster", "file_poster", "people_poster"]
 background_details = ["url_background", "tmdb_background", "tvdb_background", "file_background"]
 logo_details = ["url_logo", "file_logo"]
 square_art_details = ["url_square_art", "file_square_art"]
@@ -2266,7 +2267,8 @@ class CollectionBuilder:
     def _poster(self, method_name, method_data):
         if method_name == "url_poster":
             try:
-                if not method_data.startswith("https://theposterdb.com/api/assets/"):
+                generated = getattr(self.config, "PeoplePosters", None) and people_posters.legacy_spec(method_data)
+                if not generated and not method_data.startswith("https://theposterdb.com/api/assets/"):
                     self.config.Requests.get_image(method_data, validate_only=True)
                 self.posters[method_name] = method_data
             except ImageNotFound:
@@ -2297,6 +2299,8 @@ class CollectionBuilder:
                 self.posters[method_name] = os.path.abspath(method_data)
             else:
                 logger.error(f"{self.Type} Error: Poster Path Does Not Exist: {os.path.abspath(method_data)}")
+        elif method_name == "people_poster":
+            self.posters[method_name] = people_posters.parse_spec(method_data, source=self.Type)
 
     def _background(self, method_name, method_data):
         if method_name == "url_background":
@@ -5695,14 +5699,18 @@ class CollectionBuilder:
                         plex_f.append((k, v))
                 or_result = True
                 if tmdb_f:
-                    if not tmdb_item and isinstance(item, (Movie, Show)):
-                        if item.ratingKey not in self.library.movie_rating_key_map and item.ratingKey not in self.library.show_rating_key_map:
+                    if not tmdb_item and _is_media_item(item, (Movie, Show)):
+                        # Jellyfin, Emby and Silo shows usually carry their TMDb ID, which avoids a TVDb-to-TMDb conversion that can fail.
+                        native_show_tmdb_id = None if isinstance(item, (Movie, Show)) or self.library.is_movie else getattr(item, "tmdb_id", None)
+                        if item.ratingKey not in self.library.movie_rating_key_map and item.ratingKey not in self.library.show_rating_key_map and not native_show_tmdb_id:
                             logger.warning(f"Filter Error: No {'TMDb' if self.library.is_movie else 'TVDb'} ID found for {item.title}")
                             or_result = False
                         else:
                             try:
                                 if item.ratingKey in self.library.movie_rating_key_map:
                                     tmdb_item = self.config.TMDb.get_movie(self.library.movie_rating_key_map[item.ratingKey])
+                                elif native_show_tmdb_id:
+                                    tmdb_item = self.config.TMDb.get_show(native_show_tmdb_id)
                                 else:
                                     tmdb_item = self.config.TMDb.get_show(
                                         self.config.Convert.tvdb_to_tmdb(self.library.show_rating_key_map[item.ratingKey], fail=True),
@@ -5716,7 +5724,7 @@ class CollectionBuilder:
                     if not tmdb_item or self.check_tmdb_filters(tmdb_item, tmdb_f, item.ratingKey in self.library.movie_rating_key_map) is False:
                         or_result = False
                 if tvdb_f:
-                    if not tvdb_item and isinstance(item, Show):
+                    if not tvdb_item and _is_media_item(item, Show):
                         if item.ratingKey not in self.library.show_rating_key_map:
                             logger.warning(f"Filter Error: No TVDb ID found for {item.title}")
                             or_result = False
@@ -5737,7 +5745,7 @@ class CollectionBuilder:
                     if not tvdb_item or self.check_tvdb_filters(tvdb_item, tvdb_f) is False:
                         or_result = False
                 if imdb_f:
-                    if not imdb_info and isinstance(item, (Movie, Show)):
+                    if not imdb_info and _is_media_item(item, (Movie, Show)):
                         if item.ratingKey not in self.library.imdb_rating_key_map:
                             logger.warning(f"Filter Error: No IMDb ID found for {item.title}")
                             or_result = False
@@ -6010,7 +6018,7 @@ class CollectionBuilder:
             existing_movies = []
             existing_shows = []
             for item in self.found_items:
-                media_type = "movie" if isinstance(item, Movie) else "tv" if isinstance(item, Show) else None
+                media_type = "movie" if _is_media_item(item, Movie) else "tv" if _is_media_item(item, Show) else None
                 if media_type is None:
                     continue
                 id_map_name = "movie_rating_key_map" if media_type == "movie" else "show_rating_key_map"
@@ -6741,9 +6749,9 @@ class CollectionBuilder:
         for item in self.items:
             for pl_library in self.libraries:
                 new_id = None
-                if isinstance(item, Movie) and item.ratingKey in pl_library.movie_rating_key_map:
+                if _is_media_item(item, Movie) and item.ratingKey in pl_library.movie_rating_key_map:
                     new_id = (pl_library.movie_rating_key_map[item.ratingKey], "tmdb")
-                elif isinstance(item, Show) and item.ratingKey in pl_library.show_rating_key_map:
+                elif _is_media_item(item, Show) and item.ratingKey in pl_library.show_rating_key_map:
                     new_id = (pl_library.show_rating_key_map[item.ratingKey], "tvdb")
                 elif isinstance(item, Season) and item.parentRatingKey in pl_library.show_rating_key_map:
                     new_id = (
@@ -6771,9 +6779,9 @@ class CollectionBuilder:
         for item in self.items if items is None else items:
             for pl_library in self.libraries:
                 new_id = None
-                if isinstance(item, Movie) and item.ratingKey in pl_library.movie_rating_key_map:
+                if _is_media_item(item, Movie) and item.ratingKey in pl_library.movie_rating_key_map:
                     new_id = ({"tmdb": pl_library.movie_rating_key_map[item.ratingKey]}, "movie")
-                elif isinstance(item, Show) and item.ratingKey in pl_library.show_rating_key_map:
+                elif _is_media_item(item, Show) and item.ratingKey in pl_library.show_rating_key_map:
                     new_id = ({"tvdb": pl_library.show_rating_key_map[item.ratingKey]}, "show")
                 elif isinstance(item, (Season, Episode)):
                     skipped_seasons_and_episodes += 1
@@ -6825,10 +6833,10 @@ class CollectionBuilder:
         current_ids = []
         for item in self.items:
             for pl_library in self.libraries:
-                if isinstance(item, Movie) and item.ratingKey in pl_library.movie_rating_key_map:
+                if _is_media_item(item, Movie) and item.ratingKey in pl_library.movie_rating_key_map:
                     current_ids.append((pl_library.movie_rating_key_map[item.ratingKey], "tmdb"))
                     break
-                if isinstance(item, Show) and item.ratingKey in pl_library.show_rating_key_map:
+                if _is_media_item(item, Show) and item.ratingKey in pl_library.show_rating_key_map:
                     try:
                         tmdb_id = self.config.Convert.tvdb_to_tmdb(pl_library.show_rating_key_map[item.ratingKey], fail=True)
                     except MappingConvertError as e:
@@ -6854,10 +6862,10 @@ class CollectionBuilder:
             ids = []
             for item in self.found_items:
                 for pl_library in self.libraries:
-                    if isinstance(item, Movie) and item.ratingKey in pl_library.movie_rating_key_map:
+                    if _is_media_item(item, Movie) and item.ratingKey in pl_library.movie_rating_key_map:
                         ids.append((pl_library.movie_rating_key_map[item.ratingKey], "tmdb"))
                         break
-                    if isinstance(item, Show) and item.ratingKey in pl_library.show_rating_key_map:
+                    if _is_media_item(item, Show) and item.ratingKey in pl_library.show_rating_key_map:
                         try:
                             tmdb_id = self.config.Convert.tvdb_to_tmdb(pl_library.show_rating_key_map[item.ratingKey], fail=True)
                         except MappingConvertError as e:
@@ -6906,7 +6914,9 @@ class CollectionBuilder:
                 except Failed:
                     output += f"\nPlaylist not found on User {user}"
         elif self.obj is not None:
-            self.library.delete_collection(self.obj)
+            if self.library.delete_collection(self.obj) is False:
+                # A Jellyfin or Emby collection shared with other libraries keeps their items (collection_scope: shared).
+                return f"{self.Type} {self.obj.title} kept because other libraries still have items in it"
         if self.obj is not None:
             self.deleted = True
         return output
