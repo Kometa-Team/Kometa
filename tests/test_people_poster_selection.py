@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from modules import people_posters
 from modules.people_posters import Missing
 from modules.poster import ImageData
 from modules.util import Failed
@@ -116,12 +117,14 @@ def test_generation_failure_uses_published_poster(logger):
     assert "using Tom Hanks's published People Poster" in logger.warning.call_args.args[0]
 
 
-def test_generation_failure_keeps_legacy_url(logger):
+def test_generation_failure_rebuilds_legacy_url(logger):
+    broken = "https://raw.githubusercontent.com/Kometa-Team/People-Images-bw/master/%23/Images/50%20Cent.jpg"
     library, _, mock_head = _library(Generator("unavailable"))
+    library.config.PeoplePosters.repo_url = lambda spec: people_posters.repo_url(spec)
     _head(mock_head)
-    image = library.pick_image("Tom Hanks", {"url_poster": LEGACY_URL, "tmdb_person": TMDB_URL}, False, False, None)
-    assert image.location == LEGACY_URL and image.is_url
-    assert mock_head.call_args.args[0] == LEGACY_URL
+    image = library.pick_image("50 Cent", {"url_poster": broken, "tmdb_person": TMDB_URL}, False, False, None)
+    assert image.location == "https://raw.githubusercontent.com/Kometa-Team/People-Images-bw/master/5/Images/50%20Cent.jpg"
+    assert mock_head.call_args.args[0] == image.location
 
 
 def test_generation_failure_without_published_poster_falls_back_to_tmdb(logger):

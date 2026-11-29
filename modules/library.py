@@ -601,40 +601,27 @@ class Library(ABC):
 
         return Plex.prefetch_mdblist(cast("Plex", self), [item for item in items if getattr(item, "type", None) not in ("season", "episode")])
 
+<<<<<<< HEAD
     def prefetch_imdb(self, items, ratings=False, genres=False):
         from modules.plex import Plex
 
         return Plex.prefetch_imdb(cast("Plex", self), [item for item in items if getattr(item, "type", None) not in ("season", "episode")], ratings=ratings, genres=genres)
-
-    def _people_poster(self, title, spec, attr, url=None):
-        """Returns the People Poster for ``spec``; ``None`` to leave the current poster unchanged this run; ``False`` to try the next poster source.
-
-        When the poster can't be generated for any reason except the person having no image, the published poster from the People Images repositories is
-        used instead (``url`` when the spec came from a ``url_poster``), so a GitHub or rendering problem never downgrades the poster.
-        """
+=======
+    def _people_poster(self, title, spec, attr):
+        """Returns the People Poster for ``spec``; ``None`` to leave the current poster unchanged this run; ``False`` to try the next poster source."""
         generator = getattr(self.config, "PeoplePosters", None)
         if generator is None:
-            error = "People Posters are unavailable this run"
-        else:
-            try:
-                image = generator.image(spec)
-            except people_posters.Missing as e:
-                logger.warning(e)
-                return False
-            except Failed as e:
-                error = str(e)
-            else:
-                if image is None:
-                    logger.info(f"Metadata: {title}'s poster will be generated on a later run")
-                return image
-        fallback = url or (generator.repo_url(spec) if generator else people_posters.repo_url(spec))
-        try:
-            self.config.Requests.get_image(fallback, validate_only=True)
-        except Failed as e:
-            logger.warning(f"{error}; {title}'s published People Poster is unavailable too ({e})")
+            logger.error(f"People Posters Error: {attr} for {title} skipped because People Posters are unavailable this run")
             return False
-        logger.warning(f"{error}; using {title}'s published People Poster {fallback}")
-        return ImageData("people_poster", fallback, prefix=f"{title}'s ", image_type="poster")
+        try:
+            image = generator.image(spec)
+        except Failed as e:
+            logger.warning(e)
+            return False
+        if image is None:
+            logger.info(f"Metadata: {title}'s poster will be generated on a later run")
+        return image
+>>>>>>> 84f13fe7 (Generate People Posters for collections locally)
 
     def pick_image(self, title, images, prioritize_assets, download_url_assets, item_dir, image_type="poster", image_name=None):
         if image_name is None:
@@ -679,7 +666,7 @@ class Library(ABC):
                         else:
                             spec = people_posters.legacy_spec(images[attr]) if getattr(self.config, "PeoplePosters", None) else None
                         if spec:
-                            people_image = self._people_poster(title, spec, attr, url=None if attr == "people_poster" else images[attr])
+                            people_image = self._people_poster(title, spec, attr)
                             if people_image is False:
                                 continue
                             if people_image is None:
