@@ -48,6 +48,16 @@ IMAGE_TYPES = {"poster": "Primary", "background": "Backdrop", "backdrop": "Backd
 CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
 TAG_FIELDS = {"genre": "Genres", "studio": "Studios", "label": "Tags", "labels": "Tags"}
 LOCK_FIELDS = {"Genres": "Genres", "Studios": "Studios", "Tags": "Tags", "Name": "Name", "Overview": "Overview", "OfficialRating": "OfficialRating"}
+# Item fields the server returns but never reads from POST /Items/{id}. Jellyfin 12 can't even deserialize Trickplay on input and answers 500 (#3919).
+READ_ONLY_ITEM_FIELDS = frozenset({"Trickplay", "MediaSources", "MediaStreams", "Chapters", "ImageBlurHashes", "UserData"})
+
+
+def _item_update_body(item):
+    """Returns an item DTO without read-only fields or Kometa's own ``_`` keys, for POST /Items/{id}.
+
+    The server replaces every editable field from the body, so editable fields are all kept: leaving one out would clear it.
+    """
+    return {key: value for key, value in item.items() if key not in READ_ONLY_ITEM_FIELDS and not str(key).startswith("_")}
 
 
 def _browser_capabilities():
@@ -326,7 +336,7 @@ class MediaBrowserClient:
         current = self.get_item(item_id)
         current.update(fields)
         current["Id"] = str(item_id)
-        self.request("POST", f"/Items/{_path_id(item_id)}", json_body=current)
+        self.request("POST", f"/Items/{_path_id(item_id)}", json_body=_item_update_body(current))
         return current
 
     def update_user_data(self, item_id, fields, current=None):
@@ -397,7 +407,7 @@ class MediaBrowserClient:
                         payload = edits[kind]
                         try:
                             if kind == "metadata":
-                                self.request("POST", f"/Items/{_path_id(item_id)}", json_body=payload)
+                                self.request("POST", f"/Items/{_path_id(item_id)}", json_body=_item_update_body(payload))
                             elif self.server.type_name == "emby":
                                 self.request("POST", f"/Users/{_path_id(self.ensure_user())}/Items/{_path_id(item_id)}/UserData", json_body=payload)
                             else:
@@ -791,9 +801,16 @@ class MediaBrowser(Library):
         return []
 
     def batch_add_label(self, items, label):
+        failures = 0
         for item in items:
             if label not in item.tags:
-                self.edit_tags("label", item, add_tags=[label], do_print=False)
+                try:
+                    self.edit_tags("label", item, add_tags=[label], do_print=False)
+                except Failed as error:
+                    failures += 1
+                    logger.error(f"{self.server.type_label} Error: Could not add the {label} label to {self.get_item_display_title(item)}: {error}")
+        if failures:
+            logger.warning(f"{self.server.type_label} Warning: {failures} items didn't get the {label} label")
 
     def get_item_display_title(self, item, sort=False):
         title = item.titleSort if sort else item.title
