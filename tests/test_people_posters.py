@@ -16,7 +16,7 @@ from tests.conftest import FakeLogger
 
 TRANSPARENT = "Kometa-Team/People-Images-transparent-1500"
 ORIGINAL = "Kometa-Team/People-Images-1500"
-TREE_URL = f"https://api.github.com/repos/{TRANSPARENT}/git/trees/master?recursive=1"
+API = "https://api.github.com/"
 
 
 def _png(color=(200, 60, 40)):
@@ -44,33 +44,55 @@ class Response:
 
 
 class Requests:
+    """Serves a repository laid out like the People Images repositories: top-level letter folders, each holding ``Images/<name>.png``."""
+
     def __init__(self, people=None, etag='"v1"'):
         self.calls = []
         self.etag = etag
         self.tree_status = 200
+        self.folder_status = 200
         self.content = PNG
         self.set_people(people or {"Tom Hanks": PNG_SHA})
 
     def set_people(self, people):
         self.people = people
-        self.tree = [{"path": f"{name[0].upper()}/Images/{name}.png", "type": "blob", "sha": sha} for name, sha in people.items()]
-        self.tree.append({"path": "README.md", "type": "blob", "sha": "readme"})
+        self.folders = {}
+        for name, sha in people.items():
+            self.folders.setdefault(name[0].upper(), []).append({"path": f"Images/{name}.png", "type": "blob", "sha": sha})
+        for entries in self.folders.values():
+            entries.insert(0, {"path": "Images", "type": "tree", "sha": "images"})
+        self.folder_shas = {f"tree-{folder}-{abs(hash(str(entries)))}": folder for folder, entries in self.folders.items()}
 
     def get(self, url, headers=None):
         self.calls.append((url, dict(headers or {})))
-        if url.startswith("https://api.github.com/"):
+        if url.startswith(API):
+            ref = url.split("/git/trees/", 1)[1].split("?", 1)[0]
+            if ref in self.folder_shas:
+                assert url.endswith("?recursive=1")
+                if self.folder_status != 200:
+                    return Response(self.folder_status)
+                return Response(payload={"tree": self.folders[self.folder_shas[ref]], "truncated": False})
+            assert "?" not in url
             if self.tree_status != 200:
                 return Response(self.tree_status)
             if headers and headers.get("If-None-Match") == self.etag:
                 return Response(304)
-            return Response(payload={"tree": self.tree, "truncated": False}, headers={"ETag": self.etag})
+            tree = [{"path": folder, "type": "tree", "sha": sha} for sha, folder in self.folder_shas.items()]
+            tree.append({"path": "README.md", "type": "blob", "sha": "readme"})
+            return Response(payload={"tree": tree, "truncated": False}, headers={"ETag": self.etag})
         return Response(content=self.content, headers={"Content-Type": "image/png"})
 
     def downloads(self):
         return [url for url, _ in self.calls if url.startswith("https://raw.githubusercontent.com/")]
 
     def tree_calls(self):
-        return [headers for url, headers in self.calls if url.startswith("https://api.github.com/")]
+        return [headers for url, headers in self.calls if url.startswith(API)]
+
+    def root_calls(self):
+        return [headers for url, headers in self.calls if url.startswith(API) and "?" not in url]
+
+    def folder_calls(self):
+        return [self.folder_shas.get(url.split("/git/trees/", 1)[1].split("?", 1)[0]) for url, _ in self.calls if url.startswith(API) and "?" in url]
 
 
 @pytest.fixture(autouse=True)
@@ -169,18 +191,68 @@ def test_same_poster_is_rendered_once_per_run(tmp_path):
     assert posters.rendered == 1
 
 
-def test_tree_is_requested_once_per_run(tmp_path):
+def test_each_list_is_requested_once_per_run(tmp_path):
+    requests = Requests({"Tom Hanks": PNG_SHA, "Tim Allen": PNG_SHA, "Meryl Streep": PNG_SHA})
+    posters = _make(tmp_path, requests)
+    for name in ("Tom Hanks", "Tim Allen", "Meryl Streep"):
+        posters.get(name, "bw")
+    assert len(requests.root_calls()) == 1
+    assert sorted(requests.folder_calls()) == ["M", "T"]
+
+
+def test_only_needed_folders_are_requested(tmp_path):
+    requests = Requests({"Tom Hanks": PNG_SHA, "Meryl Streep": PNG_SHA, "Viola Davis": PNG_SHA})
+    _make(tmp_path, requests).get("Tom Hanks", "bw")
+    assert requests.folder_calls() == ["T"]
+
+
+def test_unchanged_folder_is_not_requested_again(tmp_path):
     requests = Requests({"Tom Hanks": PNG_SHA, "Meryl Streep": PNG_SHA})
     posters = _make(tmp_path, requests)
     posters.get("Tom Hanks", "bw")
     posters.get("Meryl Streep", "bw")
-    assert len(requests.tree_calls()) == 1
+    requests.set_people({"Tom Hanks": PNG_SHA, "Meryl Streep": PNG_SHA, "Mark Hamill": PNG_SHA})
+    requests.etag = '"v2"'
+    requests.calls.clear()
+    posters = _make(tmp_path, requests)
+    posters.get("Tom Hanks", "bw")
+    posters.get("Mark Hamill", "bw")
+    assert len(requests.root_calls()) == 1
+    assert requests.folder_calls() == ["M"]
+
+
+def test_folder_failure_fails_that_folder_once(tmp_path):
+    requests = Requests({"Tom Hanks": PNG_SHA, "Meryl Streep": PNG_SHA})
+    requests.folder_status = 500
+    posters = _make(tmp_path, requests)
+    with pytest.raises(Failed, match="Could not read the T folder"):
+        posters.get("Tom Hanks", "bw")
+    with pytest.raises(Failed, match="unavailable this run"):
+        posters.get("Tom Hanks", "rainier")
+    assert requests.folder_calls() == ["T"]
+    assert posters.missing == 0
+
+
+def test_folder_failure_does_not_block_other_folders(tmp_path):
+    requests = Requests({"Tom Hanks": PNG_SHA, "Meryl Streep": PNG_SHA})
+    posters = _make(tmp_path, requests)
+    posters.get("Meryl Streep", "bw")
+    requests.folder_status = 500
+    with pytest.raises(Failed):
+        posters.get("Tom Hanks", "bw")
+    assert posters.get("Meryl Streep", "rainier") is not None
+
+
+def test_lookup_finds_folder_regardless_of_case(tmp_path):
+    posters = _make(tmp_path, Requests({"Tom Hanks": PNG_SHA}))
+    assert posters.get("tom hanks", "bw") is not None
 
 
 def test_github_token_is_sent(tmp_path):
     requests = Requests()
     _make(tmp_path, requests, token="abc").get("Tom Hanks", "bw")
-    assert requests.tree_calls()[0]["Authorization"] == "token abc"
+    assert len(requests.tree_calls()) == 2
+    assert all(headers["Authorization"] == "token abc" for headers in requests.tree_calls())
 
 
 def test_missing_person_fails(tmp_path):
@@ -256,7 +328,7 @@ def test_blank_branch_uses_repository_default_branch(tmp_path):
     requests = Requests()
     posters = _make(tmp_path, requests, branch=None)
     posters.get("Tom Hanks", "bw")
-    assert requests.calls[0][0] == f"https://api.github.com/repos/{TRANSPARENT}/git/trees/HEAD?recursive=1"
+    assert requests.calls[0][0] == f"https://api.github.com/repos/{TRANSPARENT}/git/trees/HEAD"
     assert requests.downloads() == [f"https://raw.githubusercontent.com/{TRANSPARENT}/HEAD/T/Images/Tom%20Hanks.png"]
     assert posters.original_url("Tom Hanks").startswith(f"https://raw.githubusercontent.com/{ORIGINAL}/HEAD/")
 
@@ -283,6 +355,18 @@ def test_prune_removes_unused_posters_and_sources(tmp_path):
     assert not os.path.exists(location)
     assert not any(files for _, _, files in os.walk(source_dir))
     assert posters.cache.query_people_poster("bw|tom hanks") is None
+
+
+def test_prune_removes_unused_file_lists(tmp_path):
+    posters = _make(tmp_path, Requests(), prune_days=30)
+    posters.get("Tom Hanks", "bw")
+    tree_dir = os.path.join(posters.cache_dir, "_trees")
+    lists = [os.path.join(d, f) for d, _, files in os.walk(tree_dir) for f in files]
+    assert len(lists) == 2
+    old_time = (datetime.now() - timedelta(days=31)).timestamp()
+    os.utime(lists[0], (old_time, old_time))
+    assert posters.prune() == 1
+    assert [os.path.exists(path) for path in lists] == [False, True]
 
 
 def test_prune_keeps_recent_posters(tmp_path):

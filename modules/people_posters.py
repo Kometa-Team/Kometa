@@ -75,79 +75,118 @@ class PeoplePosters:
             self._cache_dir = tempfile.mkdtemp(prefix="kometa-people-posters-")
         return self._cache_dir
 
-    def _tree_file(self, repo):
-        return os.path.join(self.cache_dir, "_trees", f"{repo.replace('/', '__')}__{sanitize_filename(self.branch)}.json")
+    def _tree_dir(self, repo):
+        return os.path.join(self.cache_dir, "_trees", repo.replace("/", "__"))
 
-    def _load_tree_file(self, repo):
+    def _root_file(self, repo):
+        return os.path.join(self._tree_dir(repo), f"{sanitize_filename(self.branch)}.root.json")
+
+    def _folder_file(self, repo, sha):
+        return os.path.join(self._tree_dir(repo), f"{sha}.json")
+
+    @staticmethod
+    def _read_json(path):
         try:
-            with open(self._tree_file(repo), encoding="utf-8") as handle:
-                return json.load(handle)
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
         except (OSError, ValueError):
             return None
+        os.utime(path)
+        return data
 
-    def _fetch_tree(self, repo):
-        """Returns ``{normalized person name: [path, blob sha]}`` for every image in the repository."""
-        tree_key = f"{repo}@{self.branch}"
-        stored = self._load_tree_file(repo) if self.persistent else None
+    @staticmethod
+    def _write_json(path, data):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        temp_path = f"{path}.tmp"
+        with open(temp_path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False)
+        os.replace(temp_path, path)
+
+    def _request_tree(self, repo, ref, recursive, etag=None):
         headers = dict(self.github.headers) if self.github and self.github.headers else {}
         headers["Accept"] = "application/vnd.github+json"
-        etag = self.cache.query_people_poster_tree(tree_key) if self.persistent else None
-        if etag and stored is not None:
+        if etag:
             headers["If-None-Match"] = etag
-        url = f"{base_url}/repos/{repo}/git/trees/{self.branch}?recursive=1"
+        url = f"{base_url}/repos/{repo}/git/trees/{ref}{'?recursive=1' if recursive else ''}"
         try:
             response = self.requests.get(url, headers=headers)
         except (RequestException, RetryError) as e:
-            response = None
-            error = str(e)
-        else:
-            error = f"{response.status_code} {response.reason}"
+            return None, str(e)
+        return response, f"{response.status_code} {response.reason}"
+
+    def _fetch_root(self, repo):
+        """Returns ``{top-level folder: tree sha}`` for the repository.
+
+        GitHub can't list a whole People Images repository recursively in time, so only the top level is read here and each letter folder is read when a
+        person in it is first needed.
+        """
+        tree_key = f"{repo}@{self.branch}"
+        stored = self._read_json(self._root_file(repo)) if self.persistent else None
+        etag = self.cache.query_people_poster_tree(tree_key) if stored is not None else None
+        response, error = self._request_tree(repo, self.branch, False, etag)
         if response is not None and response.status_code == 304 and stored is not None:
             logger.debug(f"People Posters: {repo} file list unchanged")
             return stored
         if response is not None and response.status_code == 200:
-            data = response.json()
-            if data.get("truncated"):
-                logger.warning(f"People Posters Warning: GitHub returned a partial file list for {repo}; some people may be reported as missing")
-            tree = {}
-            for entry in data.get("tree", []):
-                path = entry.get("path", "")
-                if entry.get("type") == "blob" and "/Images/" in path:
-                    stem = os.path.splitext(path.rsplit("/", 1)[-1])[0]
-                    tree[person_key(stem)] = [path, entry["sha"]]
+            folders = {entry["path"]: entry["sha"] for entry in response.json().get("tree", []) if entry.get("type") == "tree"}
             if self.persistent:
-                os.makedirs(os.path.dirname(self._tree_file(repo)), exist_ok=True)
-                temp_path = f"{self._tree_file(repo)}.tmp"
-                with open(temp_path, "w", encoding="utf-8") as handle:
-                    json.dump(tree, handle, ensure_ascii=False)
-                os.replace(temp_path, self._tree_file(repo))
+                self._write_json(self._root_file(repo), folders)
                 self.cache.update_people_poster_tree(tree_key, response.headers.get("ETag"))
-            logger.info(f"People Posters: Loaded {len(tree)} images from {repo}")
-            return tree
+            logger.info(f"People Posters: Loaded the file list for {repo}")
+            return folders
         if stored is not None:
             logger.warning(f"People Posters Warning: Could not refresh the file list for {repo} ({error}); using the list from a previous run")
             return stored
         hint = " Add a GitHub token to raise the rate limit." if response is not None and response.status_code in (403, 429) and not (self.github and self.github.token) else ""
         raise Failed(f"People Posters Error: Could not read the file list for {repo} ({error}).{hint}")
 
-    def _tree(self, repo):
+    def _fetch_folder(self, repo, folder, sha):
+        """Returns ``{normalized person name: [path, blob sha]}`` for every image in one top-level folder. A folder's listing is stored by its tree SHA, so
+        it's only requested again after the folder changes."""
+        stored = self._read_json(self._folder_file(repo, sha)) if self.persistent else None
+        if stored is not None:
+            return stored
+        response, error = self._request_tree(repo, sha, True)
+        if response is None or response.status_code != 200:
+            raise Failed(f"People Posters Error: Could not read the {folder} folder of {repo} ({error})")
+        data = response.json()
+        if data.get("truncated"):
+            logger.warning(f"People Posters Warning: GitHub returned a partial file list for the {folder} folder of {repo}; some people may be reported as missing")
+        tree = {}
+        for entry in data.get("tree", []):
+            path = f"{folder}/{entry.get('path', '')}"
+            if entry.get("type") == "blob" and "/Images/" in path:
+                stem = os.path.splitext(path.rsplit("/", 1)[-1])[0]
+                tree[person_key(stem)] = [path, entry["sha"]]
+        if self.persistent:
+            self._write_json(self._folder_file(repo, sha), tree)
+        return tree
+
+    def _load_once(self, key, label, fetch):
+        """Runs ``fetch`` at most once per run for ``key``; after a failure the same lookup fails without another request."""
         with self._lock:
-            if repo not in self._trees:
+            if key not in self._trees:
                 try:
-                    self._trees[repo] = self._fetch_tree(repo)
+                    self._trees[key] = fetch()
                 except Failed:
-                    self._trees[repo] = None
+                    self._trees[key] = None
                     raise
-            if self._trees[repo] is None:
-                raise Failed(f"People Posters Error: The file list for {repo} is unavailable this run")
-            return self._trees[repo]
+            if self._trees[key] is None:
+                raise Failed(f"People Posters Error: The file list for {label} is unavailable this run")
+            return self._trees[key]
 
     def _lookup(self, repo, name):
-        entry = self._tree(repo).get(person_key(name))
-        if not entry:
-            with self._lock:
-                self.missing += 1
-            raise Failed(f"People Posters Error: No image for {name} in {repo}")
+        key = person_key(name)
+        first = unicodedata.normalize("NFC", str(name))[:1]
+        folders = self._load_once(repo, repo, lambda: self._fetch_root(repo))
+        for folder, sha in folders.items():
+            if folder == first.upper() or folder.casefold() == first.casefold():
+                entry = self._load_once((repo, folder), f"the {folder} folder of {repo}", lambda folder=folder, sha=sha: self._fetch_folder(repo, folder, sha)).get(key)
+                if entry:
+                    return entry
+        with self._lock:
+            self.missing += 1
+        raise Failed(f"People Posters Error: No image for {name} in {repo}")
         return entry
 
     def original_url(self, name):
@@ -250,13 +289,13 @@ class PeoplePosters:
                 pass
         self.cache.delete_people_posters([key for key, _ in removed])
         cutoff = time.time() - self.prune_days * 86400
-        source_dir = os.path.join(self.cache_dir, "_source")
-        for folder, _, files in os.walk(source_dir):
-            for file in files:
-                file_path = os.path.join(folder, file)
-                if os.path.getmtime(file_path) < cutoff:
-                    os.remove(file_path)
-                    removed.append((None, file_path))
+        for subdir in ("_source", "_trees"):
+            for folder, _, files in os.walk(os.path.join(self.cache_dir, subdir)):
+                for file in files:
+                    file_path = os.path.join(folder, file)
+                    if os.path.getmtime(file_path) < cutoff:
+                        os.remove(file_path)
+                        removed.append((None, file_path))
         return len(removed)
 
     def finish(self):
