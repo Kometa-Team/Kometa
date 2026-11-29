@@ -2383,8 +2383,8 @@ class ConfigFile:
                         logger.separator("Plex Configuration", space=False, border=False)
                         plex_defaults = dict(self.general["plex"])
                         if isinstance(named_server, PlexMediaServer):
-                            for attr in ("url", "token", "timeout", "verify_ssl", "db_cache"):
-                                value = getattr(named_server, attr)
+                            for attr in ("url", "token", "timeout", "verify_ssl", "db_cache", "clean_bundles", "empty_trash", "optimize"):
+                                value = getattr(named_server, attr, None)
                                 if value is not None:
                                     plex_defaults[attr] = value
                         params["plex"] = {
@@ -2436,7 +2436,8 @@ class ConfigFile:
                             try:
                                 params["plex"][attr] = check_for_attribute(lib, attr, parent="plex", var_type="bool", save=False, throw=True)
                             except Failed:
-                                test_attr = lib["plex"][attr] if "plex" in lib and attr in lib["plex"] and lib["plex"][attr] else self.general["plex"][attr]
+                                # A library's own plex block wins, then its media_servers entry, then the global plex block.
+                                test_attr = lib["plex"][attr] if "plex" in lib and attr in lib["plex"] and lib["plex"][attr] else plex_defaults[attr]
                                 if test_attr is not True and test_attr is not False:
                                     params["plex"][attr] = False
                                     try:

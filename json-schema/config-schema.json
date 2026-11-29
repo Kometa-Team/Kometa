@@ -476,6 +476,18 @@
           "description": "Jellyfin or Emby user id. Catalog and playlist calls use this user. When omitted, Kometa uses the first administrator.",
           "type": "string",
           "minLength": 1
+        },
+        "clean_bundles": {
+          "description": "Plex only. Run Clean Bundles on this server after its libraries are processed: true, false or a schedule option. Overrides the global plex block.",
+          "type": ["boolean", "string"]
+        },
+        "empty_trash": {
+          "description": "Plex only. Run Empty Trash on this server's libraries after they are processed: true, false or a schedule option. Overrides the global plex block.",
+          "type": ["boolean", "string"]
+        },
+        "optimize": {
+          "description": "Plex only. Run Optimize Database on this server after its libraries are processed: true, false or a schedule option. Overrides the global plex block.",
+          "type": ["boolean", "string"]
         }
       },
       "required": ["type", "url", "token"],

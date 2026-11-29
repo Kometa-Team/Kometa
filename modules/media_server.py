@@ -376,9 +376,20 @@ class MediaServer(ABC):
         return status
 
 
+PLEX_MAINTENANCE = ("clean_bundles", "empty_trash", "optimize")
+
+
 class PlexMediaServer(MediaServer):
     type_name = "plex"
     type_label = "Plex"
+
+    def __init__(self, url, token, timeout=60, verify_ssl=None, db_cache=None, name=None, clean_bundles=None, empty_trash=None, optimize=None):
+        super().__init__(url=url, token=token, timeout=timeout, verify_ssl=verify_ssl, db_cache=db_cache, name=name)
+        # Like the plex block: true, false or a schedule option. None leaves the library's plex block or the global plex block in charge.
+        for attr, value in (("clean_bundles", clean_bundles), ("empty_trash", empty_trash), ("optimize", optimize)):
+            if value is not None and not isinstance(value, bool) and not (isinstance(value, str) and value.strip()):
+                raise Failed(f"Config Error: media_servers.{name or 'plex'} {attr} must be true, false or a schedule option")
+            setattr(self, attr, value.strip() if isinstance(value, str) else value)
 
     @property
     def capabilities(self) -> CapabilityMatrix:
@@ -395,6 +406,7 @@ class PlexMediaServer(MediaServer):
             verify_ssl=plex_config.get("verify_ssl"),
             db_cache=plex_config.get("db_cache"),
             name=name,
+            **{attr: plex_config.get(attr) for attr in PLEX_MAINTENANCE},
         )
 
 
@@ -451,6 +463,7 @@ def build_media_server(name, data):
         server_class = JellyfinMediaServer if server_type == "jellyfin" else EmbyMediaServer
         return server_class.from_config(payload, name=str(name), user_id=data.get("user"))
     if server_type == "plex":
+        payload.update({attr: data.get(attr) for attr in PLEX_MAINTENANCE})
         return PlexMediaServer.from_config(payload, name=str(name))
     media_server_class(server_type)
     raise Failed(f"Media server type '{server_type}' cannot be built from media_servers")

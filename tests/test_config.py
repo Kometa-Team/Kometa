@@ -1419,3 +1419,75 @@ plex:
     assert [list(playlist_file.playlists) for playlist_file in config.playlist_files] == [["Daily Mix"]]
     assert [list(playlist_file.playlists) for playlist_file in config.unscheduled_playlist_files] == [["Weekly Mix"]]
     assert config.incomplete_playlist_files == []
+
+
+def _plex_params_for(tmp_path, monkeypatch, config_yaml, current_time=None):
+    seen = []
+    original = config_module.Plex
+
+    def capture(*args, **kwargs):
+        seen.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(config_module, "Plex", capture)
+    make_config(tmp_path, config_yaml=config_yaml)
+    return {library["mapping_name"]: library["plex"] for library in seen}
+
+
+MAINTENANCE_CONFIG = """
+settings:
+  cache: false
+plex:
+  url: http://localhost:32400
+  token: fake-plex-token
+  clean_bundles: false
+  empty_trash: true
+  optimize: false
+media_servers:
+  Second:
+    type: plex
+    url: http://second:32400
+    token: second-token
+    clean_bundles: true
+    optimize: true
+libraries:
+  Global:
+    collection_files: []
+  OnSecond:
+    server: Second
+    collection_files: []
+  OnSecondOverridden:
+    server: Second
+    collection_files: []
+    plex:
+      clean_bundles: false
+tmdb:
+  apikey: fake-tmdb-key
+"""
+
+
+def test_media_servers_plex_entry_sets_maintenance_options(tmp_path, monkeypatch):
+    plex = _plex_params_for(tmp_path, monkeypatch, MAINTENANCE_CONFIG)
+    pick = lambda name: {attr: plex[name][attr] for attr in ("clean_bundles", "empty_trash", "optimize")}  # noqa: E731
+    # The global plex block, unchanged.
+    assert pick("Global") == {"clean_bundles": False, "empty_trash": True, "optimize": False}
+    # The media_servers entry wins over the global block; empty_trash isn't set there, so it comes from the global block.
+    assert pick("OnSecond") == {"clean_bundles": True, "empty_trash": True, "optimize": True}
+    # The library's own plex block still wins.
+    assert pick("OnSecondOverridden")["clean_bundles"] is False
+
+
+@pytest.mark.parametrize(("value", "expected"), [(True, True), (False, False), ("weekly(sunday)", "weekly(sunday)")])
+def test_plex_media_server_accepts_maintenance_values(value, expected):
+    from modules.media_server import build_media_server
+
+    server = build_media_server("Second", {"type": "plex", "url": "http://second:32400", "token": "t", "empty_trash": value})
+    assert server.empty_trash == expected
+    assert server.clean_bundles is None
+
+
+def test_plex_media_server_rejects_invalid_maintenance_value():
+    from modules.media_server import build_media_server
+
+    with pytest.raises(Failed, match="media_servers.Second optimize must be true, false or a schedule option"):
+        build_media_server("Second", {"type": "plex", "url": "http://second:32400", "token": "t", "optimize": 5})
