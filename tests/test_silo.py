@@ -2026,3 +2026,19 @@ def test_targeted_silo_catalog_reads_preserve_complete_cache(keys):
     assert library.client.session.calls == []
     assert library.get_rating_keys("silo_all", "item", target_keys=keys) == ([("episode-1", "ratingKey")] if keys else [])
     assert library.fetch_item.call_count == 2 * len(keys)
+
+
+def test_prefetch_imdb_batches_library_items():
+    """IMDb rating and genre operations, overlays and value filters prefetch through the shared Library implementation (#3925)."""
+    library = _library(SiloClient(_server(), session=FakeSession([])))
+    imdb = MagicMock()
+    library.config.IMDb = imdb
+    items = [
+        SiloItem({"content_id": "movie-1", "title": "First", "type": "movie", "imdb_id": "tt0111161", "tmdb_id": 278}, library),
+        SiloItem({"content_id": "movie-2", "title": "Second", "type": "movie", "imdb_id": "tt0068646", "tmdb_id": 238}, library),
+    ]
+
+    library.prefetch_imdb(items, ratings=True)
+
+    imdb.cache_library_ratings.assert_called_once_with(["tt0111161", "tt0068646"])
+    imdb.cache_library_genres.assert_not_called()

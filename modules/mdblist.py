@@ -158,6 +158,19 @@ streaming_genres = {
 }
 
 
+def _unscored(value):
+    """MDBList reports a score it doesn't have yet, typically for new or niche titles, as -1 (#3935).
+
+    That is a missing value, not an invalid one: it must not mark the response invalid, which would stop it being cached and log a warning on every run.
+    """
+    if isinstance(value, bool):
+        return False
+    try:
+        return float(value) == -1
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 class MDbObj:
     def __init__(self, data, batch=False):
         if not isinstance(data, dict):
@@ -166,6 +179,8 @@ class MDbObj:
         self._invalid_rating_values = []
 
         def _rating(source, value, maximum, is_int=True):
+            if _unscored(value):
+                return None
             parsed = util.check_num(value, is_int=is_int)
             if not util.is_missing_rating(value) and not util.is_valid_rating(value, maximum=maximum):
                 self._invalid_rating_values.append((source, value))

@@ -205,3 +205,44 @@ def test_season_number_uses_the_native_item_type(kind, field):
 def test_browser_empty_search_group_lists_are_rejected(definition):
     with pytest.raises(Failed, match="nonempty"):
         compile_selector(definition)
+
+
+@pytest.mark.parametrize(
+    "stored, expected",
+    [
+        ("GB-15", "gb/15"),
+        ("GB-12A", "gb/12A"),
+        ("DE-16", "de/16"),
+        ("FSK-16", "de/16"),
+        ("FSK-0", "de/0"),
+        ("BR-14", "br/14"),
+        ("AU-MA15+", "au/MA15+"),
+        ("NL-AL", "nl/AL"),
+        ("PG-13", "PG-13"),
+        ("NC-17", "NC-17"),
+        ("MA-17", "MA-17"),
+        ("TV-MA", "TV-MA"),
+        ("TV-Y7-FV", "TV-Y7-FV"),
+        ("R", "R"),
+        ("15", "15"),
+        ("-12", "-12"),
+        (None, None),
+    ],
+)
+def test_plex_content_rating(stored, expected):
+    """Emby stores "GB-15" where the content_rating defaults use "gb/15" (#3932)."""
+    from modules.mediabrowser import plex_content_rating
+
+    assert plex_content_rating(stored) == expected
+
+
+@pytest.mark.parametrize("written", ["gb/15", "GB-15"])
+def test_content_rating_filters_match_either_form(written):
+    rated = item(OfficialRating="GB-15")
+    assert compile_selector({"content_rating": written})(rated)
+    assert not compile_selector({"content_rating.not": written})(rated)
+    assert not compile_selector({"content_rating": "gb/18"})(rated)
+
+
+def test_us_content_rating_is_searched_as_stored():
+    assert values(item(OfficialRating="PG-13"), "content_rating") == ["PG-13"]
