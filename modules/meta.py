@@ -4,6 +4,7 @@ import math
 import operator
 import os
 import re
+import unicodedata
 from datetime import datetime
 
 from plexapi.exceptions import BadRequest, NotFound, Unauthorized
@@ -92,6 +93,11 @@ def get_dict(attribute, attr_data, check_list=None, make_str=False):
         else:
             logger.error(f"Config Error: {attribute} attribute is blank")
     return {}
+
+
+def key_name_first_letter(key_name):
+    """Returns the folder the People-Images repositories file a name under: its first character, uppercased, including digits and punctuation."""
+    return unicodedata.normalize("NFC", str(key_name))[:1].upper()
 
 
 class DataFile:
@@ -367,8 +373,7 @@ class DataFile:
 
                     if "key_name" in variables:
                         variables["original_key_name"] = variables["key_name"]
-                        first_letter = str(variables["key_name"]).upper()[0]
-                        variables["key_name_first_letter"] = first_letter if first_letter.isalpha() else "#"
+                        variables["key_name_first_letter"] = key_name_first_letter(variables["key_name"])
 
                     default = {}
                     if all_init_defaults:
