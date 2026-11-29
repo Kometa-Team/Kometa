@@ -600,6 +600,11 @@ class Library(ABC):
 
         return Plex.prefetch_mdblist(cast("Plex", self), [item for item in items if getattr(item, "type", None) not in ("season", "episode")])
 
+    def prefetch_imdb(self, items, ratings=False, genres=False):
+        from modules.plex import Plex
+
+        return Plex.prefetch_imdb(cast("Plex", self), [item for item in items if getattr(item, "type", None) not in ("season", "episode")], ratings=ratings, genres=genres)
+
     def pick_image(self, title, images, prioritize_assets, download_url_assets, item_dir, image_type="poster", image_name=None):
         if image_name is None:
             image_name = image_type

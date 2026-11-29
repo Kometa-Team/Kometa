@@ -67,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Avoid Jellyfin playback-state aggregation when reloading collection metadata during collection operations.
 - Use lightweight pages for Jellyfin/Emby collection listings to avoid repeated expensive metadata timeouts, and stop collection creation when an existence lookup fails.
 - Skip `docker-bake.hcl` in Docker source integrity scans while continuing to verify it in source checkouts.
+- Fix the IMDb option of library operations and IMDb overlay ratings on Jellyfin and Emby libraries, which stopped the library with `no attribute 'prefetch_imdb'`. #3925
 
 ### Security
 
