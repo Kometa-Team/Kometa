@@ -449,6 +449,7 @@ def build_media_server(name, data):
         from modules.mediabrowser import EmbyMediaServer, JellyfinMediaServer
 
         server_class = JellyfinMediaServer if server_type == "jellyfin" else EmbyMediaServer
+        payload["collection_scope"] = data.get("collection_scope")
         return server_class.from_config(payload, name=str(name), user_id=data.get("user"))
     if server_type == "plex":
         return PlexMediaServer.from_config(payload, name=str(name))

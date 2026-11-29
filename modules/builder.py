@@ -6910,7 +6910,9 @@ class CollectionBuilder:
                 except Failed:
                     output += f"\nPlaylist not found on User {user}"
         elif self.obj is not None:
-            self.library.delete_collection(self.obj)
+            if self.library.delete_collection(self.obj) is False:
+                # A Jellyfin or Emby collection shared with other libraries keeps their items (collection_scope: shared).
+                return f"{self.Type} {self.obj.title} kept because other libraries still have items in it"
         if self.obj is not None:
             self.deleted = True
         return output

@@ -1302,7 +1302,7 @@ def run_collection(config, library, metadata, requested_collections, music_playl
                 if builder.details["delete_below_minimum"] and builder.obj:
                     logger.info("")
                     logger.info(builder.delete())
-                    delete_status = f"Deleted; {delete_status}"
+                    delete_status = f"{'Deleted' if builder.deleted else 'Kept'}; {delete_status}"
                 library.status[str(mapping_name)]["status"] = delete_status
 
             run_item_details = True

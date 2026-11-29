@@ -1776,13 +1776,15 @@ def test_birthday_collection_misses_reuse_listing_even_with_force_search(kind):
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 def test_collection_delete_invalidates_name_lookup_cache(kind):
-    session = FakeSession([FakeResponse({"Items": [{"Id": "one", "Name": "One", "Type": "BoxSet"}], "TotalRecordCount": 1}), FakeResponse({}, status_code=204), FakeResponse({"Items": [], "TotalRecordCount": 0})])
+    empty = {"Items": [], "TotalRecordCount": 0}
+    session = FakeSession([FakeResponse({"Items": [{"Id": "one", "Name": "One", "Type": "BoxSet"}], "TotalRecordCount": 1}), FakeResponse(empty), FakeResponse({}, status_code=204), FakeResponse(empty)])
     library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    library.get_all = lambda: []
     collection = library.get_collection("One")
     library.delete(collection, notify=False)
     with pytest.raises(Failed, match="not found"):
         library.get_collection("One", force_search=True)
-    assert len(session.calls) == 3
+    assert len(session.calls) == 4
 
 
 @pytest.mark.parametrize("request_logging", [True, False])
@@ -1993,9 +1995,10 @@ def test_collection_lookup_loads_item_counts_after_a_listing_that_omits_them(kin
     # Collection operations list the collections without item counts. The collections step then needs the item
     # count of an existing collection for minimum_items. A count of 0 set the status "Minimum 1 Not Met", skipped the
     # detail updates, and deleted the collection when delete_below_minimum was enabled.
-    row = {"Id": "box", "Name": "Heat", "Type": "BoxSet", "Tags": ["Kometa"]}
+    row = {"Id": "box", "Name": "Heat (Films)", "Type": "BoxSet", "ProviderIds": {"KometaLibrary": "lib-1"}, "Tags": ["Kometa"]}
     session = FakeSession([FakeResponse({"Items": [row], "TotalRecordCount": 1}), FakeResponse({"Items": [{**row, "ChildCount": 3}], "TotalRecordCount": 1})])
-    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    # Server item counts; collection_scope: shared counts only the library's members (test_shared_scope_counts_only_this_librarys_members).
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind, server=_server(kind, collection_scope="library"))
 
     assert library.get_all_collections(load=True, include_counts=False)[0].childCount == 0
     assert "ChildCount" not in session.calls[0]["params"]["fields"].split(",")
@@ -2015,9 +2018,10 @@ def test_collection_lookup_loads_item_counts_after_a_listing_that_omits_them(kin
 def test_failed_item_count_listing_stops_the_collection_lookup(monkeypatch, kind):
     # A lookup must not fall back to the listing that has no item counts. Its count of 0 deletes the collection.
     monkeypatch.setattr(browser_module.time, "sleep", lambda seconds: None)
-    row = {"Id": "box", "Name": "Heat", "Type": "BoxSet"}
+    row = {"Id": "box", "Name": "Heat (Films)", "Type": "BoxSet", "ProviderIds": {"KometaLibrary": "lib-1"}}
     session = FakeSession([FakeResponse({"Items": [row], "TotalRecordCount": 1}), *[requests.exceptions.ConnectionError("reset") for _ in range(3)], FakeResponse({"Items": [{**row, "ChildCount": 3}], "TotalRecordCount": 1})])
-    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    # Server item counts; collection_scope: shared counts only the library's members (test_shared_scope_counts_only_this_librarys_members).
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind, server=_server(kind, collection_scope="library"))
     library.get_all_collections(load=True, include_counts=False)
     with pytest.raises(Failed, match="GET /Items failed: reset"):
         library.get_collection("Heat")
@@ -2553,6 +2557,176 @@ def test_client_drops_the_credential_on_a_server_redirect(monkeypatch: pytest.Mo
     assert len(patch_util_logger.warning_messages) == 1
 
 
+class CollectionServer:
+    """In-memory Jellyfin/Emby collections shared by every library on one server (#3920)."""
+
+    def __init__(self, boxsets):
+        self.boxsets = {row["Id"]: {"Type": "BoxSet", "ProviderIds": {}, **row} for row in boxsets}
+        self.members = {row["Id"]: list(row.get("_members", [])) for row in boxsets}
+        for row in self.boxsets.values():
+            row.pop("_members", None)
+        self.deleted, self.removed, self.created = [], [], []
+
+    def items(self, params, **kwargs):
+        if params.get("includeItemTypes") == "BoxSet":
+            return [dict(row) for row in self.boxsets.values()]
+        return [dict(row) for row in self.members.get(params.get("parentId"), [])]
+
+    def get_item(self, item_id):
+        return dict(self.boxsets.get(item_id, {}))
+
+    def update_item(self, item_id, fields, current=None):
+        self.boxsets[item_id].update(fields)
+        return dict(self.boxsets[item_id])
+
+    def delete_item(self, item_id):
+        self.deleted.append(item_id)
+        self.boxsets.pop(item_id)
+
+    def remove_collection_items(self, collection_id, item_ids):
+        self.removed.append((collection_id, list(item_ids)))
+        self.members[collection_id] = [row for row in self.members[collection_id] if row["Id"] not in item_ids]
+
+    def add_collection_items(self, collection_id, item_ids):
+        self.members[collection_id].extend({"Id": item_id} for item_id in item_ids)
+
+    def create_collection(self, name, item_ids=None, parent_id=None):
+        new_id = f"new-{len(self.created) + 1}"
+        self.created.append(new_id)
+        self.boxsets[new_id] = {"Id": new_id, "Name": name, "Type": "BoxSet", "ProviderIds": {}}
+        self.members[new_id] = [{"Id": item_id} for item_id in item_ids or []]
+        return {"Id": new_id}
+
+
+MOVIES = [{"Id": "m1", "Type": "Movie"}, {"Id": "m2", "Type": "Movie"}]
+SHOWS = [{"Id": "s1", "Type": "Series"}, {"Id": "e1", "Type": "Episode", "SeriesId": "s1"}]
+
+
+def _scoped_library(server_state, library_id, own_rows, scope, kind="jellyfin"):
+    library = _library(server_state, kind=kind, server=_server(kind, collection_scope=scope))
+    library.library_id = library_id
+    library.name = library_id
+    library.get_all = lambda: [MediaBrowserItem(row, library) for row in own_rows if row["Type"] in ("Movie", "Series")]
+    return library
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_shared_scope_reads_only_this_librarys_members(kind):
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular", "_members": MOVIES + SHOWS}])
+    movies = _scoped_library(state, "movies", MOVIES, "shared", kind)
+    shows = _scoped_library(state, "shows", SHOWS, "shared", kind)
+    assert [item.ratingKey for item in movies.get_collection_items(movies.get_collection("IMDb Popular"), False)] == ["m1", "m2"]
+    assert [item.ratingKey for item in shows.get_collection_items(shows.get_collection("IMDb Popular"), False)] == ["s1", "e1"]
+
+
+def test_shared_scope_delete_keeps_collection_with_other_librarys_items():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Top 250", "_members": MOVIES + SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "shared")
+    assert shows.delete(shows.get_collection("IMDb Top 250"), notify=False) is False
+    assert state.deleted == []
+    assert state.removed == [("box", ["e1", "s1"])]
+    assert [row["Id"] for row in state.members["box"]] == ["m1", "m2"]
+
+
+def test_shared_scope_delete_removes_collection_holding_only_this_librarys_items():
+    state = CollectionServer([{"Id": "box", "Name": "Newly Released", "_members": SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "shared")
+    shows.delete(shows.get_collection("Newly Released"), notify=False)
+    assert state.deleted == ["box"]
+
+
+def test_library_scope_ignores_another_librarys_collection():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular (movies)", "ProviderIds": {"KometaLibrary": "movies"}, "_members": MOVIES}])
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    with pytest.raises(Failed, match="not found"):
+        shows.get_collection("IMDb Popular")
+    assert shows.get_all_collections() == []
+
+
+def test_library_scope_uses_its_own_named_collection_under_the_configured_title():
+    state = CollectionServer(
+        [
+            {"Id": "movies-box", "Name": "IMDb Popular (movies)", "ProviderIds": {"KometaLibrary": "movies"}, "_members": MOVIES},
+            {"Id": "shows-box", "Name": "IMDb Popular (shows)", "ProviderIds": {"KometaLibrary": "shows"}, "_members": SHOWS},
+        ]
+    )
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    collection = shows.get_collection("IMDb Popular")
+    assert (collection.ratingKey, collection.title) == ("shows-box", "IMDb Popular")
+    assert [(c.ratingKey, c.title) for c in shows.get_all_collections()] == [("shows-box", "IMDb Popular")]
+
+
+def test_library_scope_claims_an_unmarked_collection_named_for_it():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular (shows)", "ProviderIds": {"Imdb": "keep"}, "_members": SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    assert shows.get_collection("IMDb Popular").ratingKey == "box"
+    assert state.boxsets["box"]["ProviderIds"] == {"Imdb": "keep", "KometaLibrary": "shows"}
+
+
+def test_library_scope_leaves_the_plain_named_collection_alone():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular", "_members": MOVIES + SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    with pytest.raises(Failed, match="not found"):
+        shows.get_collection("IMDb Popular")
+    assert state.boxsets["box"]["ProviderIds"] == {}
+
+
+def test_library_scope_creates_a_collection_named_for_the_library():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular (movies)", "ProviderIds": {"KometaLibrary": "movies"}, "_members": MOVIES}])
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    created = shows.create_blank_collection("IMDb Popular")
+    assert (created.ratingKey, created.title) == ("new-1", "IMDb Popular")
+    assert state.boxsets["new-1"]["Name"] == "IMDb Popular (shows)"
+    assert state.boxsets["new-1"]["ProviderIds"] == {"KometaLibrary": "shows"}
+    assert state.boxsets["box"]["ProviderIds"] == {"KometaLibrary": "movies"}
+
+
+def test_library_scope_names_and_marks_emby_collections_created_with_members():
+    state = CollectionServer([])
+    shows = _scoped_library(state, "shows", SHOWS, "library", kind="emby")
+    shows.alter_collection([MediaBrowserItem(SHOWS[0], shows)], "IMDb Popular")
+    assert state.boxsets["new-1"]["Name"] == "IMDb Popular (shows)"
+    assert state.boxsets["new-1"]["ProviderIds"] == {"KometaLibrary": "shows"}
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_collection_scope_setting(kind):
+    from modules.media_server import build_media_server
+
+    assert build_media_server("server", {"type": kind, "url": "http://media:8096", "token": "t"}).collection_scope == "shared"
+    assert build_media_server("server", {"type": kind, "url": "http://media:8096", "token": "t", "collection_scope": "Library"}).collection_scope == "library"
+    with pytest.raises(Failed, match="collection_scope must be one of shared, library"):
+        build_media_server("server", {"type": kind, "url": "http://media:8096", "token": "t", "collection_scope": "per-library"})
+
+
+def test_shared_scope_counts_only_this_librarys_members():
+    """minimum_items and delete_collections less: count what this library manages, not the server-wide total."""
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular", "ChildCount": 4, "_members": MOVIES + SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "shared")
+    assert shows.get_collection("IMDb Popular").childCount == 2
+    state.boxsets["box"].update({"Name": "IMDb Popular (shows)", "ProviderIds": {"KometaLibrary": "shows"}})
+    assert _scoped_library(state, "shows", SHOWS, "library").get_collection("IMDb Popular").childCount == 4
+
+
+def test_builder_reports_a_kept_shared_collection():
+    from tests.factories import make_builder
+
+    collection = SimpleNamespace(title="IMDb Top 250")
+    builder = make_builder(library=SimpleNamespace(delete_collection=lambda obj: False))
+    builder.obj, builder.playlist, builder.smart_label_collection, builder.Type = collection, False, False, "Collection"
+    assert builder.delete() == "Collection IMDb Top 250 kept because other libraries still have items in it"
+    assert builder.deleted is False
+
+
+def test_library_scope_reads_emby_lowercased_owner_key():
+    """Emby can return provider ID keys lower-cased."""
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular (shows)", "ProviderIds": {"kometalibrary": "shows"}, "_members": SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "library", kind="emby")
+    collection = shows.get_collection("IMDb Popular")
+    assert (collection.ratingKey, collection.title) == ("box", "IMDb Popular")
+    assert state.boxsets["box"]["ProviderIds"] == {"kometalibrary": "shows"}
+    movies = _scoped_library(state, "movies", MOVIES, "library", kind="emby")
+    assert movies.get_all_collections() == []
 READ_ONLY_DTO = {
     "Trickplay": {"src": {"320": {"Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 100, "Interval": 10000, "Bandwidth": 1}}},
     "MediaSources": [{"Id": "src"}],
