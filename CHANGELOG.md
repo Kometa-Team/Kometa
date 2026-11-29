@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Explain why the `network` dynamic collection type and default don't work on Emby, which has no separate network field, and point to `studio` instead of the Plex TV Agent. #3933
 - Stop warning about missing `clean_bundles`, `empty_trash` and `optimize` Plex settings on every run when the config has no global `plex` block, for example when every library uses a Jellyfin, Emby or Silo server from `media_servers`. #3936
 - Treat an MDBList score of `-1`, which MDBList returns when it has no score yet, as missing instead of invalid. These responses, often for new or niche titles, are now cached instead of being requested again on every run, and no longer log a warning. #3935
 - Fix the `content_rating_*` defaults missing Emby ratings stored with their country in front, such as `GB-15`, `DE-16`, `FSK-16` and `AU-MA15+`. Jellyfin and Emby content-rating collections and filters now also match these ratings in the defaults' form (`gb/15`, `de/16`, `au/MA15+`); filters written in the stored form still match. #3932

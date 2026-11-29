@@ -1038,6 +1038,22 @@ def test_network_dynamic_collections_allow_silo_and_keep_plex_agent_guard(monkey
         library.get_tags.assert_not_called()
 
 
+def test_network_dynamic_collections_on_emby_point_to_studio(monkeypatch):
+    """Emby keeps networks in Studios, so network is refused with a message that points to studio instead of the Plex TV Agent (#3933)."""
+    from modules.util import Failed
+
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.meta.logger", logger)
+    monkeypatch.setattr(DataFile, "load_file", lambda *args, **kwargs: {"dynamic_collections": {"Networks": {"type": "network"}}})
+    library = SimpleNamespace(server=SimpleNamespace(type_name="emby"), agent="emby", type="Show", is_movie=False, is_show=True, is_music=False, collections=[], metadatas=[], get_tags=MagicMock())
+    config = SimpleNamespace(GitHub=SimpleNamespace(configs_url="", translation_keys=["en"]), requested_files=[], Cache=None)
+    with pytest.raises(Failed):
+        MetadataFile(config, library, "File", "networks.yml", {}, None, "collection")
+    assert any("network is not supported on Emby, which has no separate network field; use the studio default or type: studio" in message for message in logger.error_messages)
+    assert not any("Plex TV Agent" in message for message in logger.error_messages)
+    library.get_tags.assert_not_called()
+
+
 def test_jellyfin_tv_studio_dynamic_is_skipped_with_warning(monkeypatch):
     logger = FakeLogger()
     monkeypatch.setattr("modules.meta.logger", logger)
