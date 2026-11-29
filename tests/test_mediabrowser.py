@@ -1470,6 +1470,18 @@ def test_movie_provider_lookup_preserves_native_tvdb_id(kind):
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_prefetch_imdb_batches_provider_ids_for_jellyfin_and_emby(kind):
+    session = FakeSession([])
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    library.config = SimpleNamespace(IMDb=MagicMock())
+    movie = MediaBrowserItem({"Id": "movie", "Type": "Movie", "ProviderIds": {"Imdb": "tt1"}}, library)
+    episode = MediaBrowserItem({"Id": "episode", "Type": "Episode", "ProviderIds": {"Imdb": "tt2"}}, library)
+    library.prefetch_imdb([movie, episode], ratings=True, genres=True)
+    library.config.IMDb.cache_library_ratings.assert_called_once_with(["tt1"])
+    library.config.IMDb.cache_library_genres.assert_called_once_with(["tt1"])
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("duplicate,expected", [(True, ["group"]), (False, ["single"])])
 def test_duplicate_search_filters_actual_media_versions_before_split(kind, duplicate, expected):
     rows = [
