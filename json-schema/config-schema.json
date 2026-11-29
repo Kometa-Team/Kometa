@@ -480,6 +480,18 @@
           "type": "string",
           "minLength": 1
         },
+        "clean_bundles": {
+          "description": "Plex only. Run Clean Bundles on this server after its libraries are processed: true, false or a schedule option. Overrides the global plex block.",
+          "type": ["boolean", "string"]
+        },
+        "empty_trash": {
+          "description": "Plex only. Run Empty Trash on this server's libraries after they are processed: true, false or a schedule option. Overrides the global plex block.",
+          "type": ["boolean", "string"]
+        },
+        "optimize": {
+          "description": "Plex only. Run Optimize Database on this server after its libraries are processed: true, false or a schedule option. Overrides the global plex block.",
+          "type": ["boolean", "string"]
+        },
         "collection_scope": {
           "description": "Jellyfin or Emby only. How libraries on this server share collections with the same name: shared (one collection; each library manages only its own items in it) or library (each library keeps its own collection, named '<name> (<library>)').",
           "type": "string",

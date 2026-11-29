@@ -235,10 +235,13 @@ These capabilities use metadata Silo returns for the acting account/profile. The
 | `timeout`    | Timeout for Silo communication, in seconds.                                                          | Integer, e.g. **`60`**                                       |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `verify_ssl` | Enable or disable SSL verification for this server.                                                 | `true`, `false`, or leave **blank**                          |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `db_cache`   | Plex database cache size in MB. Used when `type` is `plex`.                                          | Integer, e.g. **`40`**                                       |  :fontawesome-solid-circle-xmark:{ .red }  |
+| `clean_bundles` | Run Clean Bundles on this server after its libraries are processed. Used when `type` is `plex`.   | `true`, `false`, or any [schedule option](schedule.md); leave out to use the `plex` block's value | :fontawesome-solid-circle-xmark:{ .red } |
+| `empty_trash` | Run Empty Trash on this server's libraries after they are processed. Used when `type` is `plex`.    | `true`, `false`, or any [schedule option](schedule.md); leave out to use the `plex` block's value | :fontawesome-solid-circle-xmark:{ .red } |
+| `optimize`   | Run Optimize Database on this server after its libraries are processed. Used when `type` is `plex`. | `true`, `false`, or any [schedule option](schedule.md); leave out to use the `plex` block's value | :fontawesome-solid-circle-xmark:{ .red } |
 
 </div>
 
-A `type: plex` entry is another Plex server. Its `url`, `token`, `timeout`, `verify_ssl`, and `db_cache` replace that library's `plex` values. Options such as `empty_trash` stay on the `plex` block.
+A `type: plex` entry is another Plex server. Its `url`, `token`, `timeout`, `verify_ssl`, and `db_cache` replace that library's `plex` values. Its `clean_bundles`, `empty_trash`, and `optimize` replace the global `plex` block's values for libraries on that server; a library's own `plex` block still takes precedence.
 
 Libraries that omit `server` keep using `plex`.
 
