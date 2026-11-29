@@ -2557,6 +2557,15 @@ def test_client_drops_the_credential_on_a_server_redirect(monkeypatch: pytest.Mo
     assert len(patch_util_logger.warning_messages) == 1
 
 
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_content_rating_keys_use_the_defaults_form(kind):
+    """content_rating dynamic collections match addons such as gb/15 on Emby, which stores GB-15 (#3932)."""
+    library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
+    ratings = ["GB-15", "gb/15", "FSK-16", "PG-13", "TV-MA", "15", None]
+    library.get_all = lambda: [MediaBrowserItem({"Id": str(i), "Name": f"Movie {i}", "Type": "Movie", "OfficialRating": rating}, library) for i, rating in enumerate(ratings)]
+    assert [tag.key for tag in library.get_tags("content_rating")] == ["15", "de/16", "gb/15", "PG-13", "TV-MA"]
+
+
 class CollectionServer:
     """In-memory Jellyfin/Emby collections shared by every library on one server (#3920)."""
 
@@ -2727,6 +2736,8 @@ def test_library_scope_reads_emby_lowercased_owner_key():
     assert state.boxsets["box"]["ProviderIds"] == {"kometalibrary": "shows"}
     movies = _scoped_library(state, "movies", MOVIES, "library", kind="emby")
     assert movies.get_all_collections() == []
+
+
 READ_ONLY_DTO = {
     "Trickplay": {"src": {"320": {"Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 100, "Interval": 10000, "Bandwidth": 1}}},
     "MediaSources": [{"Id": "src"}],

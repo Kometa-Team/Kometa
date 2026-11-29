@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix the `content_rating_*` defaults missing Emby ratings stored with their country in front, such as `GB-15`, `DE-16`, `FSK-16` and `AU-MA15+`. Jellyfin and Emby content-rating collections and filters now also match these ratings in the defaults' form (`gb/15`, `de/16`, `au/MA15+`); filters written in the stored form still match. #3932
 - Fix TMDb, TVDb and IMDb filters (such as `original_language` and `origin_country`) never matching Jellyfin, Emby and Silo items, and Trakt, MDBList and other list syncs, `list_export` and Seerr `add_existing` skipping them. TMDb filters on those servers' shows use the show's own TMDb ID when it has one. #3931
 - Fix Jellyfin and Emby libraries that use the same collection name removing each other's items from the shared server-wide collection, or deleting it. Each library now only adds, removes and counts its own items in a shared collection, and deletes it only when no other library's items remain. The new `collection_scope: library` server setting gives each library its own collection instead, named after the library. #3920
 - Fix Jellyfin 12 rejecting item updates with HTTP 500 for items that have trickplay images. Item updates on Jellyfin and Emby no longer send back read-only fields (`Trickplay`, `MediaSources`, `MediaStreams`, `Chapters`, `ImageBlurHashes`, `UserData`) or Kometa's internal fields. One item failing to get the `Overlay` label no longer stops the rest from being labeled. #3919

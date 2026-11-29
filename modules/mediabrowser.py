@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import time
 import unicodedata
 import uuid
@@ -47,6 +48,10 @@ LOCAL_COLLECTION_SORTS = {"title": "SortName", "release": "PremiereDate", "added
 IMAGE_TYPES = {"poster": "Primary", "background": "Backdrop", "backdrop": "Backdrop", "logo": "Logo", "banner": "Banner", "square_art": "Thumb"}
 CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
 TAG_FIELDS = {"genre": "Genres", "studio": "Studios", "label": "Tags", "labels": "Tags"}
+# Emby and Jellyfin store a non-US classification with its country in front, such as "GB-15" or "AU-MA15+"; Kometa's content_rating
+# defaults and Plex use "gb/15" (#3932). These values have a country-like prefix but are US ratings or Kometa's own, and stay as they are.
+COUNTRY_RATING = re.compile(r"^([A-Za-z]{2})-(.+)$")
+COUNTRY_RATING_EXCEPTIONS = {"PG-13", "NC-17", "MA-17"}
 # Jellyfin and Emby collections belong to the whole server, not one library, and the server allows only one collection per name (#3920).
 # shared: libraries using the same collection name share one collection, and each manages only its own items in it.
 # library: each library keeps its own collection, named "<name> (<library>)" and recorded under this ProviderIds key with the library's ID.
@@ -1549,7 +1554,8 @@ class MediaBrowser(Library):
                 "title": item.title,
                 "duplicate": len(item.data["MediaSources"]) > 1 if isinstance(item.data.get("MediaSources"), list) else None,
                 "year": item.year,
-                "content_rating": item.contentRating,
+                # Both forms, so filters written either way match (#3932).
+                "content_rating": list(dict.fromkeys(rating for rating in (plex_content_rating(item.contentRating), item.contentRating) if rating)),
                 "genres": item.genres,
                 "studios": item.studios,
                 "countries": item.data.get("ProductionLocations") or [],
@@ -1610,7 +1616,7 @@ class MediaBrowser(Library):
             values = (item.data.get("ProductionLocations") or []) if field == "countries" else getattr(item, field, [])
             for name in [values] if isinstance(values, str) else values or []:
                 if isinstance(name, str) and name.strip():
-                    names.add(name.strip())
+                    names.add(plex_content_rating(name) if field == "contentRating" else name.strip())
         return [SimpleNamespace(key=name, title=name) for name in sorted(names, key=lambda name: (name.casefold(), name))]
 
     local_filter_fields = FIELD_TYPES
@@ -1839,6 +1845,22 @@ def kometa_library_type(collection_type, product):
 
 def _path_id(value):
     return quote(str(value), safe="")
+
+
+def plex_content_rating(rating):
+    """Returns a stored classification in the form the content_rating defaults use: "GB-15" becomes "gb/15" and the German "FSK-16" becomes "de/16".
+
+    US ratings such as "PG-13" and "TV-MA", and values without a country, are returned unchanged.
+    """
+    if not isinstance(rating, str):
+        return rating
+    value = rating.strip()
+    if value.upper().startswith("FSK-") and len(value) > 4:
+        return f"de/{value[4:]}"
+    match = COUNTRY_RATING.match(value)
+    if not match or value.upper() in COUNTRY_RATING_EXCEPTIONS or match.group(1).upper() == "TV":
+        return value
+    return f"{match.group(1).lower()}/{match.group(2)}"
 
 
 def _item_id(item):
