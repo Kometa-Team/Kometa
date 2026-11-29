@@ -15,6 +15,7 @@ Use `emby_all` for native all-item builders. Supported uses of `plex_all` and `p
 | Native smart collections | Supported `smart_filter` definitions become ordinary boxset collections rebuilt on Kometa runs. Changes between runs do not automatically update membership. |
 | Plex smart-filter URLs and addresses | Not accepted. Use supported local fields or an external builder. |
 | Smart labels | Supported simple `smart_label` definitions become ordinary collections; more complex unsupported forms report errors. |
+| Collections with the same name in several libraries | Emby collections belong to the whole server. By default, libraries that use the same collection name share one collection and each manages only its own items in it; set `collection_scope: library` on the server to give each library its own collection, named after the library. See [Collections shared between libraries](jellyfin.md#collections-shared-between-libraries). |
 | Collection visibility and Plex collection modes | They have no native equivalent. Shared mass collection-mode settings warn and skip. |
 | Collection sort title | Kometa writes `ForcedSortName` and `SortName`, locks `SortName`, and verifies the saved result. Existing unrelated locks remain. |
 | Collection display order | Native release and alphabetical order are supported. A client's browsing preferences can override that default. |

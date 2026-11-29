@@ -15,6 +15,7 @@ Use `jellyfin_all` for native all-item builders. Supported uses of `plex_all` an
 | Native smart collections | Supported `smart_filter` definitions become ordinary boxset collections, rebuilt when Kometa runs. They do not update continuously between runs. |
 | Plex smart-filter URLs and addresses | Not accepted. Replace them with supported local search fields or builders. |
 | Smart labels | Supported simple `smart_label` definitions become ordinary collections. Additional label conditions and unsupported selectors still produce errors. |
+| Collections with the same name in several libraries | Jellyfin collections belong to the whole server. By default, libraries that use the same collection name share one collection and each manages only its own items in it; set `collection_scope: library` on the server to give each library its own collection, named after the library. See [Collections shared between libraries](jellyfin.md#collections-shared-between-libraries). |
 | Collection visibility and Plex collection modes | They have no native equivalent. Shared mass collection-mode settings warn and skip. |
 | Collection metadata providers | New collections are metadata-locked to prevent automatic franchise matches from replacing their names. Existing provider-renamed collections can be recovered only when the original boxset folder uniquely matches the requested name. |
 | Collection sort title | Uses the Jellyfin custom sort-name field. Client browsing preferences can override the configured display order. |

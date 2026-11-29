@@ -476,6 +476,12 @@
           "description": "Jellyfin or Emby user id. Catalog and playlist calls use this user. When omitted, Kometa uses the first administrator.",
           "type": "string",
           "minLength": 1
+        },
+        "collection_scope": {
+          "description": "Jellyfin or Emby only. How libraries on this server share collections with the same name: shared (one collection; each library manages only its own items in it) or library (each library keeps its own collection, named '<name> (<library>)').",
+          "type": "string",
+          "enum": ["shared", "library"],
+          "default": "shared"
         }
       },
       "required": ["type", "url", "token"],
