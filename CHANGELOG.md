@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Treat an MDBList score of `-1`, which MDBList returns when it has no score yet, as missing instead of invalid. These responses, often for new or niche titles, are now cached instead of being requested again on every run, and no longer log a warning. #3935
 - Fix the `content_rating_*` defaults missing Emby ratings stored with their country in front, such as `GB-15`, `DE-16`, `FSK-16` and `AU-MA15+`. Jellyfin and Emby content-rating collections and filters now also match these ratings in the defaults' form (`gb/15`, `de/16`, `au/MA15+`); filters written in the stored form still match. #3932
 - Fix TMDb, TVDb and IMDb filters (such as `original_language` and `origin_country`) never matching Jellyfin, Emby and Silo items, and Trakt, MDBList and other list syncs, `list_export` and Seerr `add_existing` skipping them. TMDb filters on those servers' shows use the show's own TMDb ID when it has one. #3931
 - Fix Jellyfin and Emby libraries that use the same collection name removing each other's items from the shared server-wide collection, or deleting it. Each library now only adds, removes and counts its own items in a shared collection, and deletes it only when no other library's items remain. The new `collection_scope: library` server setting gives each library its own collection instead, named after the library. #3920
