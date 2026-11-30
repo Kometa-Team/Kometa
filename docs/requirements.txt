@@ -22,7 +22,7 @@ pygments==2.21.0
     # via zensical
 pymdown-extensions==13.1
     # via zensical
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via
     #   pymdown-extensions
     #   zensical

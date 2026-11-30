@@ -111,7 +111,7 @@ python-dotenv==1.2.4
     # via kometa
 pywin32==312 ; sys_platform == 'win32'
     # via kometa
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via apprise
 referencing==0.37.0
     # via
