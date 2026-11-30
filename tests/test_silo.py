@@ -2042,3 +2042,15 @@ def test_prefetch_imdb_batches_library_items():
 
     imdb.cache_library_ratings.assert_called_once_with(["tt0111161", "tt0068646"])
     imdb.cache_library_genres.assert_not_called()
+
+
+def test_item_imdb_ids_are_normalized():
+    library = _library(SiloClient(_server(), session=FakeSession([])))
+    items = [
+        SiloItem({"content_id": "1", "title": "Digits", "type": "movie", "imdb_id": "1523606"}, library),
+        SiloItem({"content_id": "2", "title": "Prefixed", "type": "movie", "imdb_id": "tt0113277"}, library),
+        SiloItem({"content_id": "3", "title": "Malformed", "type": "movie", "imdb_id": "bad"}, library),
+    ]
+    assert [item.imdb_id for item in items] == ["tt1523606", "tt0113277", None]
+    library.map_guids(items)
+    assert library.imdb_map == {"tt1523606": ["1"], "tt0113277": ["2"]}

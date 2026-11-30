@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fix template variables that use `<<collection_name>>`, such as `sort_title: "090 Franchise - <<collection_name>>"` on the `franchise` and `universe` defaults, being silently dropped for collections without a `name_<<key>>` or `title_override`. `<<collection_name>>` now falls back to the collection's name when the template's own name needs an optional variable that isn't set. #3955
+- Add the missing `tt` prefix to Jellyfin, Emby and Silo IMDb IDs stored as digits only, such as `1523606`, so MDBList no longer rejects them with `Invalid media_id` and IMDb lookups match them. Other malformed IMDb IDs are ignored, with a debug message. #3947
 - Explain why the `network` dynamic collection type and default don't work on Emby, which has no separate network field, and point to `studio` instead of the Plex TV Agent. #3933
 - Stop warning about missing `clean_bundles`, `empty_trash` and `optimize` Plex settings on every run when the config has no global `plex` block, for example when every library uses a Jellyfin, Emby or Silo server from `media_servers`. #3936
 - Treat an MDBList score of `-1`, which MDBList returns when it has no score yet, as missing instead of invalid. These responses, often for new or niche titles, are now cached instead of being requested again on every run, and no longer log a warning. #3935

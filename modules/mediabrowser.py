@@ -575,7 +575,7 @@ class MediaBrowserItem(NativeItemMetadata):
         providers = self.data.get("ProviderIds") or {}
         self.tmdb_id = _numeric_id(_provider(providers, "Tmdb", "TMDb", "tmdb"))
         self.tvdb_id = _numeric_id(_provider(providers, "Tvdb", "TVDb", "tvdb"))
-        self.imdb_id = _provider(providers, "Imdb", "IMDb", "imdb")
+        self.imdb_id = util.normalize_imdb_id(_provider(providers, "Imdb", "IMDb", "imdb"))
         self.genres = list(self.data.get("Genres") or [])
         self.studios = [str(studio["Name"]) for studio in (self.data.get("Studios") or []) if isinstance(studio, dict) and studio.get("Name")]
         self.tags = list(self.data.get("Tags") or [tag.get("Name") if isinstance(tag, dict) else tag for tag in self.data.get("TagItems") or []])
