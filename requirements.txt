@@ -18,7 +18,7 @@ beautifulsoup4==4.15.0
     # via
     #   fastfingertips
     #   letterboxdpy
-certifi==2026.10.23
+certifi==2026.11.20
     # via
     #   apprise
     #   curl-cffi
