@@ -375,6 +375,23 @@ class DataFile:
                         variables["original_key_name"] = variables["key_name"]
                         variables["key_name_first_letter"] = key_name_first_letter(variables["key_name"])
 
+                    if not call_name and "<<" in str(variables.get(name_var, "")):
+                        # A template name built from a missing optional variable (such as the defaults' <<name_<<key>>>>) is
+                        # dropped, so the collection keeps its mapping name. Use that for <<collection_name>> too; otherwise
+                        # every attribute referencing it is silently skipped.
+                        template_optional = [replace_var(op, variables) for op in util.get_list(template.get("optional"), return_none=False)] if template.get("optional") else []
+                        provided = set(variables) | {replace_var(dk, variables) for dk in all_init_defaults} | {replace_var(ck, variables) for ck in conditionals}
+                        missing = {str(op) for op in optional + template_optional if op not in provided}
+                        resolved_name = variables[name_var]
+                        for _ in range(8):
+                            previous_name = resolved_name
+                            resolved_name = replace_var(resolved_name, variables)
+                            if resolved_name == previous_name:
+                                break
+                        if any(f"<<{op}>>" in str(resolved_name) for op in missing):
+                            logger.trace(f"{self.data_type} name {variables[name_var]} needs a missing optional variable; using {mapping_name} for <<{name_var}>>")
+                            variables[name_var] = str(mapping_name)
+
                     default = {}
                     if all_init_defaults:
                         var_default = {replace_var(dk, variables): replace_var(dv, variables) for dk, dv in all_init_defaults.items() if dk not in variables}

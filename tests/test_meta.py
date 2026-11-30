@@ -560,6 +560,44 @@ class TestApplyTemplateNestedVarResolution:
         assert result["summary"] == "8"
 
 
+class TestApplyTemplateCollectionName:
+    """<<collection_name>> when the template's own name can't be resolved (#3955)."""
+
+    TEMPLATE = {"optional": ["name_<<key>>"], "name": "<<name_<<key>>>>", "sort_title": "090 Franchise - <<collection_name>>", "summary": "<<collection_sort>>|<<collection_name_encoded>>"}
+
+    def _apply(self, template, mapping_name, **variables):
+        df = make_datafile(library=SimpleNamespace(type="Movie", name="Movies"), templates={"tpl": (template, {})})
+        return df.apply_template(None, mapping_name, {}, [{"name": "tpl", "key": "8091", **variables}], {})
+
+    def test_missing_optional_name_falls_back_to_mapping_name(self):
+        result = self._apply(self.TEMPLATE, "Alien")
+        assert "name" not in result
+        assert result["sort_title"] == "090 Franchise - Alien"
+        assert result["summary"] == "Alien|Alien"
+
+    def test_fallback_keeps_move_prefix_sort(self):
+        result = self._apply({**self.TEMPLATE, "move_prefix": "The"}, "The Matrix")
+        assert result["summary"] == "Matrix, The|The%20Matrix"
+
+    def test_supplied_name_variable_still_wins(self):
+        result = self._apply(self.TEMPLATE, "Alien", name_8091="Alien Anthology")
+        assert result["name"] == "Alien Anthology"
+        assert result["sort_title"] == "090 Franchise - Alien Anthology"
+
+    def test_resolvable_template_name_is_unchanged(self):
+        result = self._apply({**self.TEMPLATE, "name": "<<key>> Saga"}, "Alien")
+        assert result["name"] == "8091 Saga"
+        assert result["sort_title"] == "090 Franchise - 8091 Saga"
+
+    def test_franchise_default_sort_title_variable(self):
+        with (Path(__file__).resolve().parents[1] / "defaults" / "movie" / "franchise.yml").open(encoding="utf-8") as handle:
+            template = YAML(typ="safe").load(handle)["templates"]["collection"]
+        df = make_datafile(library=SimpleNamespace(type="Movie", name="Movies"), templates={"collection": (template, {})})
+        call = {"name": "collection", "key": "8091", "value": ["8091"], "key_name": "Alien", "sort_title": "090 Franchise - <<collection_name>>"}
+        result = df.apply_template(None, "Alien", {}, [call], {})
+        assert result["sort_title"] == "090 Franchise - Alien"
+
+
 @pytest.mark.parametrize("source", ["silo_tomatoesaudience", "silo_imdb", "plex_tomatoes", "mdb_tomatoesaudience"])
 def test_top_rating_badge_requires_available_rating(source):
     with (Path(__file__).resolve().parents[1] / "defaults" / "overlays" / "ratings.yml").open(encoding="utf-8") as handle:
