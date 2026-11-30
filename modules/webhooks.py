@@ -9,6 +9,20 @@ from modules.util import Failed
 
 logger = util.logger
 
+# Discord rejects the whole message (400 {'embeds': ['0']}) when any embed field value is longer than this.
+DISCORD_FIELD_LIMIT = 1024
+
+
+def discord_field_value(value, more_url=None):
+    """Cut a Discord embed field value to the limit at a line break, ending with a link to the full text when given."""
+    if not isinstance(value, str) or len(value) <= DISCORD_FIELD_LIMIT:
+        return value
+    suffix = f"\n… [See all]({more_url})" if more_url else "\n…"
+    cut = value[: DISCORD_FIELD_LIMIT - len(suffix)]
+    if "\n" in cut:
+        cut = cut[: cut.rindex("\n")]
+    return f"{cut}{suffix}"
+
 
 def get_message(json):
     message = ""
@@ -380,7 +394,12 @@ class Webhooks:
             description = json["start_time"]
         elif json["event"] == "version":
             title = "New Version Available"
-            rows = [[("Current", json["current"]), ("Latest", json["latest"])], [("New Commits", json["notes"])]]
+            # Same choice as version_hooks: release notes for a new main version, otherwise the nightly commits.
+            if str(json["current"]).split("-build")[0] != str(json["latest"]).split("-build")[0]:
+                more_url = "https://github.com/Kometa-Team/Kometa/releases/latest"
+            else:
+                more_url = "https://github.com/Kometa-Team/Kometa/commits/nightly"
+            rows = [[("Current", json["current"]), ("Latest", json["latest"])], [("New Commits", discord_field_value(json["notes"], more_url))]]
         else:
             row1 = []
             text = ""
@@ -428,7 +447,7 @@ class Webhooks:
             for row in rows:
                 for col in row:
                     col_name, col_value = col
-                    field = {"name": col_name, "value": col_value if col_value else ""}
+                    field = {"name": col_name, "value": discord_field_value(col_value) if col_value else ""}
                     if len(row) > 1:
                         field["inline"] = True
                     fields.append(field)
