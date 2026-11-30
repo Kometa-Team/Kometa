@@ -2790,3 +2790,17 @@ def test_batch_add_label_continues_after_a_failed_item(monkeypatch):
     assert labeled == ["0", "2"]
     assert any("Movie 1" in call.args[0] for call in logger.error.call_args_list)
     assert any("1 items didn't get the Overlay label" in call.args[0] for call in logger.warning.call_args_list)
+
+
+def test_item_imdb_ids_are_normalized():
+    library = _library(MediaBrowserClient(_server("emby"), session=FakeSession([])), kind="emby")
+    library.imdb_rating_key_map = {}
+    library.imdb_map = {}
+    items = [
+        MediaBrowserItem({"Id": "1", "Name": "Digits", "Type": "Movie", "ProviderIds": {"Imdb": "1523606"}}, library),
+        MediaBrowserItem({"Id": "2", "Name": "Prefixed", "Type": "Movie", "ProviderIds": {"IMDB": "tt0113277"}}, library),
+        MediaBrowserItem({"Id": "3", "Name": "Malformed", "Type": "Movie", "ProviderIds": {"Imdb": "nm0000123"}}, library),
+    ]
+    assert [item.imdb_id for item in items] == ["tt1523606", "tt0113277", None]
+    library.map_guids(items)
+    assert library.imdb_map == {"tt1523606": ["1"], "tt0113277": ["2"]}
