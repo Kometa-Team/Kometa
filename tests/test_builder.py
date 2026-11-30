@@ -2832,3 +2832,52 @@ class TestNativeItemProviderFilters:
         library = SimpleNamespace(movie_rating_key_map={"m1": 949}, show_rating_key_map={"s1": 334824})
         builder = make_builder(libraries=[library], missing_movies=[], missing_shows=[])
         assert builder._tracker_sync_ids("Trakt", False, items=[movie, series]) == [({"tmdb": 949}, "movie"), ({"tvdb": 334824}, "show")]
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("The Mummy", "Mummy, The"),
+        ("A Quiet Place", "Quiet Place, A"),
+        ("An American Tail", "American Tail, An"),
+        ("Theodore Rex", "Theodore Rex"),
+        ("Anastasia", "Anastasia"),
+        ("Iron Man", "Iron Man"),
+        ("The", "The"),
+        ("the Mummy", "the Mummy"),
+    ],
+)
+def test_sort_title_moves_leading_article(title, expected):
+    from modules.builder import _article_last
+
+    assert _article_last(title) == expected
+
+
+@pytest.mark.parametrize(("name", "expected"), [("The Mummy Collection", "!010_Mummy Collection, The"), ("Iron Man Collection", "!010_Iron Man Collection")])
+def test_update_details_sort_title_moves_leading_article(monkeypatch, name, expected):
+    from tests.factories import make_builder
+
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    collection = MagicMock(titleSort="old", summary=None)
+    library = MagicMock()
+    library.upload_images.return_value = (False, False, False, False)
+    del library.update_collection_details
+    builder = make_builder(
+        library=library,
+        obj=collection,
+        name=name,
+        mapping_name=name,
+        summaries={},
+        details={"sort_title": "!010_<<title>>"},
+        hub_priority=None,
+        collection_logo=None,
+        collection_square_art=None,
+        url_theme=None,
+        file_theme=None,
+        posters={},
+        backgrounds={},
+        logos={},
+        square_arts={},
+    )
+    assert "Metadata" in builder.update_details()
+    collection.editSortTitle.assert_called_once_with(expected)

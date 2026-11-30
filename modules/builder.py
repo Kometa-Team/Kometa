@@ -72,6 +72,14 @@ def _is_media_item(item, types):
     return isinstance(item, (SiloItem, MediaBrowserItem)) and item.type in levels
 
 
+def _article_last(title):
+    """Move a leading English article to the end for <<title>> in sort_title: "The Mummy" -> "Mummy, The"."""
+    for article in ("The", "A", "An"):
+        if title.startswith(f"{article} ") and title[len(article) :].strip():
+            return f"{title[len(article):].strip()}, {article}"
+    return title
+
+
 def _default_music_level(methods, data=None):
     data = data or {}
     for method in ("apple_chart", "itunes_chart"):
@@ -6529,12 +6537,7 @@ class CollectionBuilder:
             if "sort_title" in self.details:
                 new_sort_title = str(self.details["sort_title"])
                 if "<<title>>" in new_sort_title:
-                    title = self.name
-                    for op in ["The ", "A ", "An "]:
-                        if title.startswith(f"{op} "):  # type: ignore[union-attr]
-                            title = f"{title[len(op):].strip()}, {op.strip()}"  # type: ignore[index]
-                            break
-                    new_sort_title = new_sort_title.replace("<<title>>", title)  # type: ignore[arg-type]
+                    new_sort_title = new_sort_title.replace("<<title>>", _article_last(str(self.name)))
                 if new_sort_title != str(self.obj.titleSort):  # type: ignore[union-attr]
                     self.obj.editSortTitle(new_sort_title)  # type: ignore[union-attr]
                     batch_display += f"\nSort Title | {new_sort_title}"
