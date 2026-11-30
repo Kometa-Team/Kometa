@@ -509,7 +509,7 @@ class SiloItem(NativeItemMetadata):
         self.thumb = self.poster_url
         self.tmdb_id = _numeric_id(self.data.get("tmdb_id"))
         self.tvdb_id = _numeric_id(self.data.get("tvdb_id"))
-        self.imdb_id = self.data.get("imdb_id") or None
+        self.imdb_id = util.normalize_imdb_id(self.data.get("imdb_id"))
         self.locations = [version["file_path"] for version in self.data.get("versions") or [] if version.get("file_path")]
         if self.type == "show":
             self.locations = list(self.data.get("folder_paths") or [])
