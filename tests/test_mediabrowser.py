@@ -547,7 +547,8 @@ def test_builder_adds_to_collection_by_title(monkeypatch, kind, exists):
     responses = [FakeResponse({"Items": [record] if exists else [], "TotalRecordCount": int(exists)})]
     seeded_creation = kind == "emby" and not exists
     if seeded_creation:
-        responses.append(FakeResponse({"Id": "col-trek"}))
+        # The new collection is fetched once so it can join the loaded collection listing.
+        responses.extend([FakeResponse({"Id": "col-trek"}), FakeResponse(record)])
     elif not exists:
         responses.extend([FakeResponse({"Id": "col-trek"}), FakeResponse(record)])
     if not seeded_creation:
@@ -565,25 +566,27 @@ def test_builder_adds_to_collection_by_title(monkeypatch, kind, exists):
         details={"changes_webhooks": False},
     )
     assert builder.add_to_collection() == (1, 0)
-    assert session.calls[-1]["method"] == "POST"
-    assert session.calls[-1]["url"].endswith("/Collections" if seeded_creation else "/Collections/col-trek/Items")
-    assert session.calls[-1]["params"]["ids"] == "movie-1"
+    write = session.calls[-2] if seeded_creation else session.calls[-1]
+    assert write["method"] == "POST"
+    assert write["url"].endswith("/Collections" if seeded_creation else "/Collections/col-trek/Items")
+    assert write["params"]["ids"] == "movie-1"
     creations = [call for call in session.calls if call["url"].endswith("/Collections")]
     assert len(creations) == (0 if exists else 1)
     if creations:
         assert creations[0]["params"]["name"] == "Star Trek Stuff"
     if seeded_creation:
         assert creations[0]["params"] == {"name": "Star Trek Stuff", "ids": "movie-1"}
-        assert len(session.calls) == 2
+        assert len(session.calls) == 3
+        assert library.get_collection("Star Trek Stuff").ratingKey == "col-trek"
     assert session.responses == []
 
 
 def test_emby_collection_creation_includes_all_initial_members():
-    session = FakeSession([FakeResponse({"Items": [], "TotalRecordCount": 0}), FakeResponse({"Id": "new"})])
+    session = FakeSession([FakeResponse({"Items": [], "TotalRecordCount": 0}), FakeResponse({"Id": "new"}), FakeResponse({"Id": "new", "Name": "Star Trek Stuff", "Type": "BoxSet"})])
     library = _library(MediaBrowserClient(_server("emby"), session=session), kind="emby")
     library.alter_collection(["558", "410", "348"], "Star Trek Stuff")
     assert session.calls[1]["params"] == {"name": "Star Trek Stuff", "ids": "558,410,348"}
-    assert len(session.calls) == 2
+    assert len(session.calls) == 3
 
 
 def test_emby_blank_collection_reports_required_members():
@@ -2804,3 +2807,35 @@ def test_item_imdb_ids_are_normalized():
     assert [item.imdb_id for item in items] == ["tt1523606", "tt0113277", None]
     library.map_guids(items)
     assert library.imdb_map == {"tt1523606": ["1"], "tt0113277": ["2"]}
+
+
+def test_new_collection_joins_the_loaded_catalog_without_a_reload():
+    session = FakeSession(
+        [
+            FakeResponse({"Items": [{"Id": "col-1", "Name": "Alien", "Type": "BoxSet", "ChildCount": 4}], "TotalRecordCount": 1}),
+            FakeResponse({"Id": "col-2"}),
+            FakeResponse({"Id": "col-2", "Name": "Heat", "Type": "BoxSet", "ChildCount": 0}),
+        ]
+    )
+    library = _library(MediaBrowserClient(_server(), session=session))
+    assert library.get_collection("Alien").ratingKey == "col-1"
+    created = library.create_blank_collection("Heat")
+    assert library.get_collection("Heat") is created
+    assert [collection.ratingKey for collection in library.get_all_collections()] == ["col-1", "col-2"]
+    assert len(session.calls) == 3
+    assert session.responses == []
+
+
+def test_emby_collection_created_with_members_joins_the_loaded_catalog():
+    session = FakeSession(
+        [
+            FakeResponse({"Items": [{"Id": "col-1", "Name": "Alien", "Type": "BoxSet"}], "TotalRecordCount": 1}),
+            FakeResponse({"Id": "col-2"}),
+            FakeResponse({"Id": "col-2", "Name": "Star Trek Stuff", "Type": "BoxSet", "ChildCount": 1}),
+        ]
+    )
+    library = _library(MediaBrowserClient(_server("emby"), session=session), kind="emby")
+    library.alter_collection(["558"], "Star Trek Stuff")
+    assert library.get_collection("Star Trek Stuff").ratingKey == "col-2"
+    assert len(session.calls) == 3
+    assert session.responses == []

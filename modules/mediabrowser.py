@@ -1284,11 +1284,22 @@ class MediaBrowser(Library):
             )
         name = self._server_collection_name(title)
         created = self.client.create_collection(name, parent_id=self.library_id)
-        vars(self).pop("_collection_catalog", None)
         collection = self._wrap_collection(self.client.get_item(created.get("Id")) or {"Id": created.get("Id"), "Name": name, "Type": "BoxSet"})
         if self.collection_scope == "library" and collection.ratingKey:
             self._claim_collection(collection)
+        self._add_to_collection_catalog(collection)
         return collection
+
+    def _add_to_collection_catalog(self, collection):
+        # Adds a new collection to the loaded listing. Dropping the listing instead would make the next lookup
+        # reload every collection with its item count, which on a large server takes about a minute per new collection.
+        catalog = self.__dict__.get("_collection_catalog")
+        if catalog is None:
+            return
+        if not collection.ratingKey:
+            vars(self).pop("_collection_catalog", None)
+        elif all(existing.ratingKey != collection.ratingKey for existing in catalog):
+            catalog.append(collection)
 
     def alter_collection(self, items, collection, smart_label_collection=False, add=True):
         if smart_label_collection:
@@ -1309,9 +1320,14 @@ class MediaBrowser(Library):
                 # Emby creates the boxset with its initial members, without a
                 # movie-library parent. These IDs must not be added twice.
                 created = self.client.create_collection(self._server_collection_name(collection), item_ids=ids)
-                vars(self).pop("_collection_catalog", None)
                 if self.collection_scope == "library" and created.get("Id"):
                     self.client.update_item(created["Id"], {"ProviderIds": {COLLECTION_OWNER_KEY: str(self.library_id)}})
+                if "_collection_catalog" in self.__dict__:
+                    row = self.client.get_item(created["Id"]) if created.get("Id") else None
+                    if row:
+                        self._add_to_collection_catalog(self._wrap_collection(row))
+                    else:
+                        vars(self).pop("_collection_catalog", None)
                 return
         else:
             target = self.create_blank_collection(collection) if add and isinstance(collection, str) else self._collection(collection)
