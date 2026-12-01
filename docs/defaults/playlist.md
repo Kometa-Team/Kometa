@@ -19,6 +19,7 @@ use the `libraries` template variable which is outlined in the [Template Variabl
 | `Arrowverse (Timeline Order)`                          | `arrow`      | Playlist of Movies and Episodes in the Arrowverse (Timeline Order)                          |
 | `Babylon 5 (Timeline Order)`                           | `babylon`    | Playlist of Movies and Episodes in the Babylon 5 (Timeline Order)                           |
 | `Battlestar Galactica (Reboot) (Proper Viewing Order)` | `bsg`        | Playlist of Movies and Episodes in the Battlestar Galactica (Reboot) (Proper Viewing Order) |
+| `Battlestar Galactica (Reboot) (Timeline Order)`       | `bsgto`      | Playlist of Movies and Episodes in the Battlestar Galactica (Reboot) (Timeline Order)       |
 | `DC Animated Universe (Timeline Order)`                | `dcau`       | Playlist of Movies and Episodes in the DC Animated Universe (Timeline Order)                |
 | `Dragon Ball (Timeline Order)`                         | `dragonball` | Playlist of Movies and Episodes in the Dragon Ball (Timeline Order)                         |
 | `Marvel Cinematic Universe (Timeline Order)`           | `mcu`        | Playlist of Movies and Episodes in the Marvel Cinematic Universe (Timeline Order)           |
