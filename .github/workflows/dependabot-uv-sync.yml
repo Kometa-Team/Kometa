@@ -1,0 +1,90 @@
+# Dependabot's uv updater sometimes changes only some of the files generated from uv.lock, for example
+# an exported requirements file without uv.lock, which CI's validate job and the Docker build then reject.
+# This regenerates uv.lock and every export on a Dependabot PR and pushes the result back to its branch.
+name: Dependabot uv Sync
+
+on:
+  pull_request_target:
+    branches: [nightly]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-uv-sync-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    # Only Dependabot's own uv PRs from this repository. The PR is trusted for that reason, but the script and
+    # the uv binary still come from the base branch, and the push token is never written to disk.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'dependabot/uv/')
+    steps:
+      - name: Check Out Base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Check Out Pull Request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        # The base branch's pinned uv, so the lockfile's revision header matches what CI expects.
+        run: pip install --require-hashes -r base/docker/uv-bootstrap.txt
+
+      - name: Regenerate uv.lock and exports
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python base/.github/scripts/sync_uv_exports.py pr "$BASE_SHA"
+
+      - name: Check for changes
+        id: changes
+        working-directory: pr
+        run: |
+          git status --short -- uv.lock requirements.txt docs/requirements.txt docker/uv-bootstrap.txt
+          if git diff --quiet -- uv.lock requirements.txt docs/requirements.txt docker/uv-bootstrap.txt; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # An app token rather than GITHUB_TOKEN, so the push starts CI on the PR again.
+      - name: Create App Token
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_TOKEN }}
+
+      - name: Commit and Push
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: pr
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add uv.lock requirements.txt docs/requirements.txt docker/uv-bootstrap.txt
+          git commit -m "Regenerate uv.lock and requirement exports"
+          # A plain push: if Dependabot rebased the branch meanwhile, this fails and the run for that push syncs it instead.
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            push origin "HEAD:refs/heads/${HEAD_REF}"
