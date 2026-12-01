@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep rebuilt Jellyfin and Emby smart-filter collections synchronized by default, removing items that no longer match even when the library uses append mode. Use a supported display order instead of warning about an automatically inherited sort, while preserving explicit collection settings. #3946
+
 - Fix overlays failing with `AttributeError: 'ConfigFile' object has no attribute 'Trakt'` for items whose overlay value cache still holds a `trakt_rating` or `trakt_user_rating` entry from before Trakt support was removed. The stale entry is now skipped, and the item's other overlays are applied as usual.
 - Fix the Discord `version` webhook failing with `400 [Bad Request] {'embeds': ['0']}` when the new commits or release notes are longer than Discord's 1,024-character field limit. Long notes are now cut at a line break and end with a link to the full commit list or release notes. Other Discord fields, such as long lists of added or removed items, are cut to the limit too. #3954
 - Fix template variables that use `<<collection_name>>`, such as `sort_title: "090 Franchise - <<collection_name>>"` on the `franchise` and `universe` defaults, being silently dropped for collections without a `name_<<key>>` or `title_override`. `<<collection_name>>` now falls back to the collection's name when the template's own name needs an optional variable that isn't set. #3955
