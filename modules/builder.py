@@ -990,8 +990,15 @@ class CollectionBuilder:
             raise BuilderValidationError("Collection Error: Cannot combine smart_filter with plex_search")
         data["plex_search"] = {"local_collection_search": definition}
         methods["plex_search"] = "plex_search"
+        if server.type_name in ("jellyfin", "emby") and "sync_mode" not in methods:
+            data["sync_mode"] = "sync"
+            methods["sync_mode"] = "sync_mode"
         if "collection_order" not in methods:
-            data["collection_order"] = "custom" if server.type_name == "silo" else definition.get("sort_by", "title.asc")
+            if server.type_name == "silo":
+                data["collection_order"] = "custom"
+            else:
+                sort_by = definition.get("sort_by", "title.asc")
+                data["collection_order"] = sort_by if sort_by in library.collection_order_options else "alpha"
             methods["collection_order"] = "collection_order"
         del data[methods.pop("smart_filter")]
         logger.info(f"{server.type_label}: Rebuilding smart_filter as an ordinary collection using local metadata")
@@ -1074,7 +1081,9 @@ class CollectionBuilder:
         else:
             self.type = "collection"
         self.Type = self.type.capitalize()
-        if library is not None and not self.overlay:
+        # Templates may supply explicit settings that take precedence over smart-filter defaults.
+        defer_smart_filter = "template" in methods and "smart_filter" in methods and getattr(getattr(library, "server", None), "type_name", None) in ("jellyfin", "emby")
+        if library is not None and not self.overlay and not defer_smart_filter:
             self._adapt_local_smart_filter(library, self.data, methods)
             self._adapt_list_smart_label(library, self.data, methods)
             self._validate_smart_server(library, methods)

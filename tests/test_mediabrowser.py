@@ -1123,14 +1123,81 @@ def test_basic_released_smart_filter_becomes_local_collection(kind, field, date_
     ]
     items = [MediaBrowserItem({"Name": row["Id"], "Type": "Movie", "MediaSources": [], **row}, library) for row in records]
     library.get_all = lambda: items
-    data = {"smart_filter": {"any": {field: 90}, "sort_by": f"{field}.desc", "limit": 1}, "sync_mode": "sync"}
+    data = {"smart_filter": {"any": {field: 90}, "sort_by": f"{field}.desc", "limit": 1}}
     methods = {key: key for key in data}
     CollectionBuilder._adapt_local_smart_filter(library, data, methods)
     CollectionBuilder._validate_smart_server(library, methods)
     assert "smart_filter" not in data
-    assert data["collection_order"] == f"{field}.desc"
+    assert data["sync_mode"] == "sync"
+    assert data["collection_order"] == "alpha"
     search = library.build_local_search(data["plex_search"])
     assert library.get_rating_keys("plex_search", search) == [("recent", "ratingKey")]
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+@pytest.mark.parametrize("sort_by,expected", [("title.asc", "title.asc"), ("release.asc", "release.asc"), ("added.asc", "added.asc"), ("release.desc", "alpha"), ("audience_rating.desc", "alpha")])
+def test_rebuilt_smart_filter_uses_supported_display_order(kind, sort_by, expected, monkeypatch):
+    from modules.builder import CollectionBuilder
+
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.builder.logger", logger)
+    monkeypatch.setattr(browser_module, "logger", logger)
+    record = {"Id": "col-1", "Name": "Recent", "Type": "BoxSet", "DisplayOrder": "Other"}
+    session = FakeSession([FakeResponse({"Items": [record], "TotalRecordCount": 1} if kind == "jellyfin" else record), FakeResponse(None, status_code=204)])
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    data = {"smart_filter": {"all": {"title": "Example"}, "sort_by": sort_by}}
+    methods = {"smart_filter": "smart_filter"}
+    CollectionBuilder._adapt_local_smart_filter(library, data, methods)
+    expected = "alpha" if kind == "emby" and sort_by == "added.asc" else expected
+    assert data["collection_order"] == expected
+    assert library.collection_order_query(library._wrap_collection(record), data["collection_order"]) is True
+    assert session.calls[-1]["json"]["DisplayOrder"] == {"alpha": "SortName", "title.asc": "SortName", "release.asc": "PremiereDate", "added.asc": "DateCreated"}[expected]
+    assert not logger.warning_messages
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_rebuilt_smart_filter_preserves_explicit_settings(kind, monkeypatch):
+    from modules.builder import CollectionBuilder
+
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.builder.logger", logger)
+    monkeypatch.setattr(browser_module, "logger", logger)
+    library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
+    data = {"Smart_Filter": {"all": {"title": "Example"}, "sort_by": "title.asc"}, "Sync_Mode": "append", "Collection_Order": "release.desc"}
+    methods = {key.lower(): key for key in data}
+    CollectionBuilder._adapt_local_smart_filter(library, data, methods)
+    assert data[methods["sync_mode"]] == "append"
+    assert data[methods["collection_order"]] == "release.desc"
+    assert library.collection_order_query(library._wrap_collection({"Id": "col-1"}), data[methods["collection_order"]]) is False
+    assert len(logger.warning_messages) == 1
+    assert library.client.session.calls == []
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_rebuilt_smart_filter_preserves_settings_from_templates(kind, monkeypatch):
+    from modules.builder import CollectionBuilder
+
+    monkeypatch.setattr("modules.builder.logger", FakeLogger())
+    library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
+    data = {"smart_filter": {"all": {"title": "Example"}}, "template": {"name": "settings"}}
+
+    class Adapted(Exception):
+        pass
+
+    class Metadata:
+        def apply_template(self, *args):
+            return {"sync_mode": "append", "collection_order": "release.desc"}
+
+        @property
+        def language(self):
+            # Stop after template expansion and adaptation, before unrelated validation.
+            raise Adapted
+
+    with pytest.raises(Adapted):
+        CollectionBuilder(None, Metadata(), "Recent", data, library=library)
+    assert data["sync_mode"] == "append"
+    assert data["collection_order"] == "release.desc"
+    assert library.client.session.calls == []
 
 
 def test_new_episodes_is_skipped_on_movie_libraries_before_capability_validation():

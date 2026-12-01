@@ -1736,13 +1736,17 @@ class MediaBrowser(Library):
     def collection_mode_query(self, collection, data):
         logger.warning(f"{self._server().type_label} collections do not use Plex collection mode ({data})")
 
-    def collection_order_query(self, collection, data):
-        if data in ("custom", "custom.asc", "custom.desc"):
-            return False
+    @property
+    def collection_order_options(self):
         fields = {"release": "PremiereDate", "alpha": "SortName", "release.asc": "PremiereDate", "title.asc": "SortName"}
         if self.server.type_name == "jellyfin":
             fields.update({"added.asc": "DateCreated", "year.asc": "ProductionYear", "duration.asc": "Runtime", "content_rating.asc": "OfficialRating"})
-        display_order = fields.get(data)
+        return fields
+
+    def collection_order_query(self, collection, data):
+        if data in ("custom", "custom.asc", "custom.desc"):
+            return False
+        display_order = self.collection_order_options.get(data)
         if display_order is None:
             logger.warning(f"{self._server().type_label} Warning: Collection order {data} is not supported; keeping the server's display order")
             return False
