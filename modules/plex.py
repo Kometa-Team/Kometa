@@ -3009,6 +3009,9 @@ class Plex(Library):
                 episode=item.episodeNumber if isinstance(item, Episode) else None,
             )
         elif variable_name == "trakt_user_rating":
+            # Trakt support was removed (#3598); stale overlay_value_cache keys can still request it.
+            if not getattr(self.config, "Trakt", None):
+                raise OverlayError("Overlay Error: Trakt is not configured in your config file")
             if getattr(self, "_trakt_user_ratings", None) is None:
                 self._trakt_user_ratings = self.config.Trakt.user_ratings(self.is_movie)
             if not self._trakt_user_ratings:
@@ -3019,7 +3022,7 @@ class Plex(Library):
             else:
                 raise OverlayError("Overlay Error: No Trakt user rating found")
         elif variable_name == "trakt_rating":
-            if self.config.Trakt:
+            if getattr(self.config, "Trakt", None):
                 found_rating = self.config.Trakt.get_rating(imdb_id, self.is_movie)
             else:
                 raise OverlayError("Overlay Error: No Trakt rating found")

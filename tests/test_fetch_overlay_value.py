@@ -20,7 +20,7 @@ import modules.plex as plex_module
 import modules.tmdb as tmdb_module
 from modules.overlay import vars_by_type
 from modules.plex import Plex
-from modules.util import Failed, MappingConvertError
+from modules.util import Failed, MappingConvertError, OverlayError
 
 
 def _make_plex(cache=None, get_ids=None, get_ratings=None):
@@ -356,6 +356,17 @@ def test_anidb_rating_variables_return_their_rating(variable_name, expected):
     assert variable_name in vars_by_type["show"]
     assert plx.fetch_overlay_value(_item(), variable_name) == expected
     plx.config.AniDB.get_anime.assert_called_once_with(17290)
+
+
+@pytest.mark.parametrize("variable_name", ["trakt_rating", "trakt_user_rating"])
+def test_stale_trakt_rating_raises_overlay_error_without_trakt(variable_name):
+    # Trakt was removed, so ConfigFile has no Trakt attribute. A stale overlay_value_cache key
+    # must raise a Failed subclass (skipped by run_overlays), not an AttributeError.
+    plx = _make_plex(get_ids=MagicMock(return_value=(1429, 121361, "tt0903747")))
+    assert not hasattr(plx.config, "Trakt")
+
+    with pytest.raises(OverlayError):
+        plx.fetch_overlay_value(_item(), variable_name)
 
 
 def test_missing_tmdb_lookup_is_reused_until_next_overlay_run():
