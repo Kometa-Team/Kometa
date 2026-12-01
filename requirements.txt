@@ -97,7 +97,7 @@ pycparser==3.12 ; implementation_name != 'PyPy'
     # via cffi
 pydantic==2.14.3
     # via serializd-py
-pydantic-core==2.50.4
+pydantic-core==2.50.5
     # via pydantic
 pyinstrument==5.1.4
     # via kometa
