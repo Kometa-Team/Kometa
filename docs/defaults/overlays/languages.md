@@ -133,11 +133,12 @@ audio/subtitle languages available on each item within your library"
               languages: #(1)!
                 - en
                 - ja
+                - 'no'
               use_subtitles: true #(2)!
               style: square #(3)!
     ```
 
-    1.  Overrides which languages the overlay will apply for
+    1.  Overrides which languages the overlay will apply for. Use quotes for Norwegian to prevent YAML interpreting no as a Boolean false
     2.  Display flags based on subtitle languages rather than audio languages
     3.  Sets the flag images to have squared corners
 
