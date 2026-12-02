@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Silo libraries now pick up items added to or removed from the library since the last run. Kometa saved each library's item list for as long as `cache_expiration` (60 days by default) and reused it without asking the server, so new movies or shows were missing from collections and overlays until the cache expired. Kometa now lists the library on every run, rebuilds the saved list when it has changed, and fetches details only for new items.
+- Build the develop Docker image with dependencies from its own checkout instead of a potentially stale shared base image.
 - Keep rebuilt Jellyfin and Emby smart-filter collections synchronized by default, removing items that no longer match even when the library uses append mode. Use a supported display order instead of warning about an automatically inherited sort, while preserving explicit collection settings. #3946
 
 - Fix overlays failing with `AttributeError: 'ConfigFile' object has no attribute 'Trakt'` for items whose overlay value cache still holds a `trakt_rating` or `trakt_user_rating` entry from before Trakt support was removed. The stale entry is now skipped, and the item's other overlays are applied as usual.
