@@ -27,7 +27,7 @@ certifi==2026.11.20
     #   requests
 cffi==2.1.1
     # via curl-cffi
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via requests
 click==8.5.1
     # via apprise
