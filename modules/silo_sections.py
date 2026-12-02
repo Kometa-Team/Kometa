@@ -101,6 +101,36 @@ class CollectionVisibility:
             self.client._section_profile_id = profile_id
         return str(uuid5(NAMESPACE_URL, f"kometa:silo:home:{profile_id}:{self.library_id}:{collection.id}"))
 
+    def remove(self, collection):
+        """Removes the sections that show a collection, which Silo requires before the collection can be deleted.
+
+        Deletes each administrator Home or library row that shows it, then drops the acting profile's Home overrides for
+        those rows and any row the profile added for the collection. Returns the number of rows deleted.
+        """
+        data, _ = self.client.request("GET", f"/admin/collections/{quote(str(collection.id), safe='')}/sections")
+        rows = data.get("items") if isinstance(data, dict) else data
+        if not isinstance(rows, list) or (isinstance(data, dict) and (data.get("page") or {}).get("has_more")) or any(not isinstance(row, dict) or not row.get("id") for row in rows):
+            raise Failed(f"Silo Error: Incomplete section list for collection '{collection.title}'; refusing to delete it")
+        removed = set()
+        for row in rows:
+            path = f"/admin/sections/{quote(str(row['id']), safe='')}"
+            current, headers = self.client.request("GET", path)
+            if not isinstance(current, dict) or str((current.get("config") or {}).get("library_collection_id", collection.id)) != str(collection.id):
+                raise Failed(f"Silo Error: Section {row['id']} no longer shows collection '{collection.title}'; refusing to delete it")
+            etag = headers.get("ETag") or headers.get("Etag")
+            if not etag:
+                raise Failed("Silo Error: Section response has no ETag; refusing to delete it")
+            self.client.request("DELETE", path, headers={"If-Match": etag})
+            removed.add(str(row["id"]))
+        before = self._overrides()
+        overrides = [value for value in before if str(value.get("section_id")) not in removed and str((value.get("user_config") or {}).get("library_collection_id")) != str(collection.id)]
+        if overrides != before:
+            # Same safeguard as update: this endpoint replaces the whole set without a validator.
+            if self._overrides() != before:
+                raise Failed("Silo Error: Profile Home sections changed while removing a collection's sections; rerun to refresh them")
+            self.client.request("PUT", "/profile/sections", params={"scope": "home"}, json_body={"overrides": overrides})
+        return len(removed)
+
     def update(self, collection, details):
         changed = False
         if "visible_library" in details:

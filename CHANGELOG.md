@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Silo collections shown on Home or a library page, for example through `visible_home`, `visible_shared` or `visible_library`, can now be deleted. Silo refuses to delete a collection that a section still shows, so `delete_not_scheduled` and other deletions failed, and the run reported the collection as not found. Kometa now removes those sections first. When a server refuses any deletion, the run logs the server's error and reports that the collection could not be deleted.
 - Silo libraries now pick up items added to or removed from the library since the last run. Kometa saved each library's item list for as long as `cache_expiration` (60 days by default) and reused it without asking the server, so new movies or shows were missing from collections and overlays until the cache expired. Kometa now lists the library on every run, rebuilds the saved list when it has changed, and fetches details only for new items.
 - Build the develop Docker image with dependencies from its own checkout instead of a potentially stale shared base image.
 - Keep rebuilt Jellyfin and Emby smart-filter collections synchronized by default, removing items that no longer match even when the library uses append mode. Use a supported display order instead of warning about an automatically inherited sort, while preserving explicit collection settings. #3946
