@@ -1,6 +1,7 @@
 """Jellyfin and Emby media server client, capability matrix, and library operations."""
 
 import base64
+import tempfile
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -9,11 +10,13 @@ import pytest
 import requests
 
 import modules.builder  # noqa: F401 — pre-import to break circular deps
+import modules.library as library_module
 import modules.mediabrowser as browser_module
 from modules.media_server import Capability, Support, build_media_server, media_server_class
 from modules.mediabrowser import EMBY_CAPABILITIES, JELLYFIN_CAPABILITIES, Emby, EmbyMediaServer, Jellyfin, JellyfinMediaServer, MediaBrowserClient, MediaBrowserCollection, MediaBrowserItem
+from modules.request import Requests
 from modules.util import Failed
-from tests.conftest import FakeLogger, FakeResponse
+from tests.conftest import FakeLogger, FakeResponse, recording_session
 
 browser_module.logger = FakeLogger()
 
@@ -511,6 +514,28 @@ def test_client_pages_items_and_picks_an_administrator():
     assert session.headers["X-Emby-Token"] == "token"
 
 
+@pytest.mark.parametrize("kind,expected", [("jellyfin", 'MediaBrowser Token="token"'), ("emby", None)])
+def test_client_sends_the_authorization_header_to_jellyfin_only(monkeypatch: pytest.MonkeyPatch, kind: str, expected: str | None) -> None:
+    # Jellyfin 12 no longer reads X-Emby-Token by default, so a Jellyfin server also gets `Authorization: MediaBrowser Token="..."`. Emby requests are unchanged.
+    sent: list[requests.PreparedRequest] = []
+
+    def send(_session: requests.Session, request: requests.PreparedRequest, **_kwargs: object) -> FakeResponse:
+        sent.append(request)
+        return FakeResponse({})
+
+    monkeypatch.setattr(requests.Session, "send", send)
+    client = MediaBrowserClient(_server(kind))
+    client.session.trust_env = False  # a matching netrc entry would replace the Authorization header under test
+    client.request("GET", "/System/Info")
+    client.upload_image("movie-1", "Primary", b"poster", "image/png")
+    client.session.get("https://images.example.invalid/poster.png")
+    assert [request.headers.get("Authorization") for request in sent[:2]] == [expected] * 2
+    assert [request.headers["X-Emby-Token"] for request in sent[:2]] == ["token"] * 2
+    assert sent[1].headers["Content-Type"] == "image/png"
+    assert sent[2].headers.get("Authorization") is None
+    assert sent[2].headers.get("X-Emby-Token") is None
+
+
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("exists", [True, False])
 def test_builder_adds_to_collection_by_title(monkeypatch, kind, exists):
@@ -522,7 +547,8 @@ def test_builder_adds_to_collection_by_title(monkeypatch, kind, exists):
     responses = [FakeResponse({"Items": [record] if exists else [], "TotalRecordCount": int(exists)})]
     seeded_creation = kind == "emby" and not exists
     if seeded_creation:
-        responses.append(FakeResponse({"Id": "col-trek"}))
+        # The new collection is fetched once so it can join the loaded collection listing.
+        responses.extend([FakeResponse({"Id": "col-trek"}), FakeResponse(record)])
     elif not exists:
         responses.extend([FakeResponse({"Id": "col-trek"}), FakeResponse(record)])
     if not seeded_creation:
@@ -540,25 +566,27 @@ def test_builder_adds_to_collection_by_title(monkeypatch, kind, exists):
         details={"changes_webhooks": False},
     )
     assert builder.add_to_collection() == (1, 0)
-    assert session.calls[-1]["method"] == "POST"
-    assert session.calls[-1]["url"].endswith("/Collections" if seeded_creation else "/Collections/col-trek/Items")
-    assert session.calls[-1]["params"]["ids"] == "movie-1"
+    write = session.calls[-2] if seeded_creation else session.calls[-1]
+    assert write["method"] == "POST"
+    assert write["url"].endswith("/Collections" if seeded_creation else "/Collections/col-trek/Items")
+    assert write["params"]["ids"] == "movie-1"
     creations = [call for call in session.calls if call["url"].endswith("/Collections")]
     assert len(creations) == (0 if exists else 1)
     if creations:
         assert creations[0]["params"]["name"] == "Star Trek Stuff"
     if seeded_creation:
         assert creations[0]["params"] == {"name": "Star Trek Stuff", "ids": "movie-1"}
-        assert len(session.calls) == 2
+        assert len(session.calls) == 3
+        assert library.get_collection("Star Trek Stuff").ratingKey == "col-trek"
     assert session.responses == []
 
 
 def test_emby_collection_creation_includes_all_initial_members():
-    session = FakeSession([FakeResponse({"Items": [], "TotalRecordCount": 0}), FakeResponse({"Id": "new"})])
+    session = FakeSession([FakeResponse({"Items": [], "TotalRecordCount": 0}), FakeResponse({"Id": "new"}), FakeResponse({"Id": "new", "Name": "Star Trek Stuff", "Type": "BoxSet"})])
     library = _library(MediaBrowserClient(_server("emby"), session=session), kind="emby")
     library.alter_collection(["558", "410", "348"], "Star Trek Stuff")
     assert session.calls[1]["params"] == {"name": "Star Trek Stuff", "ids": "558,410,348"}
-    assert len(session.calls) == 2
+    assert len(session.calls) == 3
 
 
 def test_emby_blank_collection_reports_required_members():
@@ -1095,14 +1123,81 @@ def test_basic_released_smart_filter_becomes_local_collection(kind, field, date_
     ]
     items = [MediaBrowserItem({"Name": row["Id"], "Type": "Movie", "MediaSources": [], **row}, library) for row in records]
     library.get_all = lambda: items
-    data = {"smart_filter": {"any": {field: 90}, "sort_by": f"{field}.desc", "limit": 1}, "sync_mode": "sync"}
+    data = {"smart_filter": {"any": {field: 90}, "sort_by": f"{field}.desc", "limit": 1}}
     methods = {key: key for key in data}
     CollectionBuilder._adapt_local_smart_filter(library, data, methods)
     CollectionBuilder._validate_smart_server(library, methods)
     assert "smart_filter" not in data
-    assert data["collection_order"] == f"{field}.desc"
+    assert data["sync_mode"] == "sync"
+    assert data["collection_order"] == "alpha"
     search = library.build_local_search(data["plex_search"])
     assert library.get_rating_keys("plex_search", search) == [("recent", "ratingKey")]
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+@pytest.mark.parametrize("sort_by,expected", [("title.asc", "title.asc"), ("release.asc", "release.asc"), ("added.asc", "added.asc"), ("release.desc", "alpha"), ("audience_rating.desc", "alpha")])
+def test_rebuilt_smart_filter_uses_supported_display_order(kind, sort_by, expected, monkeypatch):
+    from modules.builder import CollectionBuilder
+
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.builder.logger", logger)
+    monkeypatch.setattr(browser_module, "logger", logger)
+    record = {"Id": "col-1", "Name": "Recent", "Type": "BoxSet", "DisplayOrder": "Other"}
+    session = FakeSession([FakeResponse({"Items": [record], "TotalRecordCount": 1} if kind == "jellyfin" else record), FakeResponse(None, status_code=204)])
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    data = {"smart_filter": {"all": {"title": "Example"}, "sort_by": sort_by}}
+    methods = {"smart_filter": "smart_filter"}
+    CollectionBuilder._adapt_local_smart_filter(library, data, methods)
+    expected = "alpha" if kind == "emby" and sort_by == "added.asc" else expected
+    assert data["collection_order"] == expected
+    assert library.collection_order_query(library._wrap_collection(record), data["collection_order"]) is True
+    assert session.calls[-1]["json"]["DisplayOrder"] == {"alpha": "SortName", "title.asc": "SortName", "release.asc": "PremiereDate", "added.asc": "DateCreated"}[expected]
+    assert not logger.warning_messages
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_rebuilt_smart_filter_preserves_explicit_settings(kind, monkeypatch):
+    from modules.builder import CollectionBuilder
+
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.builder.logger", logger)
+    monkeypatch.setattr(browser_module, "logger", logger)
+    library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
+    data = {"Smart_Filter": {"all": {"title": "Example"}, "sort_by": "title.asc"}, "Sync_Mode": "append", "Collection_Order": "release.desc"}
+    methods = {key.lower(): key for key in data}
+    CollectionBuilder._adapt_local_smart_filter(library, data, methods)
+    assert data[methods["sync_mode"]] == "append"
+    assert data[methods["collection_order"]] == "release.desc"
+    assert library.collection_order_query(library._wrap_collection({"Id": "col-1"}), data[methods["collection_order"]]) is False
+    assert len(logger.warning_messages) == 1
+    assert library.client.session.calls == []
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_rebuilt_smart_filter_preserves_settings_from_templates(kind, monkeypatch):
+    from modules.builder import CollectionBuilder
+
+    monkeypatch.setattr("modules.builder.logger", FakeLogger())
+    library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
+    data = {"smart_filter": {"all": {"title": "Example"}}, "template": {"name": "settings"}}
+
+    class Adapted(Exception):
+        pass
+
+    class Metadata:
+        def apply_template(self, *args):
+            return {"sync_mode": "append", "collection_order": "release.desc"}
+
+        @property
+        def language(self):
+            # Stop after template expansion and adaptation, before unrelated validation.
+            raise Adapted
+
+    with pytest.raises(Adapted):
+        CollectionBuilder(None, Metadata(), "Recent", data, library=library)
+    assert data["sync_mode"] == "append"
+    assert data["collection_order"] == "release.desc"
+    assert library.client.session.calls == []
 
 
 def test_new_episodes_is_skipped_on_movie_libraries_before_capability_validation():
@@ -1445,6 +1540,18 @@ def test_movie_provider_lookup_preserves_native_tvdb_id(kind):
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_prefetch_imdb_batches_provider_ids_for_jellyfin_and_emby(kind):
+    session = FakeSession([])
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    library.config = SimpleNamespace(IMDb=MagicMock())
+    movie = MediaBrowserItem({"Id": "movie", "Type": "Movie", "ProviderIds": {"Imdb": "tt1"}}, library)
+    episode = MediaBrowserItem({"Id": "episode", "Type": "Episode", "ProviderIds": {"Imdb": "tt2"}}, library)
+    library.prefetch_imdb([movie, episode], ratings=True, genres=True)
+    library.config.IMDb.cache_library_ratings.assert_called_once_with(["tt1"])
+    library.config.IMDb.cache_library_genres.assert_called_once_with(["tt1"])
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("duplicate,expected", [(True, ["group"]), (False, ["single"])])
 def test_duplicate_search_filters_actual_media_versions_before_split(kind, duplicate, expected):
     rows = [
@@ -1739,13 +1846,15 @@ def test_birthday_collection_misses_reuse_listing_even_with_force_search(kind):
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 def test_collection_delete_invalidates_name_lookup_cache(kind):
-    session = FakeSession([FakeResponse({"Items": [{"Id": "one", "Name": "One", "Type": "BoxSet"}], "TotalRecordCount": 1}), FakeResponse({}, status_code=204), FakeResponse({"Items": [], "TotalRecordCount": 0})])
+    empty = {"Items": [], "TotalRecordCount": 0}
+    session = FakeSession([FakeResponse({"Items": [{"Id": "one", "Name": "One", "Type": "BoxSet"}], "TotalRecordCount": 1}), FakeResponse(empty), FakeResponse({}, status_code=204), FakeResponse(empty)])
     library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    library.get_all = lambda: []
     collection = library.get_collection("One")
     library.delete(collection, notify=False)
     with pytest.raises(Failed, match="not found"):
         library.get_collection("One", force_search=True)
-    assert len(session.calls) == 3
+    assert len(session.calls) == 4
 
 
 @pytest.mark.parametrize("request_logging", [True, False])
@@ -1949,6 +2058,47 @@ def test_collection_listing_can_omit_expensive_counts(kind):
     fields = session.calls[0]["params"]["fields"].split(",")
     assert "ChildCount" not in fields
     assert "RecursiveItemCount" not in fields
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_collection_lookup_loads_item_counts_after_a_listing_that_omits_them(kind):
+    # Collection operations list the collections without item counts. The collections step then needs the item
+    # count of an existing collection for minimum_items. A count of 0 set the status "Minimum 1 Not Met", skipped the
+    # detail updates, and deleted the collection when delete_below_minimum was enabled.
+    row = {"Id": "box", "Name": "Heat (Films)", "Type": "BoxSet", "ProviderIds": {"KometaLibrary": "lib-1"}, "Tags": ["Kometa"]}
+    session = FakeSession([FakeResponse({"Items": [row], "TotalRecordCount": 1}), FakeResponse({"Items": [{**row, "ChildCount": 3}], "TotalRecordCount": 1})])
+    # Server item counts; collection_scope: shared counts only the library's members (test_shared_scope_counts_only_this_librarys_members).
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind, server=_server(kind, collection_scope="library"))
+
+    assert library.get_all_collections(load=True, include_counts=False)[0].childCount == 0
+    assert "ChildCount" not in session.calls[0]["params"]["fields"].split(",")
+
+    collection = library.get_collection("Heat")
+
+    assert collection.childCount == 3
+    assert "ChildCount" in session.calls[1]["params"]["fields"].split(",")
+    # Each later caller in the run reuses the listing that has the item counts.
+    assert library.get_collection("Heat") is collection
+    assert library.get_all_collections()[0].childCount == 3
+    assert library.get_all_collections(include_counts=False)[0].childCount == 3
+    assert len(session.calls) == 2
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_failed_item_count_listing_stops_the_collection_lookup(monkeypatch, kind):
+    # A lookup must not fall back to the listing that has no item counts. Its count of 0 deletes the collection.
+    monkeypatch.setattr(browser_module.time, "sleep", lambda seconds: None)
+    row = {"Id": "box", "Name": "Heat (Films)", "Type": "BoxSet", "ProviderIds": {"KometaLibrary": "lib-1"}}
+    session = FakeSession([FakeResponse({"Items": [row], "TotalRecordCount": 1}), *[requests.exceptions.ConnectionError("reset") for _ in range(3)], FakeResponse({"Items": [{**row, "ChildCount": 3}], "TotalRecordCount": 1})])
+    # Server item counts; collection_scope: shared counts only the library's members (test_shared_scope_counts_only_this_librarys_members).
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind, server=_server(kind, collection_scope="library"))
+    library.get_all_collections(load=True, include_counts=False)
+    with pytest.raises(Failed, match="GET /Items failed: reset"):
+        library.get_collection("Heat")
+    # The next lookup loads the item counts again.
+    assert library.get_collection("Heat").childCount == 3
+    assert all("ChildCount" in call["params"]["fields"] for call in session.calls[1:])
+    assert len(session.calls) == 5
 
 
 def test_jellyfin_network_discovery_and_search_share_stored_studios():
@@ -2442,3 +2592,317 @@ def test_targeted_native_catalog_reads_preserve_complete_cache(kind, keys):
     assert library.client.session.calls == []
     assert library.get_rating_keys(f"{kind}_all", "item", target_keys=keys) == ([("episode-1", "ratingKey")] if keys else [])
     assert library.fetch_item.call_count == 2 * len(keys)
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_url_artwork_download_does_not_carry_the_server_credential(monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
+    # The library lends its session to image downloads (download_url_assets: true). The key goes to the server poster only.
+    monkeypatch.setattr(library_module, "logger", FakeLogger())
+    client = MediaBrowserClient(_server(kind))
+    adapter = recording_session(client.session)
+    library = _library(client, kind)
+    library.session = client.session
+    library.config.Requests = Requests("2.5.5", "14", "master", "nightly")
+    with tempfile.TemporaryDirectory() as directory:
+        library.pick_image("Title", {"url_poster": "https://images.example.invalid/poster.png"}, False, True, directory, image_type="poster", image_name="poster")
+        library.check_image_for_overlay("http://media:8096/Items/movie-1/Images/Primary?tag=abc", directory)
+    assert [request.headers.get("X-Emby-Token") for request in adapter.requests] == [None, "token"]
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_client_api_request_carries_the_credential(kind: str) -> None:
+    client = MediaBrowserClient(_server(kind))
+    adapter = recording_session(client.session)
+    client.request("GET", "/System/Info")
+    assert adapter.requests[0].headers["X-Emby-Token"] == "token"
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_client_drops_the_credential_on_a_server_redirect(monkeypatch: pytest.MonkeyPatch, kind: str, patch_util_logger: FakeLogger) -> None:
+    # The server sends the request to another port or scheme. The token stays behind, and the user gets one warning.
+    client = MediaBrowserClient(_server(kind))
+    adapter = recording_session(client.session, redirect="https://media:8920/System/Info")
+    client.request("GET", "/System/Info")
+    assert [request.headers.get("X-Emby-Token") for request in adapter.requests] == ["token", None]
+    assert len(patch_util_logger.warning_messages) == 1
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_content_rating_keys_use_the_defaults_form(kind):
+    """content_rating dynamic collections match addons such as gb/15 on Emby, which stores GB-15 (#3932)."""
+    library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
+    ratings = ["GB-15", "gb/15", "FSK-16", "PG-13", "TV-MA", "15", None]
+    library.get_all = lambda: [MediaBrowserItem({"Id": str(i), "Name": f"Movie {i}", "Type": "Movie", "OfficialRating": rating}, library) for i, rating in enumerate(ratings)]
+    assert [tag.key for tag in library.get_tags("content_rating")] == ["15", "de/16", "gb/15", "PG-13", "TV-MA"]
+
+
+class CollectionServer:
+    """In-memory Jellyfin/Emby collections shared by every library on one server (#3920)."""
+
+    def __init__(self, boxsets):
+        self.boxsets = {row["Id"]: {"Type": "BoxSet", "ProviderIds": {}, **row} for row in boxsets}
+        self.members = {row["Id"]: list(row.get("_members", [])) for row in boxsets}
+        for row in self.boxsets.values():
+            row.pop("_members", None)
+        self.deleted, self.removed, self.created = [], [], []
+
+    def items(self, params, **kwargs):
+        if params.get("includeItemTypes") == "BoxSet":
+            return [dict(row) for row in self.boxsets.values()]
+        return [dict(row) for row in self.members.get(params.get("parentId"), [])]
+
+    def get_item(self, item_id):
+        return dict(self.boxsets.get(item_id, {}))
+
+    def update_item(self, item_id, fields, current=None):
+        self.boxsets[item_id].update(fields)
+        return dict(self.boxsets[item_id])
+
+    def delete_item(self, item_id):
+        self.deleted.append(item_id)
+        self.boxsets.pop(item_id)
+
+    def remove_collection_items(self, collection_id, item_ids):
+        self.removed.append((collection_id, list(item_ids)))
+        self.members[collection_id] = [row for row in self.members[collection_id] if row["Id"] not in item_ids]
+
+    def add_collection_items(self, collection_id, item_ids):
+        self.members[collection_id].extend({"Id": item_id} for item_id in item_ids)
+
+    def create_collection(self, name, item_ids=None, parent_id=None):
+        new_id = f"new-{len(self.created) + 1}"
+        self.created.append(new_id)
+        self.boxsets[new_id] = {"Id": new_id, "Name": name, "Type": "BoxSet", "ProviderIds": {}}
+        self.members[new_id] = [{"Id": item_id} for item_id in item_ids or []]
+        return {"Id": new_id}
+
+
+MOVIES = [{"Id": "m1", "Type": "Movie"}, {"Id": "m2", "Type": "Movie"}]
+SHOWS = [{"Id": "s1", "Type": "Series"}, {"Id": "e1", "Type": "Episode", "SeriesId": "s1"}]
+
+
+def _scoped_library(server_state, library_id, own_rows, scope, kind="jellyfin"):
+    library = _library(server_state, kind=kind, server=_server(kind, collection_scope=scope))
+    library.library_id = library_id
+    library.name = library_id
+    library.get_all = lambda: [MediaBrowserItem(row, library) for row in own_rows if row["Type"] in ("Movie", "Series")]
+    return library
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_shared_scope_reads_only_this_librarys_members(kind):
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular", "_members": MOVIES + SHOWS}])
+    movies = _scoped_library(state, "movies", MOVIES, "shared", kind)
+    shows = _scoped_library(state, "shows", SHOWS, "shared", kind)
+    assert [item.ratingKey for item in movies.get_collection_items(movies.get_collection("IMDb Popular"), False)] == ["m1", "m2"]
+    assert [item.ratingKey for item in shows.get_collection_items(shows.get_collection("IMDb Popular"), False)] == ["s1", "e1"]
+
+
+def test_shared_scope_delete_keeps_collection_with_other_librarys_items():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Top 250", "_members": MOVIES + SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "shared")
+    assert shows.delete(shows.get_collection("IMDb Top 250"), notify=False) is False
+    assert state.deleted == []
+    assert state.removed == [("box", ["e1", "s1"])]
+    assert [row["Id"] for row in state.members["box"]] == ["m1", "m2"]
+
+
+def test_shared_scope_delete_removes_collection_holding_only_this_librarys_items():
+    state = CollectionServer([{"Id": "box", "Name": "Newly Released", "_members": SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "shared")
+    shows.delete(shows.get_collection("Newly Released"), notify=False)
+    assert state.deleted == ["box"]
+
+
+def test_library_scope_ignores_another_librarys_collection():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular (movies)", "ProviderIds": {"KometaLibrary": "movies"}, "_members": MOVIES}])
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    with pytest.raises(Failed, match="not found"):
+        shows.get_collection("IMDb Popular")
+    assert shows.get_all_collections() == []
+
+
+def test_library_scope_uses_its_own_named_collection_under_the_configured_title():
+    state = CollectionServer(
+        [
+            {"Id": "movies-box", "Name": "IMDb Popular (movies)", "ProviderIds": {"KometaLibrary": "movies"}, "_members": MOVIES},
+            {"Id": "shows-box", "Name": "IMDb Popular (shows)", "ProviderIds": {"KometaLibrary": "shows"}, "_members": SHOWS},
+        ]
+    )
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    collection = shows.get_collection("IMDb Popular")
+    assert (collection.ratingKey, collection.title) == ("shows-box", "IMDb Popular")
+    assert [(c.ratingKey, c.title) for c in shows.get_all_collections()] == [("shows-box", "IMDb Popular")]
+
+
+def test_library_scope_claims_an_unmarked_collection_named_for_it():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular (shows)", "ProviderIds": {"Imdb": "keep"}, "_members": SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    assert shows.get_collection("IMDb Popular").ratingKey == "box"
+    assert state.boxsets["box"]["ProviderIds"] == {"Imdb": "keep", "KometaLibrary": "shows"}
+
+
+def test_library_scope_leaves_the_plain_named_collection_alone():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular", "_members": MOVIES + SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    with pytest.raises(Failed, match="not found"):
+        shows.get_collection("IMDb Popular")
+    assert state.boxsets["box"]["ProviderIds"] == {}
+
+
+def test_library_scope_creates_a_collection_named_for_the_library():
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular (movies)", "ProviderIds": {"KometaLibrary": "movies"}, "_members": MOVIES}])
+    shows = _scoped_library(state, "shows", SHOWS, "library")
+    created = shows.create_blank_collection("IMDb Popular")
+    assert (created.ratingKey, created.title) == ("new-1", "IMDb Popular")
+    assert state.boxsets["new-1"]["Name"] == "IMDb Popular (shows)"
+    assert state.boxsets["new-1"]["ProviderIds"] == {"KometaLibrary": "shows"}
+    assert state.boxsets["box"]["ProviderIds"] == {"KometaLibrary": "movies"}
+
+
+def test_library_scope_names_and_marks_emby_collections_created_with_members():
+    state = CollectionServer([])
+    shows = _scoped_library(state, "shows", SHOWS, "library", kind="emby")
+    shows.alter_collection([MediaBrowserItem(SHOWS[0], shows)], "IMDb Popular")
+    assert state.boxsets["new-1"]["Name"] == "IMDb Popular (shows)"
+    assert state.boxsets["new-1"]["ProviderIds"] == {"KometaLibrary": "shows"}
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_collection_scope_setting(kind):
+    from modules.media_server import build_media_server
+
+    assert build_media_server("server", {"type": kind, "url": "http://media:8096", "token": "t"}).collection_scope == "shared"
+    assert build_media_server("server", {"type": kind, "url": "http://media:8096", "token": "t", "collection_scope": "Library"}).collection_scope == "library"
+    with pytest.raises(Failed, match="collection_scope must be one of shared, library"):
+        build_media_server("server", {"type": kind, "url": "http://media:8096", "token": "t", "collection_scope": "per-library"})
+
+
+def test_shared_scope_counts_only_this_librarys_members():
+    """minimum_items and delete_collections less: count what this library manages, not the server-wide total."""
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular", "ChildCount": 4, "_members": MOVIES + SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "shared")
+    assert shows.get_collection("IMDb Popular").childCount == 2
+    state.boxsets["box"].update({"Name": "IMDb Popular (shows)", "ProviderIds": {"KometaLibrary": "shows"}})
+    assert _scoped_library(state, "shows", SHOWS, "library").get_collection("IMDb Popular").childCount == 4
+
+
+def test_builder_reports_a_kept_shared_collection():
+    from tests.factories import make_builder
+
+    collection = SimpleNamespace(title="IMDb Top 250")
+    builder = make_builder(library=SimpleNamespace(delete_collection=lambda obj: False))
+    builder.obj, builder.playlist, builder.smart_label_collection, builder.Type = collection, False, False, "Collection"
+    assert builder.delete() == "Collection IMDb Top 250 kept because other libraries still have items in it"
+    assert builder.deleted is False
+
+
+def test_library_scope_reads_emby_lowercased_owner_key():
+    """Emby can return provider ID keys lower-cased."""
+    state = CollectionServer([{"Id": "box", "Name": "IMDb Popular (shows)", "ProviderIds": {"kometalibrary": "shows"}, "_members": SHOWS}])
+    shows = _scoped_library(state, "shows", SHOWS, "library", kind="emby")
+    collection = shows.get_collection("IMDb Popular")
+    assert (collection.ratingKey, collection.title) == ("box", "IMDb Popular")
+    assert state.boxsets["box"]["ProviderIds"] == {"kometalibrary": "shows"}
+    movies = _scoped_library(state, "movies", MOVIES, "library", kind="emby")
+    assert movies.get_all_collections() == []
+
+
+READ_ONLY_DTO = {
+    "Trickplay": {"src": {"320": {"Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 100, "Interval": 10000, "Bandwidth": 1}}},
+    "MediaSources": [{"Id": "src"}],
+    "MediaStreams": [{"Type": "Video"}],
+    "Chapters": [{"StartPositionTicks": 0}],
+    "ImageBlurHashes": {"Primary": {"tag": "hash"}},
+    "UserData": {"Played": True},
+    "_kometa_collections": ["Example"],
+}
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_metadata_update_omits_read_only_fields(kind):
+    """Jellyfin 12 answers 500 when POST /Items/{id} echoes the read-only Trickplay field (#3919)."""
+    session = FakeSession([FakeResponse({"Id": "558", "Name": "Star Trek", "Overview": "Old", "Tags": ["Old"], **READ_ONLY_DTO}), FakeResponse(None, status_code=204)])
+    client = MediaBrowserClient(_server(kind), session=session)
+    returned = client.update_item("558", {"Overview": "New"})
+    assert session.calls[1]["json"] == {"Id": "558", "Name": "Star Trek", "Overview": "New", "Tags": ["Old"]}
+    assert returned["Trickplay"] == READ_ONLY_DTO["Trickplay"]
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_metadata_batch_omits_read_only_fields(kind):
+    from modules.native_metadata import apply_edit
+
+    session = FakeSession([FakeResponse(None, status_code=204), FakeResponse(None, status_code=204)])
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    item = MediaBrowserItem({"Id": "movie", "Type": "Movie", "Name": "Movie", "Overview": "Keep", "Tags": [], **READ_ONLY_DTO}, library)
+    with library.batch_metadata_updates():
+        apply_edit(library, item, tags={"label": (["Overlay"], [])})
+    metadata = session.calls[0]["json"]
+    assert metadata["Tags"] == ["Overlay"] and metadata["Overview"] == "Keep" and metadata["Name"] == "Movie"
+    assert not set(metadata) & set(READ_ONLY_DTO)
+
+
+def test_batch_add_label_continues_after_a_failed_item(monkeypatch):
+    logger = MagicMock()
+    monkeypatch.setattr(browser_module, "logger", logger)
+    library = _library(MediaBrowserClient(_server(), session=FakeSession([])))
+    items = [MediaBrowserItem({"Id": str(i), "Type": "Movie", "Name": f"Movie {i}", "Tags": []}, library) for i in range(3)]
+    labeled = []
+
+    def edit_tags(attr, item, add_tags=None, do_print=True):
+        if item.ratingKey == "1":
+            raise Failed("Jellyfin Error: POST /Items/1 failed: 500 Error processing request")
+        labeled.append(item.ratingKey)
+
+    monkeypatch.setattr(library, "edit_tags", edit_tags)
+    library.batch_add_label(items, "Overlay")
+    assert labeled == ["0", "2"]
+    assert any("Movie 1" in call.args[0] for call in logger.error.call_args_list)
+    assert any("1 items didn't get the Overlay label" in call.args[0] for call in logger.warning.call_args_list)
+
+
+def test_item_imdb_ids_are_normalized():
+    library = _library(MediaBrowserClient(_server("emby"), session=FakeSession([])), kind="emby")
+    library.imdb_rating_key_map = {}
+    library.imdb_map = {}
+    items = [
+        MediaBrowserItem({"Id": "1", "Name": "Digits", "Type": "Movie", "ProviderIds": {"Imdb": "1523606"}}, library),
+        MediaBrowserItem({"Id": "2", "Name": "Prefixed", "Type": "Movie", "ProviderIds": {"IMDB": "tt0113277"}}, library),
+        MediaBrowserItem({"Id": "3", "Name": "Malformed", "Type": "Movie", "ProviderIds": {"Imdb": "nm0000123"}}, library),
+    ]
+    assert [item.imdb_id for item in items] == ["tt1523606", "tt0113277", None]
+    library.map_guids(items)
+    assert library.imdb_map == {"tt1523606": ["1"], "tt0113277": ["2"]}
+
+
+def test_new_collection_joins_the_loaded_catalog_without_a_reload():
+    session = FakeSession(
+        [
+            FakeResponse({"Items": [{"Id": "col-1", "Name": "Alien", "Type": "BoxSet", "ChildCount": 4}], "TotalRecordCount": 1}),
+            FakeResponse({"Id": "col-2"}),
+            FakeResponse({"Id": "col-2", "Name": "Heat", "Type": "BoxSet", "ChildCount": 0}),
+        ]
+    )
+    library = _library(MediaBrowserClient(_server(), session=session))
+    assert library.get_collection("Alien").ratingKey == "col-1"
+    created = library.create_blank_collection("Heat")
+    assert library.get_collection("Heat") is created
+    assert [collection.ratingKey for collection in library.get_all_collections()] == ["col-1", "col-2"]
+    assert len(session.calls) == 3
+    assert session.responses == []
+
+
+def test_emby_collection_created_with_members_joins_the_loaded_catalog():
+    session = FakeSession(
+        [
+            FakeResponse({"Items": [{"Id": "col-1", "Name": "Alien", "Type": "BoxSet"}], "TotalRecordCount": 1}),
+            FakeResponse({"Id": "col-2"}),
+            FakeResponse({"Id": "col-2", "Name": "Star Trek Stuff", "Type": "BoxSet", "ChildCount": 1}),
+        ]
+    )
+    library = _library(MediaBrowserClient(_server("emby"), session=session), kind="emby")
+    library.alter_collection(["558"], "Star Trek Stuff")
+    assert library.get_collection("Star Trek Stuff").ratingKey == "col-2"
+    assert len(session.calls) == 3
+    assert session.responses == []

@@ -21,3 +21,13 @@ def test_workflows_select_targets_that_exist():
         text = (ROOT / ".github" / "workflows" / workflow).read_text()
         assert "docker-bake.hcl" in text, workflow
         assert set(re.findall(r"'(app(?:-pr-base)?)'", text)) == {"app", "app-pr-base"}, workflow
+
+
+def test_develop_build_uses_checkout_base_and_publishes_app():
+    text = (ROOT / ".github" / "workflows" / "docker-develop.yml").read_text()
+    assert "docker buildx bake --file docker-bake.hcl" in text
+    assert re.search(r"^\s+app-pr-base\s*$", text, re.MULTILINE)
+    assert "app-pr-base.output=type=registry" in text
+    assert "BRANCH_NAME: develop" in text
+    assert ":develop" in text
+    assert "export KOMETA_GIT_SHA KOMETA_VERSION" in text

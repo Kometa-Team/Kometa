@@ -509,7 +509,7 @@ This checks for movies added in the previous six hours at the selected run hours
 
 `diff` compares Plex rating keys with the previous library snapshot. In a show library, it also checks whether seasons have changed so newly added episodes can bring their parent show into scope.
 
-Overlay runs in `diff` mode only search the items in scope (and, for shows, their seasons and episodes), and are skipped when nothing is new. If that adds up to more than 500 items, counting seasons and episodes, overlays search the whole library as in a `full` run.
+Overlay runs in `diff` mode only search the items in scope (and, for shows, their seasons and episodes), and are skipped when nothing is new. Plex libraries do the same in `added`, `index` and `items` modes. If that adds up to more than 500 items, counting seasons and episodes, overlays search the whole library as in a `full` run.
 
 ```yaml
 libraries:
@@ -570,6 +570,8 @@ Use `tmdb:<id>` for movies, `tvdb:<id>` for shows, `imdb:tt<id>` for either, or 
 ## What a limited run changes
 
 For a non-`full` mode, Kometa limits metadata updates, overlays, item operations, and collection additions to items in scope. Existing collection members outside the selected items are left alone. That makes scoped runs faster, but they do not fully reconcile changing collections.
+
+Provider-ID mappings still cover the full library, so playlists built from external lists can resolve existing items outside the selected scope. Playlist sync and missing-item handling use those full mappings.
 
 
 ???+ warning "Scoped runs do not clean up everything"

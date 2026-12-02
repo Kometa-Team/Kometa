@@ -707,6 +707,9 @@ def start(attrs):
             # Shut down the run's thread pool before closing Cache - no worker may still be touching the SQLite connection during teardown
             if config.thread_pool:
                 config.thread_pool.shutdown(wait=True)
+            people_posters = getattr(config, "PeoplePosters", None)
+            if people_posters:
+                people_posters.finish()
             # Close cache connection to clean up WAL/SHM files
             if config.Cache:
                 config.Cache.close()
@@ -1048,7 +1051,10 @@ def run_libraries(config) -> tuple[LibraryRunStatus, bool]:
                 logger.info("")
                 logger.separator(f"Mapping {library.original_mapping_name} Library", space=False, border=False)
                 logger.info("")
-                library.map_guids(temp_items)
+                # Playlists resolve provider IDs through these shared maps and are
+                # not scoped. Keep processing scoped via temp_items, but map the
+                # full snapshot, including after an items(plex:...) direct fetch.
+                library.map_guids(library.get_cached_items())
             library_status[library.original_mapping_name]["Library Loading and Mapping"] = str(datetime.now() - time_start).split(".")[0]
             config.run_libraries.append(library)
 
@@ -1296,7 +1302,7 @@ def run_collection(config, library, metadata, requested_collections, music_playl
                 if builder.details["delete_below_minimum"] and builder.obj:
                     logger.info("")
                     logger.info(builder.delete())
-                    delete_status = f"Deleted; {delete_status}"
+                    delete_status = f"{'Deleted' if builder.deleted else 'Kept'}; {delete_status}"
                 library.status[str(mapping_name)]["status"] = delete_status
 
             run_item_details = True

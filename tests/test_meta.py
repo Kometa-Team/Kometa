@@ -560,6 +560,44 @@ class TestApplyTemplateNestedVarResolution:
         assert result["summary"] == "8"
 
 
+class TestApplyTemplateCollectionName:
+    """<<collection_name>> when the template's own name can't be resolved (#3955)."""
+
+    TEMPLATE = {"optional": ["name_<<key>>"], "name": "<<name_<<key>>>>", "sort_title": "090 Franchise - <<collection_name>>", "summary": "<<collection_sort>>|<<collection_name_encoded>>"}
+
+    def _apply(self, template, mapping_name, **variables):
+        df = make_datafile(library=SimpleNamespace(type="Movie", name="Movies"), templates={"tpl": (template, {})})
+        return df.apply_template(None, mapping_name, {}, [{"name": "tpl", "key": "8091", **variables}], {})
+
+    def test_missing_optional_name_falls_back_to_mapping_name(self):
+        result = self._apply(self.TEMPLATE, "Alien")
+        assert "name" not in result
+        assert result["sort_title"] == "090 Franchise - Alien"
+        assert result["summary"] == "Alien|Alien"
+
+    def test_fallback_keeps_move_prefix_sort(self):
+        result = self._apply({**self.TEMPLATE, "move_prefix": "The"}, "The Matrix")
+        assert result["summary"] == "Matrix, The|The%20Matrix"
+
+    def test_supplied_name_variable_still_wins(self):
+        result = self._apply(self.TEMPLATE, "Alien", name_8091="Alien Anthology")
+        assert result["name"] == "Alien Anthology"
+        assert result["sort_title"] == "090 Franchise - Alien Anthology"
+
+    def test_resolvable_template_name_is_unchanged(self):
+        result = self._apply({**self.TEMPLATE, "name": "<<key>> Saga"}, "Alien")
+        assert result["name"] == "8091 Saga"
+        assert result["sort_title"] == "090 Franchise - 8091 Saga"
+
+    def test_franchise_default_sort_title_variable(self):
+        with (Path(__file__).resolve().parents[1] / "defaults" / "movie" / "franchise.yml").open(encoding="utf-8") as handle:
+            template = YAML(typ="safe").load(handle)["templates"]["collection"]
+        df = make_datafile(library=SimpleNamespace(type="Movie", name="Movies"), templates={"collection": (template, {})})
+        call = {"name": "collection", "key": "8091", "value": ["8091"], "key_name": "Alien", "sort_title": "090 Franchise - <<collection_name>>"}
+        result = df.apply_template(None, "Alien", {}, [call], {})
+        assert result["sort_title"] == "090 Franchise - Alien"
+
+
 @pytest.mark.parametrize("source", ["silo_tomatoesaudience", "silo_imdb", "plex_tomatoes", "mdb_tomatoesaudience"])
 def test_top_rating_badge_requires_available_rating(source):
     with (Path(__file__).resolve().parents[1] / "defaults" / "overlays" / "ratings.yml").open(encoding="utf-8") as handle:
@@ -1038,6 +1076,22 @@ def test_network_dynamic_collections_allow_silo_and_keep_plex_agent_guard(monkey
         library.get_tags.assert_not_called()
 
 
+def test_network_dynamic_collections_on_emby_point_to_studio(monkeypatch):
+    """Emby keeps networks in Studios, so network is refused with a message that points to studio instead of the Plex TV Agent (#3933)."""
+    from modules.util import Failed
+
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.meta.logger", logger)
+    monkeypatch.setattr(DataFile, "load_file", lambda *args, **kwargs: {"dynamic_collections": {"Networks": {"type": "network"}}})
+    library = SimpleNamespace(server=SimpleNamespace(type_name="emby"), agent="emby", type="Show", is_movie=False, is_show=True, is_music=False, collections=[], metadatas=[], get_tags=MagicMock())
+    config = SimpleNamespace(GitHub=SimpleNamespace(configs_url="", translation_keys=["en"]), requested_files=[], Cache=None)
+    with pytest.raises(Failed):
+        MetadataFile(config, library, "File", "networks.yml", {}, None, "collection")
+    assert any("network is not supported on Emby, which has no separate network field; use the studio default or type: studio" in message for message in logger.error_messages)
+    assert not any("Plex TV Agent" in message for message in logger.error_messages)
+    library.get_tags.assert_not_called()
+
+
 def test_jellyfin_tv_studio_dynamic_is_skipped_with_warning(monkeypatch):
     logger = FakeLogger()
     monkeypatch.setattr("modules.meta.logger", logger)
@@ -1061,3 +1115,13 @@ def test_silo_personal_rating_badges_have_an_all_items_builder(image_level):
     result = df.apply_template(name, name, {}, [variables], {})
     assert result["plex_all"] is True
     assert any(key.startswith("silo_user_rating.") for key in result["value_filter"])
+
+
+@pytest.mark.parametrize(
+    "key_name, expected",
+    [("Tom Hanks", "T"), ("tom hanks", "T"), ("50 Cent", "5"), ("'Weird Al' Yankovic", "'"), ("Émile Hirsch", "É"), ("E\u0301mile Hirsch", "É"), ("İlker Kaleli", "İ")],
+)
+def test_key_name_first_letter_matches_people_images_folders(key_name, expected):
+    from modules.meta import key_name_first_letter
+
+    assert key_name_first_letter(key_name) == expected

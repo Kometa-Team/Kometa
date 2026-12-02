@@ -12,7 +12,7 @@ For migration and behavior changes, see [Silo: differences from Plex](silo_diffe
 
 Silo libraries can create and update manual collections and smart collections. A smart collection takes a Silo query document. Plex smart filter addresses are not accepted. Posters, backdrops, logos, and overlays are set from a URL. Kometa publishes a local image to [transfer.kometa.wiki](https://transfer.kometa.wiki) and gives Silo that URL. A URL Kometa already has, such as a TMDb image, is given to Silo directly. Labels, deleting an item, and playlists are not available. Unsupported metadata and display attributes are skipped with warnings, and supported collection updates continue. Unsupported builders and search conditions still report errors.
 
-Kometa calls Silo's `/api/v2` API. `token` is a session token or an API key sent on the `Authorization` header. Select a profile with either `profile_id` or `profile_name`. Kometa resolves a unique profile name once during connection setup and sends the resulting ID on the `X-Profile-Id` header. Silo has no clean bundles, empty trash, or optimize operation, so those Plex settings are skipped for a Silo library.
+Kometa calls Silo's `/api/v2` API. `token` is a session token or an API key sent on the `Authorization` header, and only to the scheme, host, and port that `url` names. An image download from another host does not carry it. If the server redirects a request to another host, port, or scheme, the header is dropped and Kometa logs the address to use as `url`: the scheme, host, port, and any path prefix, without the path of the request. A redirect from `http` on port 80 to `https` on port 443 keeps the header. Select a profile with either `profile_id` or `profile_name`. Kometa resolves a unique profile name once during connection setup and sends the resulting ID on the `X-Profile-Id` header. Silo has no clean bundles, empty trash, or optimize operation, so those Plex settings are skipped for a Silo library.
 
 Connection logs include the server version/revision reported by `/api/v2/system/info`. That endpoint does not report the server OS, so Kometa explicitly logs it as not reported. An unavailable information endpoint warns without preventing library setup.
 
@@ -235,10 +235,13 @@ These capabilities use metadata Silo returns for the acting account/profile. The
 | `timeout`    | Timeout for Silo communication, in seconds.                                                          | Integer, e.g. **`60`**                                       |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `verify_ssl` | Enable or disable SSL verification for this server.                                                 | `true`, `false`, or leave **blank**                          |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `db_cache`   | Plex database cache size in MB. Used when `type` is `plex`.                                          | Integer, e.g. **`40`**                                       |  :fontawesome-solid-circle-xmark:{ .red }  |
+| `clean_bundles` | Run Clean Bundles on this server after its libraries are processed. Used when `type` is `plex`.   | `true`, `false`, or any [schedule option](schedule.md); leave out to use the `plex` block's value | :fontawesome-solid-circle-xmark:{ .red } |
+| `empty_trash` | Run Empty Trash on this server's libraries after they are processed. Used when `type` is `plex`.    | `true`, `false`, or any [schedule option](schedule.md); leave out to use the `plex` block's value | :fontawesome-solid-circle-xmark:{ .red } |
+| `optimize`   | Run Optimize Database on this server after its libraries are processed. Used when `type` is `plex`. | `true`, `false`, or any [schedule option](schedule.md); leave out to use the `plex` block's value | :fontawesome-solid-circle-xmark:{ .red } |
 
 </div>
 
-A `type: plex` entry is another Plex server. Its `url`, `token`, `timeout`, `verify_ssl`, and `db_cache` replace that library's `plex` values. Options such as `empty_trash` stay on the `plex` block.
+A `type: plex` entry is another Plex server. Its `url`, `token`, `timeout`, `verify_ssl`, and `db_cache` replace that library's `plex` values. Its `clean_bundles`, `empty_trash`, and `optimize` replace the global `plex` block's values for libraries on that server; a library's own `plex` block still takes precedence.
 
 Libraries that omit `server` keep using `plex`.
 

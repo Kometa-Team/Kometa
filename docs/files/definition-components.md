@@ -14,7 +14,8 @@ There are a few different types of attributes that can be used in any given Coll
 ### Builders
 
 Builders are attributes placed at the top level of the definition that tell Kometa what items 
-belong in a collection/overlay/playlist. Multiple builders can be used in one definition. These could come from a 
+belong in a collection/overlay/playlist. Collections and overlays can use multiple builders in one definition; a playlist
+can only use one, because it keeps that builder's order (see [Playlist attributes](playlists.md#playlist-attributes)). Builders can get items from a
 variety of sources including but not limited to:
 
 * Your own Plex Sever using the Advance Filters.

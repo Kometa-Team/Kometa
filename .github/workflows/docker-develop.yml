@@ -35,18 +35,20 @@ jobs:
 
       - name: Build and Push
         id: docker_build
+        env:
+          IMAGE_TAG: ${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}:develop
+          BRANCH_NAME: develop
         run: |
-          docker buildx build \
-            --build-arg KOMETA_GIT_SHA="$(git rev-parse HEAD)" \
-            --build-arg KOMETA_VERSION="$(tr -d '\r\n' < VERSION)" \
-            --build-arg BRANCH_NAME=develop \
-            --file ./Dockerfile \
-            --platform linux/amd64,linux/arm64 \
-            --tag ${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}:develop \
-            --cache-from type=registry,ref=${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}:buildcache-develop \
-            --cache-to type=registry,ref=${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}:buildcache-develop,mode=min \
-            --push \
-            .
+          KOMETA_GIT_SHA="$(git rev-parse HEAD)"
+          KOMETA_VERSION="$(tr -d '\r\n' < VERSION)"
+          export KOMETA_GIT_SHA KOMETA_VERSION
+          docker buildx bake --file docker-bake.hcl \
+            --set "base.cache-from=type=registry,ref=${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}:buildcache-develop-base" \
+            --set "base.cache-to=type=registry,ref=${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}:buildcache-develop-base,mode=max" \
+            --set "app-pr-base.cache-from=type=registry,ref=${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}:buildcache-develop" \
+            --set "app-pr-base.cache-to=type=registry,ref=${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}:buildcache-develop,mode=min" \
+            --set "app-pr-base.output=type=registry" \
+            app-pr-base
       - name: Discord Success Notification
         uses: Kometa-Team/discord-notifications@a85936f9279e70814cf315a0eaacc0063e98a087 # master
         if: success()

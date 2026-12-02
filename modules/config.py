@@ -4,7 +4,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
-from modules import lidarr, operations, radarr, sonarr, util
+from modules import lidarr, operations, people_posters, radarr, sonarr, util
 from modules.anidb import AniDB
 from modules.anilist import AniList
 from modules.apprise_notify import AppriseNotify
@@ -33,6 +33,7 @@ from modules.notifiarr import Notifiarr
 from modules.ntfy import Ntfy
 from modules.omdb import OMDb
 from modules.overlays import Overlays
+from modules.people_posters import PeoplePosters
 from modules.plex import Plex
 from modules.radarr import Radarr
 from modules.rating_operations import BROWSER_SOURCES, SILO_OPERATIONS, SILO_SOURCES, configure_rating_updates
@@ -500,6 +501,8 @@ class ConfigFile:
             self.data["webhooks"] = temp
         if "github" in self.data:
             self.data["github"] = self.data.pop("github")
+        if "people_posters" in self.data:
+            self.data["people_posters"] = self.data.pop("people_posters")
         if "plex" in self.data:
             self.data["plex"] = self.data.pop("plex")
         if "tmdb" in self.data:
@@ -1028,6 +1031,24 @@ class ConfigFile:
 
         self.GitHub = GitHub(self.Requests, {"token": check_for_attribute(self.data, "token", parent="github", default_is_none=True)})
 
+        try:
+            self.PeoplePosters = PeoplePosters(
+                self.Requests,
+                self.GitHub,
+                self.Cache,
+                self.default_dir,
+                {
+                    "original_repo": check_for_attribute(self.data, "original_repo", parent="people_posters", default=people_posters.DEFAULT_ORIGINAL_REPO),
+                    "transparent_repo": check_for_attribute(self.data, "transparent_repo", parent="people_posters", default=people_posters.DEFAULT_TRANSPARENT_REPO),
+                    "branch": check_for_attribute(self.data, "branch", parent="people_posters", default_is_none=True),
+                    "prune_days": check_for_attribute(self.data, "prune_days", parent="people_posters", var_type="int", default=people_posters.DEFAULT_PRUNE_DAYS),
+                    "render_limit": check_for_attribute(self.data, "render_limit", parent="people_posters", var_type="int", default=people_posters.DEFAULT_RENDER_LIMIT),
+                },
+            )
+        except Failed as e:
+            logger.error(e)
+            self.PeoplePosters = None
+
         logger.separator()
 
         self.NotifiarrFactory = None
@@ -1490,6 +1511,10 @@ class ConfigFile:
                 "db_cache": check_for_attribute(self.data, "db_cache", parent="plex", var_type="int", default_is_none=True),
             }
             for attr in ["clean_bundles", "empty_trash", "optimize"]:
+                if not isinstance(self.data.get("plex"), dict):
+                    # No global plex block, as in a config whose libraries all use media_servers: nothing to check or warn about (#3936).
+                    self.general["plex"][attr] = False
+                    continue
                 try:
                     self.general["plex"][attr] = check_for_attribute(self.data, attr, parent="plex", var_type="bool", default=False, throw=True)
                 except Failed as e:
@@ -2383,8 +2408,8 @@ class ConfigFile:
                         logger.separator("Plex Configuration", space=False, border=False)
                         plex_defaults = dict(self.general["plex"])
                         if isinstance(named_server, PlexMediaServer):
-                            for attr in ("url", "token", "timeout", "verify_ssl", "db_cache"):
-                                value = getattr(named_server, attr)
+                            for attr in ("url", "token", "timeout", "verify_ssl", "db_cache", "clean_bundles", "empty_trash", "optimize"):
+                                value = getattr(named_server, attr, None)
                                 if value is not None:
                                     plex_defaults[attr] = value
                         params["plex"] = {
@@ -2436,7 +2461,8 @@ class ConfigFile:
                             try:
                                 params["plex"][attr] = check_for_attribute(lib, attr, parent="plex", var_type="bool", save=False, throw=True)
                             except Failed:
-                                test_attr = lib["plex"][attr] if "plex" in lib and attr in lib["plex"] and lib["plex"][attr] else self.general["plex"][attr]
+                                # A library's own plex block wins, then its media_servers entry, then the global plex block.
+                                test_attr = lib["plex"][attr] if "plex" in lib and attr in lib["plex"] and lib["plex"][attr] else plex_defaults[attr]
                                 if test_attr is not True and test_attr is not False:
                                     params["plex"][attr] = False
                                     try:

@@ -10,11 +10,13 @@ For migration and behavior changes, see [Jellyfin: differences from Plex](jellyf
 
 [Jellyfin](https://jellyfin.org/) and [Emby](https://emby.media/) are media servers. A library uses one when its [`server`](libraries.md#server) attribute names a `media_servers` entry with `type: jellyfin` or `type: emby`. That library does not need a `plex` block. [`tmdb`](tmdb.md) stays required.
 
-Collection name lookups reuse one in-memory collection listing during the run, including missing-name results. Collection creation/deletion invalidates that listing; explicit collection-list reloads fetch fresh data.
+Collection name lookups reuse the in-memory collection listing during the run, including missing-name results. Collection creation/deletion invalidates that listing; explicit collection-list reloads fetch fresh data. A request for the collection listing loads it again, with item counts, when the current listing was loaded without them.
 
-Both servers use the MediaBrowser API. Kometa sends `token` on the `X-Emby-Token` header. `user` selects the user for catalog and playlist calls. When `user` is omitted, Kometa uses the first administrator from `/Users`.
+Both servers use the MediaBrowser API. Kometa sends `token` on the `X-Emby-Token` header, and only to the scheme, host, and port that `url` names. An image download from another host does not carry it. If the server redirects a request to another host, port, or scheme, the header is dropped and Kometa logs the address to use as `url`: the scheme, host, port, and any path prefix, without the path of the request. A redirect from `http` on port 80 to `https` on port 443 keeps the header. `user` selects the user for catalog and playlist calls. When `user` is omitted, Kometa uses the first administrator from `/Users`.
 
 Connection logs include the remote server name, version, and available OS information from `/System/Info`. Missing OS details are logged as not reported. Failure to read this optional information warns without preventing library setup.
+
+Jellyfin 12 and later ignore `X-Emby-Token` unless legacy authorization is enabled, so Kometa also sends the key to Jellyfin as `Authorization: MediaBrowser Token="<key>"`. That header follows the same rule as `X-Emby-Token` and goes only to the server named by `url`. Do not put `user:password@` in `url`. Those credentials replace the `Authorization` header, so Jellyfin 12 does not receive the key.
 
 Movie and TV libraries can build boxset collections and playlists. Kometa can edit titles, summaries, tags, genres, and studios, and it can upload poster, backdrop, logo, banner, and overlay images. A local file is uploaded as bytes. A URL is sent to the server, which downloads it. Plex smart-filter addresses are not accepted. A collection that needs a dynamic Plex filter stops with an error for that collection.
 
@@ -30,7 +32,7 @@ New Jellyfin collections are created with locked metadata to prevent automatic m
 
 Actor, director, producer, and writer dynamic collections use the credits stored on the selected server. Their discovery cache is scoped to that server, library, profile/user, and item; credits cached from another server are not reused. Missing crew credits must be populated on Jellyfin or Emby before Kometa can discover and match those people.
 
-Dynamic content-rating, genre, studio, and country collections discover values from the library's native metadata. Content-rating defaults match the stored `OfficialRating`; enabling several countries' rating defaults does not translate a movie's rating into those countries' classification systems.
+Dynamic content-rating, genre, studio, and country collections discover values from the library's native metadata. Content-rating defaults match the stored `OfficialRating`. A rating stored with its country in front, such as `GB-15`, is matched as `gb/15`, the form the defaults use, and filters can use either form. US ratings such as `PG-13` and `TV-MA` are matched as stored. Enabling several countries' rating defaults does not translate a movie's rating into those countries' classification systems.
 
 Audio- and subtitle-language dynamic collections discover language codes from native media streams across all reported versions, including external subtitle tracks. Track details are reused during the run. Tracks without a language code are omitted.
 
@@ -118,14 +120,26 @@ libraries:
 | `user`       | User id for catalog and playlist calls. Omit to use the first administrator.                        | Any user id                                                  |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `timeout`    | Timeout for server communication, in seconds.                                                        | Integer, e.g. **`60`**                                       |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `verify_ssl` | Enable or disable SSL verification for this server.                                                 | `true`, `false`, or leave **blank**                          |  :fontawesome-solid-circle-xmark:{ .red }  |
+| `collection_scope` | How libraries on this server share collections that have the same name. See [Collections shared between libraries](#collections-shared-between-libraries). | **`shared`** or `library` |  :fontawesome-solid-circle-xmark:{ .red }  |
 
 </div>
+
+### Collections shared between libraries
+
+Jellyfin and Emby collections belong to the whole server, not to one library: a collection can hold items from any library, and the server allows only one collection with each name. When two libraries on the same server use the same collection name, such as `IMDb Popular` from the `imdb` default in both a movie and a TV library, `collection_scope` decides what happens:
+
+* **`shared`** (the default): the libraries share one collection. Each library only adds and removes its own items in it, so a TV run never removes the movies. When a library would delete the collection, for example because it's below `minimum_items`, only that library's items are removed; the collection is deleted when no other library's items are left in it. The collection's poster, summary and sort title are shared, so the last library to run sets them.
+* **`library`**: each library keeps its own collection, named after the library, for example `IMDb Popular (Movies)` and `IMDb Popular (TV)`. Kometa still matches and reports these collections by their configured name. It records which library a collection belongs to in its provider IDs, under `KometaLibrary`, and ignores collections that belong to another library. Collections created before you switch to `library`, under the plain name, are left as they are.
+
+To give each library's collections different names instead, set the `name_<key>` template variables of the defaults.
 
 Libraries that omit `server` keep using `plex`.
 
 Jellyfin and Emby do not execute Plex smart-filter URIs. Supported `smart_filter` definitions are rebuilt as ordinary collections on each Kometa run using local metadata. Nested `all`/`any` expressions support the same fields as local overlay selectors, plus `release` and `added` with positive day counts. Missing dates and future dates do not match a recent-date window. Supported selection sorts are `title`, `release`, `added`, and `year` with `.asc`/`.desc`; sorting occurs before `limit` is applied. The server's supported collection display order is applied separately. `default: basic` Newly Released works this way; New Episodes skips movie libraries and still requires unsupported episode-level filtering on show libraries. Unknown fields/options and `smart_url` remain explicit errors.
 
-People defaults use native `People` metadata for actor, director, writer, and producer discovery and filtering. Person names resolved by `tmdb_person` are substituted for `tmdb` in selectors. Local collection selection also supports `audience_rating` (`CommunityRating`) and `critic_rating` (`CriticRating`) sorts, applied before any limit; unsupported collection display orders still warn and retain the server's display order.
+Rebuilt smart filters default to `sync_mode: sync`, even when the library uses `append`, so items that no longer match are removed on the next run. An explicit `sync_mode` on the collection takes precedence. If no `collection_order` is set, Kometa uses the filter's sort when the server supports it as a display order, or alphabetical order otherwise. The filter's sort and limit still determine which items are selected. An explicit unsupported `collection_order` still warns and keeps the server's display order.
+
+People defaults use native `People` metadata for actor, director, writer, and producer discovery and filtering. Person names resolved by `tmdb_person` are substituted for `tmdb` in selectors. Local collection selection also supports `audience_rating` (`CommunityRating`) and `critic_rating` (`CriticRating`) sorts, applied before any limit.
 
 Simple `smart_label` definitions with an external list builder or a supported local `plex_all`/`plex_search` selector are converted to ordinary collections rebuilt each run, retaining filters, sorting, and limits. This includes sort-only smart labels and dictionaries whose only condition is `all: {label: <<smart_label>>}`, such as seasonal and aspect defaults. Aspect filters read native video aspect ratios, falling back to frame dimensions. Additional label conditions and definitions without a supported selector remain unsupported.
 
@@ -152,6 +166,8 @@ Collection operations refresh the paginated collection listing once, including t
 Reads of known Jellyfin collections before metadata writes also disable user-data aggregation. Those reads retain the broader metadata fields needed to preserve existing values during the update.
 
 Set `delete_collections.less: all` to disable size filtering explicitly. Collection operations omit expensive count fields when `less` is `all` or absent, while retaining configured/managed checks. Numeric thresholds keep their exact meaning and require counts.
+
+Collection definitions need the item count of an existing collection for `minimum_items` and `delete_below_minimum`. When collection operations omit the item counts, the first request that needs them loads the listing again, with the item counts. That request is usually a collection name lookup. The later lookups reuse that listing.
 
 Network dynamic collections discover and filter shows using their stored `Studios` values: The Jellyfin TMDb series provider stores TV networks in this field. Results depend on the metadata populated by your chosen provider or local metadata files. No extra per-show external network lookup is performed.
 

@@ -510,6 +510,21 @@ def get_id_from_imdb_url(imdb_url):
         raise Failed(f"Regex Error: Failed to parse IMDb ID from IMDb URL: {imdb_url}")
 
 
+def normalize_imdb_id(value):
+    """Return a server-stored IMDb ID as ``tt<digits>``, or None when it isn't one."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return f"tt{text}"
+    if re.fullmatch("tt\\d+", text):
+        return text
+    logger.debug(f"Ignoring malformed IMDb ID: {text}")
+    return None
+
+
 def regex_first_int(data, id_type, default=None):
     match = re.search("(\\d+)", str(data))
     if match:

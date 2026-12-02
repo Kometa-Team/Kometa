@@ -426,3 +426,31 @@ def test_collection_files_skip_missing_asset_roots(tmp_path, monkeypatch, groupe
     value = {"collections": paths} if grouped else paths
     files, _ = util.load_files([{"file": str(collection_file), "asset_directory": value}], "collection_files")
     assert files[0][3] == ({"collections": [str(tmp_path)]} if grouped else [str(tmp_path)])
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("tt1523606", "tt1523606"),
+        ("1523606", "tt1523606"),
+        (1523606, "tt1523606"),
+        (" 0113277 ", "tt0113277"),
+        (None, None),
+        ("", None),
+        ("nm0000123", None),
+        ("tt", None),
+        ("TT1523606", None),
+        ("tt1523606x", None),
+    ],
+)
+def test_normalize_imdb_id(value, expected):
+    from modules.util import normalize_imdb_id
+
+    assert normalize_imdb_id(value) == expected
+
+
+def test_normalize_imdb_id_logs_malformed_ids(patch_util_logger):
+    from modules.util import normalize_imdb_id
+
+    assert normalize_imdb_id("nm0000123") is None
+    assert patch_util_logger.debug_messages == ["Ignoring malformed IMDb ID: nm0000123"]

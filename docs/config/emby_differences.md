@@ -15,12 +15,14 @@ Use `emby_all` for native all-item builders. Supported uses of `plex_all` and `p
 | Native smart collections | Supported `smart_filter` definitions become ordinary boxset collections rebuilt on Kometa runs. Changes between runs do not automatically update membership. |
 | Plex smart-filter URLs and addresses | Not accepted. Use supported local fields or an external builder. |
 | Smart labels | Supported simple `smart_label` definitions become ordinary collections; more complex unsupported forms report errors. |
+| Collections with the same name in several libraries | Emby collections belong to the whole server. By default, libraries that use the same collection name share one collection and each manages only its own items in it; set `collection_scope: library` on the server to give each library its own collection, named after the library. See [Collections shared between libraries](jellyfin.md#collections-shared-between-libraries). |
 | Collection visibility and Plex collection modes | They have no native equivalent. Shared mass collection-mode settings warn and skip. |
 | Collection sort title | Kometa writes `ForcedSortName` and `SortName`, locks `SortName`, and verifies the saved result. Existing unrelated locks remain. |
 | Collection display order | Native release and alphabetical order are supported. A client's browsing preferences can override that default. |
+| TV network defaults | Emby stores networks and production companies together in `Studios`, with no separate network field, so `network` dynamic collections and the `network` default are not supported. Use the `studio` default, or `type: studio` with an `include` list of networks. |
 | People and metadata-based defaults | Discovery reads credits, classifications, genres, and other metadata stored on Emby. Missing server credits are not inferred from another media server. |
 
-Searches and ordinary collection filters use native catalog and media-source metadata. Missing values do not match, including negative filters; unsupported fields and options produce explicit errors. Classifications are the stored `OfficialRating` values: enabling multiple countries' defaults does not translate them into other classification systems. The [connection reference](jellyfin.md#search-and-filtering-fields) lists supported fields and modifiers.
+Searches and ordinary collection filters use native catalog and media-source metadata. Missing values do not match, including negative filters; unsupported fields and options produce explicit errors. Classifications are the stored `OfficialRating` values. A rating Emby stores with its country in front, such as `GB-15`, `AU-MA15+` or the German `FSK-16`, is also matched in the form the `content_rating` defaults use (`gb/15`, `au/MA15+`, `de/16`), so filters can use either form. Enabling multiple countries' defaults does not translate ratings into other classification systems. The [connection reference](jellyfin.md#search-and-filtering-fields) lists supported fields and modifiers.
 
 ## Tags, overlays, and local state
 

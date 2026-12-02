@@ -32,6 +32,7 @@ Babygirl
 BAFTA
 bafta
 Bambara
+Battlestar
 BBFC
 Beetlejuice
 beetlejuice
@@ -165,6 +166,7 @@ FSK
 fuboTV
 FullyQualifiedErrorId
 fwlink
+Galactica
 Galician
 generalizable
 Ghibli
@@ -175,6 +177,7 @@ Gotify
 Grenvilles
 GUID
 GUIDs
+Gundam
 gzip
 hayu
 HD
@@ -286,6 +289,7 @@ mediastinger
 Mediastingers
 MediUX
 mediux
+Meryl
 Metacritic
 metacritic
 metacriticuser
@@ -393,6 +397,7 @@ rebased
 Reddit
 reddit
 REMUX
+renderer
 Repo
 repo
 Repos
@@ -455,6 +460,7 @@ Springland
 src
 SSL
 ssl
+Stargate
 Starz
 stdlib
 stealthgyro
@@ -462,6 +468,7 @@ StevenLu
 StevenLu's
 stevenlus
 stonecutter
+Streep
 strftime
 subdirectory
 subPath
@@ -588,5 +595,6 @@ Yozora
 ytmusic
 YYYY
 ZA
+Zendaya
 Zensical
 Zensical's

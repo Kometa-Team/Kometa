@@ -4,6 +4,7 @@ import math
 import operator
 import os
 import re
+import unicodedata
 from datetime import datetime
 
 from plexapi.exceptions import BadRequest, NotFound, Unauthorized
@@ -92,6 +93,11 @@ def get_dict(attribute, attr_data, check_list=None, make_str=False):
         else:
             logger.error(f"Config Error: {attribute} attribute is blank")
     return {}
+
+
+def key_name_first_letter(key_name):
+    """Returns the folder the People-Images repositories file a name under: its first character, uppercased, including digits and punctuation."""
+    return unicodedata.normalize("NFC", str(key_name))[:1].upper()
 
 
 class DataFile:
@@ -367,8 +373,24 @@ class DataFile:
 
                     if "key_name" in variables:
                         variables["original_key_name"] = variables["key_name"]
-                        first_letter = str(variables["key_name"]).upper()[0]
-                        variables["key_name_first_letter"] = first_letter if first_letter.isalpha() else "#"
+                        variables["key_name_first_letter"] = key_name_first_letter(variables["key_name"])
+
+                    if not call_name and "<<" in str(variables.get(name_var, "")):
+                        # A template name built from a missing optional variable (such as the defaults' <<name_<<key>>>>) is
+                        # dropped, so the collection keeps its mapping name. Use that for <<collection_name>> too; otherwise
+                        # every attribute referencing it is silently skipped.
+                        template_optional = [replace_var(op, variables) for op in util.get_list(template.get("optional"), return_none=False)] if template.get("optional") else []
+                        provided = set(variables) | {replace_var(dk, variables) for dk in all_init_defaults} | {replace_var(ck, variables) for ck in conditionals}
+                        missing = {str(op) for op in optional + template_optional if op not in provided}
+                        resolved_name = variables[name_var]
+                        for _ in range(8):
+                            previous_name = resolved_name
+                            resolved_name = replace_var(resolved_name, variables)
+                            if resolved_name == previous_name:
+                                break
+                        if any(f"<<{op}>>" in str(resolved_name) for op in missing):
+                            logger.trace(f"{self.data_type} name {variables[name_var]} needs a missing optional variable; using {mapping_name} for <<{name_var}>>")
+                            variables[name_var] = str(mapping_name)
 
                     default = {}
                     if all_init_defaults:
@@ -935,6 +957,9 @@ class MetadataFile(DataFile):
                             raise Failed(f"Config Error: {map_name} type attribute is blank")
                         elif dynamic[methods["type"]].lower() not in auto[library.type]:
                             raise Failed(f"Config Error: {map_name} type attribute {dynamic[methods['type']].lower()} invalid Options: {auto[library.type]}")
+                        elif dynamic[methods["type"]].lower() == "network" and getattr(getattr(library, "server", None), "type_name", None) == "emby":
+                            # Emby keeps networks and production companies together in Studios, so there's nothing to tell networks apart by (#3933).
+                            raise Failed(f"Config Error: {map_name} type attribute: network is not supported on Emby, which has no separate network field; use the studio default or type: studio")
                         elif dynamic[methods["type"]].lower() == "network" and library.agent not in plex.new_plex_agents and getattr(getattr(library, "server", None), "type_name", None) not in ("silo", "jellyfin"):
                             raise Failed(f"Config Error: {map_name} type attribute: network only works with the New Plex TV Agent")
                         auto_type = dynamic[methods["type"]].lower()

@@ -1,5 +1,6 @@
 """Silo media server client, capability matrix, and library operations."""
 
+import tempfile
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -7,11 +8,13 @@ from unittest.mock import MagicMock
 import pytest
 
 import modules.builder  # noqa: F401 — pre-import to break circular deps
+import modules.library as library_module
 import modules.silo as silo_module
 from modules.media_server import Capability, Support, build_media_server, media_server_class
+from modules.request import Requests
 from modules.silo import SILO_CAPABILITIES, Silo, SiloClient, SiloCollection, SiloItem, SiloMediaServer, _SiloSection, api_base
 from modules.util import BuilderValidationError, CollectionNotFound, Failed
-from tests.conftest import FakeLogger, FakeResponse
+from tests.conftest import FakeLogger, FakeResponse, recording_session
 
 silo_module.logger = FakeLogger()
 
@@ -117,6 +120,39 @@ def _library(client, **overrides):
     for name, value in overrides.items():
         setattr(library, name, value)
     return library
+
+
+def test_url_artwork_download_does_not_carry_the_silo_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The library lends its session to image downloads (download_url_assets: true). The token goes to the server poster only.
+    monkeypatch.setattr(library_module, "logger", FakeLogger())
+    client = SiloClient(_server(pace_requests=False))
+    adapter = recording_session(client.session)
+    library = _library(client)
+    library.session = client.session
+    library.config.Requests = Requests("2.5.5", "14", "master", "nightly")
+    with tempfile.TemporaryDirectory() as directory:
+        library.pick_image("Title", {"url_poster": "https://images.example.invalid/poster.png"}, False, True, directory, image_type="poster", image_name="poster")
+        # A Silo poster sits outside the /api/v2 base path
+        library.check_image_for_overlay("http://silo:8090/posters/movie-1.png", directory)
+    assert [request.headers.get("Authorization") for request in adapter.requests] == [None, "Bearer token"]
+
+
+def test_client_api_request_carries_the_token() -> None:
+    client = SiloClient(_server(pace_requests=False))
+    adapter = recording_session(client.session)
+    with pytest.raises(Failed):
+        client.request("GET", "/system/info")
+    assert adapter.requests[0].headers["Authorization"] == "Bearer token"
+
+
+def test_client_drops_the_token_on_a_server_redirect(patch_util_logger: FakeLogger) -> None:
+    # The server sends the request to another port or scheme. The token stays behind, and the user gets one warning.
+    client = SiloClient(_server(pace_requests=False))
+    adapter = recording_session(client.session, redirect="https://silo:8920/api/v2/system/info")
+    with pytest.raises(Failed):
+        client.request("GET", "/system/info")
+    assert [request.headers.get("Authorization") for request in adapter.requests] == ["Bearer token", None]
+    assert len(patch_util_logger.warning_messages) == 1
 
 
 def test_silo_aspect_overlay_filters_use_track_metadata(monkeypatch):
@@ -1326,6 +1362,8 @@ def test_library_builds_collections_and_refuses_missing_capabilities():
             FakeResponse({"items": [], "page": {"has_more": False}}),
             FakeResponse({"id": "col-1", "title": "Heat", "collection_type": "manual"}, headers={"ETag": '"a"'}),
             FakeResponse({"ok": True}),
+            FakeResponse({"items": []}),
+            FakeResponse({"items": []}),
             FakeResponse(None, status_code=204, content=b""),
         ]
     )
@@ -1348,8 +1386,9 @@ def test_library_builds_collections_and_refuses_missing_capabilities():
     assert session.calls[3]["url"].endswith("/items/movie%3Aheat-1995")
 
     library.delete_collection(created)
-    assert session.calls[4]["method"] == "DELETE"
-    assert session.calls[4]["headers"]["If-Match"] == '"a"'
+    assert session.calls[4]["url"].endswith("/admin/collections/col-1/sections")
+    assert session.calls[6]["method"] == "DELETE"
+    assert session.calls[6]["headers"]["If-Match"] == '"a"'
     assert library.stats["deleted"] == 1
     assert deleted == ["Collection Heat deleted"]
 
@@ -1833,13 +1872,14 @@ def test_catalog_and_full_details_survive_process_restart(tmp_path, monkeypatch)
     assert len(session.calls) == 2
     first.config.Cache.connection.close()
 
-    second, session = _persistent_test_library(tmp_path, monkeypatch, [])
+    # Only the library listing is requested again, to confirm which items are in the library.
+    second, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [card], "total": 1})])
     for _ in range(2):
         items = list(second._local_search_items(builder_level="episode"))
         assert items[0].data["versions"] == detail["versions"]
     assert [tag.key for tag in second.get_tags("episode.audio_language")] == ["en"]
     assert [tag.key for tag in second.get_tags("episode.subtitle_language")] == ["fr"]
-    assert session.calls == []
+    assert len(session.calls) == 1
     second.config.Cache.connection.close()
 
 
@@ -1847,9 +1887,9 @@ def test_persisted_catalog_expires_and_empty_catalog_is_cached(tmp_path, monkeyp
     first, _ = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [], "total": 0})])
     assert first.get_all(builder_level="episode") == []
     first.config.Cache.connection.close()
-    second, session = _persistent_test_library(tmp_path, monkeypatch, [])
+    second, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [], "total": 0})])
     assert second.get_all(builder_level="episode") == []
-    assert session.calls == []
+    assert len(session.calls) == 1
     with second.config.Cache.connection:
         second.config.Cache.connection.execute("UPDATE silo_response_cache SET saved_at = 0")
     second.config.Cache.connection.close()
@@ -1857,6 +1897,38 @@ def test_persisted_catalog_expires_and_empty_catalog_is_cached(tmp_path, monkeyp
     assert third.get_all(builder_level="episode") == []
     assert len(session.calls) == 1
     third.config.Cache.connection.close()
+
+
+def test_persisted_catalog_picks_up_items_added_to_the_library(tmp_path, monkeypatch):
+    one = {"content_id": "movie:one", "title": "One", "tmdb_id": 1}
+    two = {"content_id": "movie:two", "title": "Two", "tmdb_id": 2}
+    first, _ = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [one], "total": 1})])
+    assert [item.ratingKey for item in first.get_all()] == ["movie:one"]
+    first.config.Cache.connection.close()
+
+    second, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [one, two], "total": 2})])
+    assert [item.ratingKey for item in second.get_all()] == ["movie:one", "movie:two"]
+    assert len(session.calls) == 1
+    assert "Silo Movies library membership changed; refreshing cached catalog (1 added, 0 removed)" in silo_module.logger.info_messages
+    second.config.Cache.connection.close()
+
+    third, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [one, two], "total": 2})])
+    assert [item.ratingKey for item in third.get_all()] == ["movie:one", "movie:two"]
+    assert "Loaded 2 Movies from persistent Silo cache" in silo_module.logger.info_messages
+    third.config.Cache.connection.close()
+
+
+def test_persisted_catalog_drops_items_removed_from_the_library(tmp_path, monkeypatch):
+    one = {"content_id": "movie:one", "title": "One", "tmdb_id": 1}
+    two = {"content_id": "movie:two", "title": "Two", "tmdb_id": 2}
+    first, _ = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [one, two], "total": 2})])
+    first.get_all()
+    first.config.Cache.connection.close()
+
+    second, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [two], "total": 1})])
+    assert [item.ratingKey for item in second.get_all()] == ["movie:two"]
+    assert len(session.calls) == 1
+    second.config.Cache.connection.close()
 
 
 @pytest.mark.parametrize("changed", [{"profile_id": "different"}, {"token": "different"}, {"url": "http://different"}])
@@ -1990,3 +2062,66 @@ def test_targeted_silo_catalog_reads_preserve_complete_cache(keys):
     assert library.client.session.calls == []
     assert library.get_rating_keys("silo_all", "item", target_keys=keys) == ([("episode-1", "ratingKey")] if keys else [])
     assert library.fetch_item.call_count == 2 * len(keys)
+
+
+def test_prefetch_imdb_batches_library_items():
+    """IMDb rating and genre operations, overlays and value filters prefetch through the shared Library implementation (#3925)."""
+    library = _library(SiloClient(_server(), session=FakeSession([])))
+    imdb = MagicMock()
+    library.config.IMDb = imdb
+    items = [
+        SiloItem({"content_id": "movie-1", "title": "First", "type": "movie", "imdb_id": "tt0111161", "tmdb_id": 278}, library),
+        SiloItem({"content_id": "movie-2", "title": "Second", "type": "movie", "imdb_id": "tt0068646", "tmdb_id": 238}, library),
+    ]
+
+    library.prefetch_imdb(items, ratings=True)
+
+    imdb.cache_library_ratings.assert_called_once_with(["tt0111161", "tt0068646"])
+    imdb.cache_library_genres.assert_not_called()
+
+
+def test_item_imdb_ids_are_normalized():
+    library = _library(SiloClient(_server(), session=FakeSession([])))
+    items = [
+        SiloItem({"content_id": "1", "title": "Digits", "type": "movie", "imdb_id": "1523606"}, library),
+        SiloItem({"content_id": "2", "title": "Prefixed", "type": "movie", "imdb_id": "tt0113277"}, library),
+        SiloItem({"content_id": "3", "title": "Malformed", "type": "movie", "imdb_id": "bad"}, library),
+    ]
+    assert [item.imdb_id for item in items] == ["tt1523606", "tt0113277", None]
+    library.map_guids(items)
+    assert library.imdb_map == {"tt1523606": ["1"], "tt0113277": ["2"]}
+
+
+def test_delete_collection_removes_the_sections_showing_it_first():
+    # Silo answers 409 "The collection is used by a section" while a Home or library row still shows the collection.
+    section = {"id": "sec-1", "scope": "home", "section_type": "collection", "config": {"library_collection_id": "col-1"}, "enabled": True, "title": "Christmas Movies"}
+    session = FakeSession(
+        [
+            FakeResponse({"items": [section]}),
+            FakeResponse(section, headers={"ETag": '"s"'}),
+            FakeResponse(None, status_code=204, content=b""),
+            FakeResponse({"items": [{"section_id": "sec-1", "hidden": True}, {"section_id": "other", "hidden": True}]}),
+            FakeResponse({"items": [{"section_id": "sec-1", "hidden": True}, {"section_id": "other", "hidden": True}]}),
+            FakeResponse(None, status_code=204, content=b""),
+            FakeResponse({"id": "col-1", "title": "Christmas Movies"}, headers={"ETag": '"fresh"'}),
+            FakeResponse(None, status_code=204, content=b""),
+        ]
+    )
+    library = _library(SiloClient(_server(), session=session))
+    library.config = SimpleNamespace(notify_delete=lambda message, **kwargs: None)
+    library.delete_collection(SiloCollection({"id": "col-1", "title": "Christmas Movies"}, etag='"stale"'))
+    assert [(call["method"], call["url"].split("/api/v2")[-1]) for call in session.calls] == [
+        ("GET", "/admin/collections/col-1/sections"),
+        ("GET", "/admin/sections/sec-1"),
+        ("DELETE", "/admin/sections/sec-1"),
+        ("GET", "/profile/sections"),
+        ("GET", "/profile/sections"),
+        ("PUT", "/profile/sections"),
+        ("GET", "/admin/collections/col-1"),
+        ("DELETE", "/admin/collections/col-1"),
+    ]
+    assert session.calls[2]["headers"]["If-Match"] == '"s"'
+    assert session.calls[5]["json"] == {"overrides": [{"section_id": "other", "hidden": True}]}
+    # Removing a section can change the collection's validator, so the one fetched afterwards is used.
+    assert session.calls[7]["headers"]["If-Match"] == '"fresh"'
+    assert library.stats["deleted"] == 1

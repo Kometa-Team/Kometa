@@ -2749,3 +2749,164 @@ class TestOverlayCollectionLookup:
         CollectionBuilder(self._config(), MagicMock(), "Gallop", {"plex_all": True}, library=library)
 
         library.get_collection.assert_called_once_with("Gallop", force_search=True)
+
+
+class TestNativeItemProviderFilters:
+    """TMDb, TVDb and IMDb filters on Jellyfin, Emby and Silo items, which aren't plexapi objects (#3931)."""
+
+    @pytest.fixture(autouse=True)
+    def fake_logger(self, monkeypatch):
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "logger", logger)
+        return logger
+
+    @staticmethod
+    def _builder(item, filters, is_movie, movie_map=None, show_map=None, imdb_map=None, tmdb=None, tvdb=None, imdb=None, convert=None):
+        library = SimpleNamespace(
+            reload=lambda value: value,
+            movie_rating_key_map=movie_map or {},
+            show_rating_key_map=show_map or {},
+            imdb_rating_key_map=imdb_map or {},
+            is_movie=is_movie,
+            check_filters=lambda *args: True,
+        )
+        config = SimpleNamespace(TMDb=tmdb or MagicMock(), TVDb=tvdb or MagicMock(), IMDb=imdb or MagicMock(), Convert=convert or MagicMock())
+        builder = make_builder(library=library, config=config, filters=[filters], details={"only_filter_missing": False}, language="en")
+        del builder.check_filters
+        builder.check_tmdb_filters = MagicMock(return_value=True)
+        builder.check_tvdb_filters = MagicMock(return_value=True)
+        builder.check_imdb_filters = MagicMock(return_value=True)
+        return builder
+
+    @staticmethod
+    def _emby(row):
+        from modules.mediabrowser import MediaBrowserItem
+
+        return MediaBrowserItem(row, MagicMock(server=SimpleNamespace(type_name="emby")))
+
+    def test_emby_movie_gets_tmdb_data_for_original_language(self):
+        item = self._emby({"Id": "m1", "Name": "Pan's Labyrinth", "Type": "Movie", "ProviderIds": {"Tmdb": "1417"}})
+        tmdb = MagicMock()
+        builder = self._builder(item, [("original_language", ["es"])], True, movie_map={"m1": 1417}, tmdb=tmdb)
+        assert builder.check_filters(item, "1/1") is True
+        tmdb.get_movie.assert_called_once_with(1417)
+        builder.check_tmdb_filters.assert_called_once_with(tmdb.get_movie.return_value, [("original_language", ["es"])], True)
+
+    def test_emby_series_uses_its_own_tmdb_id_for_origin_country(self):
+        item = self._emby({"Id": "s1", "Name": "Money Heist", "Type": "Series", "ProviderIds": {"Tmdb": "71446"}})
+        tmdb, convert = MagicMock(), MagicMock()
+        builder = self._builder(item, [("origin_country", ["es"])], False, tmdb=tmdb, convert=convert)
+        assert builder.check_filters(item, "1/1") is True
+        tmdb.get_show.assert_called_once_with(71446)
+        convert.tvdb_to_tmdb.assert_not_called()
+
+    def test_silo_series_without_tmdb_id_converts_from_tvdb(self):
+        from modules.silo import SiloItem
+
+        item = SiloItem({"content_id": "s1", "title": "Dark", "type": "series", "tvdb_id": 334824}, MagicMock(server=SimpleNamespace(type_name="silo")))
+        tmdb, convert = MagicMock(), MagicMock()
+        convert.tvdb_to_tmdb.return_value = 70523
+        builder = self._builder(item, [("origin_country", ["de"])], False, show_map={"s1": 334824}, tmdb=tmdb, convert=convert)
+        assert builder.check_filters(item, "1/1") is True
+        convert.tvdb_to_tmdb.assert_called_once_with(334824, fail=True)
+        tmdb.get_show.assert_called_once_with(70523)
+
+    def test_emby_series_gets_tvdb_and_imdb_data(self):
+        item = self._emby({"Id": "s1", "Name": "Dark", "Type": "Series", "ProviderIds": {"Tvdb": "334824", "Imdb": "tt5753856"}})
+        tvdb, imdb = MagicMock(), MagicMock()
+        builder = self._builder(item, [("tvdb_status", "Ended"), ("imdb_keyword", ["time-travel"])], False, show_map={"s1": 334824}, imdb_map={"s1": "tt5753856"}, tvdb=tvdb, imdb=imdb)
+        assert builder.check_filters(item, "1/1") is True
+        tvdb.get_tvdb_obj.assert_called_once_with(334824)
+        imdb.keywords.assert_called_once_with("tt5753856", "en")
+
+    def test_emby_movie_without_ids_fails_the_filter_with_a_warning(self, fake_logger):
+        logger = fake_logger
+        item = self._emby({"Id": "m1", "Name": "Unknown", "Type": "Movie"})
+        builder = self._builder(item, [("original_language", ["es"])], True)
+        assert builder.check_filters(item, "1/1") is False
+        assert logger.warning_messages == ["Filter Error: No TMDb ID found for Unknown"]
+
+    def test_tracker_sync_ids_include_emby_movies_and_series(self):
+        movie = self._emby({"Id": "m1", "Name": "Heat", "Type": "Movie"})
+        series = self._emby({"Id": "s1", "Name": "Dark", "Type": "Series"})
+        library = SimpleNamespace(movie_rating_key_map={"m1": 949}, show_rating_key_map={"s1": 334824})
+        builder = make_builder(libraries=[library], missing_movies=[], missing_shows=[])
+        assert builder._tracker_sync_ids("Trakt", False, items=[movie, series]) == [({"tmdb": 949}, "movie"), ({"tvdb": 334824}, "show")]
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("The Mummy", "Mummy, The"),
+        ("A Quiet Place", "Quiet Place, A"),
+        ("An American Tail", "American Tail, An"),
+        ("Theodore Rex", "Theodore Rex"),
+        ("Anastasia", "Anastasia"),
+        ("Iron Man", "Iron Man"),
+        ("The", "The"),
+        ("the Mummy", "the Mummy"),
+    ],
+)
+def test_sort_title_moves_leading_article(title, expected):
+    from modules.builder import _article_last
+
+    assert _article_last(title) == expected
+
+
+@pytest.mark.parametrize(("name", "expected"), [("The Mummy Collection", "!010_Mummy Collection, The"), ("Iron Man Collection", "!010_Iron Man Collection")])
+def test_update_details_sort_title_moves_leading_article(monkeypatch, name, expected):
+    from tests.factories import make_builder
+
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    collection = MagicMock(titleSort="old", summary=None)
+    library = MagicMock()
+    library.upload_images.return_value = (False, False, False, False)
+    del library.update_collection_details
+    builder = make_builder(
+        library=library,
+        obj=collection,
+        name=name,
+        mapping_name=name,
+        summaries={},
+        details={"sort_title": "!010_<<title>>"},
+        hub_priority=None,
+        collection_logo=None,
+        collection_square_art=None,
+        url_theme=None,
+        file_theme=None,
+        posters={},
+        backgrounds={},
+        logos={},
+        square_arts={},
+    )
+    assert "Metadata" in builder.update_details()
+    collection.editSortTitle.assert_called_once_with(expected)
+
+
+class TestDeleteNotScheduled:
+    def _builder(self, monkeypatch, lookup=None, delete=None):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        library = MagicMock()
+        library.get_collection.side_effect = lookup
+        library.get_collection.return_value = SimpleNamespace(title="Christmas Movies")
+        builder = make_builder(library=library, name="Christmas Movies", playlist=False, deleted=False)
+        builder.delete = MagicMock(side_effect=delete, return_value="Collection Christmas Movies deleted")
+        return builder
+
+    def test_deleted(self, monkeypatch):
+        builder = self._builder(monkeypatch)
+        assert builder._delete_not_scheduled() == " and was deleted"
+        assert builder.deleted is True
+
+    def test_not_found(self, monkeypatch):
+        builder = self._builder(monkeypatch, lookup=Failed("Silo Error: Collection Christmas Movies not found"))
+        assert builder._delete_not_scheduled() == " and could not be found to delete"
+        builder.delete.assert_not_called()
+        assert builder.deleted is False
+
+    def test_refused_delete_reports_the_server_error(self, monkeypatch):
+        refusal = Failed("Silo Error: DELETE /admin/collections/1 returned 409: The collection is used by a section.")
+        builder = self._builder(monkeypatch, delete=refusal)
+        assert builder._delete_not_scheduled() == " but could not be deleted"
+        assert str(refusal) in builder_module.logger.error_messages
+        assert builder.deleted is False
