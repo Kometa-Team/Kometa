@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-
+- Add Norwegian language ('no') to language overlay options, and clarification in tooltip about why it needs to be in quote marks
 - Honour `clean_bundles`, `empty_trash` and `optimize` on a `media_servers` entry with `type: plex`. They override the global `plex` block for libraries on that server; a library's own `plex` block still takes precedence. Before, they were silently ignored there.
 - Add a built-in People Poster renderer that recreates the BW, Diiivoy, Diiivoycolor, Rainier and Signature styles at 1000 × 1500 from a transparent person image, with bundled artwork and fonts, as groundwork for generating these posters locally instead of downloading them from the per-style People-Images repositories. Diiivoycolor and Rainier now always keep the subject's color. Adds the `fonttools` and `uharfbuzz` dependencies.
 - Add a persistent People Poster cache in `cache/people_posters` next to the config file, configured with the new `people_posters` mapping (`original_repo`, `transparent_repo`, `branch`, `prune_days`, `render_limit`). Kometa reads each source repository's file list from GitHub one letter folder at a time, only for the folders a run needs and only when a folder has changed, reuses a cached poster until its source image or the style's artwork changes, caps how many posters are generated per run, and removes posters left unused for `prune_days`.
