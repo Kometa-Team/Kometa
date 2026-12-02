@@ -1,24 +1,39 @@
+import hashlib
+import json
 import os
 import re
+import shutil
 import time
 from abc import ABC, abstractmethod
+from contextlib import nullcontext
 from datetime import datetime, timezone
+from typing import cast
 
 from PIL import Image, UnidentifiedImageError
 from requests.exceptions import RequestException, Timeout
 
-from modules import timings, util
+from modules import people_posters, timings, util
+from modules.media_server import Capability
 from modules.meta import MetadataFile, OverlayFile
 from modules.operations import Operations
 from modules.poster import ImageData
+from modules.rating_operations import SILO_OPERATIONS
 from modules.schedule_mode import parse_added_duration
 from modules.util import Failed, NotScheduled, PlexImageUploadError
+
+# Above this many rating keys a diff run's overlays gather library-wide instead:
+# the keys travel in request URLs, and a large diff gains little from targeting.
+DIFF_TARGET_KEY_LIMIT = 500
 
 logger = util.logger
 
 
 class Library(ABC):
     def __init__(self, config, params):
+        self.server = params.get("server") if isinstance(params, dict) else None
+        self.clean_bundles = False
+        self.empty_trash = False
+        self.optimize = False
         self.session = None
         self.Radarr = None
         self.Sonarr = None
@@ -39,6 +54,8 @@ class Library(ABC):
         self.collection_files = []
         # Includes parsed files which are configured but scheduled out of this run.
         self.configured_collection_metadata_files = []
+        # Collection files whose configured names could not be read this run.
+        self.incomplete_collection_files = []
         self.metadata_files = []
         self.overlay_files = []
         self.images_files = []
@@ -80,6 +97,7 @@ class Library(ABC):
         self.xml_library_id = int(self.image_table_name.rsplit("_", 1)[1]) if self.image_table_name else None
         self.xml_updates = []
         self.overlay_folder = os.path.join(self.config.default_dir, "overlays")
+        self.silo_shelves = params.get("silo_shelves", False)
         self.overlay_backup = os.path.join(self.overlay_folder, f"{self.mapping_name} Original Posters")
         self.report_path = params["report_path"] if params["report_path"] else os.path.join(self.default_dir, f"{self.mapping_name}_report.yml")
         self.report_data = {}
@@ -122,6 +140,7 @@ class Library(ABC):
         self.assets_for_all_collections = params["assets_for_all_collections"]
         self.delete_collections = params["delete_collections"]
         self.mass_studio_update = params["mass_studio_update"]
+        self.silo_rating_updates = {target: params[operation] for target, operation in SILO_OPERATIONS.items() if params.get(operation)}
         self.mass_genre_update = params["mass_genre_update"]
         self.mass_audience_rating_update = params["mass_audience_rating_update"]
         self.mass_critic_rating_update = params["mass_critic_rating_update"]
@@ -151,6 +170,7 @@ class Library(ABC):
         self.reset_overlays = params["reset_overlays"]
         self.mass_collection_mode = params["mass_collection_mode"]
         self.metadata_backup = params["metadata_backup"]
+        self.unused_assets_report = params.get("unused_assets_report")
         self.genre_mapper = params["genre_mapper"]
         self.content_rating_mapper = params["content_rating_mapper"]
         self.changes_webhooks = params["changes_webhooks"]
@@ -174,6 +194,7 @@ class Library(ABC):
         self.items_library_operation = (
             True
             if self.assets_for_all
+            or self.silo_rating_updates
             or self.mass_genre_update
             or self.remove_title_parentheses
             or self.mass_audience_rating_update
@@ -211,6 +232,7 @@ class Library(ABC):
             or self.show_unmanaged
             or self.show_unconfigured
             or self.metadata_backup
+            or self.unused_assets_report
             or self.update_blank_track_titles
             else False
         )
@@ -228,6 +250,15 @@ class Library(ABC):
         if output:
             logger.info("")
             logger.info(output)
+
+    def supports(self, capability: Capability) -> bool:
+        return self.server is not None and self.server.supports(capability)
+
+    def require(self, capability: Capability):
+        """Raise ``Failed`` when this library's server cannot perform ``capability``."""
+        if self.server is None:
+            raise Failed("Media server is not configured for this library")
+        return self.server.require(capability)
 
     def item_is_ignored(self, item, tmdb_id=None, tvdb_id=None, imdb_id=None):
         if not self.ignore_ids and not self.ignore_imdb_ids:
@@ -252,8 +283,11 @@ class Library(ABC):
         labels = current_labels if current_labels is not None else [la.tag for la in self.item_labels(item)]
         return any(label in labels for label in self.ignore_labels)
 
-    def scan_configured_collection_names(self):
+    def scan_configured_collection_names(self, scheduled_only=False):
+        """Read configured names from files that are not run this time, or with ``scheduled_only`` from the files that are."""
         for file_entry in self.configured_collection_files:
+            if (file_entry in self.scanned_collection_files) != scheduled_only:
+                continue
             file_type, metadata_file, temp_vars, asset_directory = file_entry
             try:
                 meta_obj = MetadataFile(self.config, self, file_type, metadata_file, temp_vars, asset_directory, "collection", configured_names_only=True)
@@ -261,9 +295,10 @@ class Library(ABC):
                 if meta_obj.collections:
                     self.collection_names.extend([c for c in meta_obj.collections if c not in self.collection_names])
             except NotScheduled:
-                pass
+                self.incomplete_collection_files.append(str(metadata_file))
             except Failed as e:
                 logger.debug(f"Configured collection names failed to load from {metadata_file}: {e}")
+                self.incomplete_collection_files.append(str(metadata_file))
 
     def scan_files(self, operations_only, overlays_only, collection_only, metadata_only):
         self.scan_configured_collection_names()
@@ -274,13 +309,20 @@ class Library(ABC):
                     meta_obj = MetadataFile(self.config, self, file_type, metadata_file, temp_vars, asset_directory, "collection")
                     if meta_obj.collections:
                         self.collections.extend([c for c in meta_obj.collections])
+                        self.collection_names.extend([c for c in meta_obj.collections if c not in self.collection_names])
                     self.collection_files.append(meta_obj)
+                    self.configured_collection_metadata_files.append(meta_obj)
                 except Failed as e:
                     logger.error(e)
                     logger.info("Collection File Failed To Load")
+                    self.incomplete_collection_files.append(str(metadata_file))
                 except NotScheduled as e:
                     logger.info("")
                     logger.separator(f"Skipping {e} Collection File")
+                    self.incomplete_collection_files.append(str(metadata_file))
+        elif getattr(self, "unused_assets_report", None):
+            # Collection files are not run in this mode, but the report still needs every configured name.
+            self.scan_configured_collection_names(scheduled_only=True)
         if not operations_only and not overlays_only and not collection_only:
             for file_type, metadata_file, temp_vars, asset_directory in self.scanned_metadata_files:
                 try:
@@ -328,6 +370,9 @@ class Library(ABC):
                 image_compare = None
                 if self.config.Cache:
                     _, image_compare, _ = self.config.Cache.query_image_map(item.ratingKey, self.image_table_name)
+                cache_validator = getattr(self, "poster_cache_is_valid", None)
+                if image_compare and callable(cache_validator) and not cache_validator(item):
+                    image_compare = None
                 if not image_compare or str(poster.compare) != str(image_compare):
                     if overlay:
                         self.reload(item, force=True)
@@ -415,11 +460,18 @@ class Library(ABC):
         return poster_uploaded, background_uploaded, logo_uploaded, square_art_uploaded
 
     def get_id_from_maps(self, key):
-        key = int(key)
         if key in self.movie_rating_key_map:
             return self.movie_rating_key_map[key]
-        elif key in self.show_rating_key_map:
+        if key in self.show_rating_key_map:
             return self.show_rating_key_map[key]
+        try:
+            numeric = int(key)
+        except (TypeError, ValueError):
+            return None
+        if numeric in self.movie_rating_key_map:
+            return self.movie_rating_key_map[numeric]
+        if numeric in self.show_rating_key_map:
+            return self.show_rating_key_map[numeric]
 
     def _add_to_plex_map(self, key, values):
         key = int(key)
@@ -465,21 +517,125 @@ class Library(ABC):
     def upload_poster(self, item, image, url=False):
         pass
 
+    def _image_operation_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
+        try:
+            return self.image_update(item, image, tmdb=tmdb, title=title, poster=poster, image_type=image_type)
+        except Failed as error:
+            server = self.server
+            if server is None or server.type_name not in ("silo", "jellyfin", "emby"):
+                raise
+            source = tmdb[0] if isinstance(tmdb, tuple) else "Assets" if image is not None else "URL"
+            artwork = (image_type or ("poster" if poster else "background")).replace("_", " ").title()
+            logger.error(f"{server.type_label} Image Error: {item.title} | {artwork}: {error}")
+            return "Reset", source, "Failed"
+
     def poster_update(self, item, image, tmdb=None, title=None):
-        return self.image_update(item, image, tmdb=tmdb, title=title)
+        return self._image_operation_update(item, image, tmdb=tmdb, title=title)
 
     def background_update(self, item, image, tmdb=None, title=None):
-        return self.image_update(item, image, tmdb=tmdb, title=title, poster=False)
+        return self._image_operation_update(item, image, tmdb=tmdb, title=title, poster=False)
 
     def logo_update(self, item, image, tmdb=None, title=None):
-        return self.image_update(item, image, tmdb=tmdb, title=title, poster=False, image_type="logo")
+        return self._image_operation_update(item, image, tmdb=tmdb, title=title, poster=False, image_type="logo")
 
     def square_art_update(self, item, image, tmdb=None, title=None):
-        return self.image_update(item, image, tmdb=tmdb, title=title, poster=False, image_type="square_art")
+        return self._image_operation_update(item, image, tmdb=tmdb, title=title, poster=False, image_type="square_art")
 
     @abstractmethod
     def image_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
         pass
+
+    def batch_overlay_removal(self):
+        return nullcontext()
+
+    def item_has_overlay(self, item, current_labels=None):
+        if current_labels is None:
+            current_labels = [label.tag for label in self.item_labels(item)] if self.supports(Capability.GET_ITEM_LABELS) else []
+        backup = self.__dict__.get("overlay_backup")
+        return "Overlay" in current_labels or bool(backup and any(os.path.isfile(os.path.join(backup, f"{item.ratingKey}.{extension}")) for extension in ("png", "jpg", "webp")))
+
+    def find_and_upload_assets(self, item, current_labels, asset_directory=None, targeted_update=False):
+        """Use the shared filesystem uploader and native overlay backup markers."""
+        from modules.plex import Plex
+
+        labels = list(current_labels or [])
+        backup = self.__dict__.get("overlay_backup")
+        if backup and any(os.path.isfile(os.path.join(backup, f"{item.ratingKey}.{extension}")) for extension in ("png", "jpg", "webp")):
+            if "Overlay" not in labels:
+                labels.append("Overlay")
+        return Plex.find_and_upload_assets(cast("Plex", self), item, labels, asset_directory=asset_directory, targeted_update=targeted_update)
+
+    def overlay_cache_key(self, item):
+        """Keep Plex keys compatible; isolate native values by acting identity."""
+        server = getattr(self, "server", None)
+        if server is None or server.type_name == "plex":
+            return item.ratingKey
+        client = getattr(self, "client", None)
+        identity = [
+            server.type_name,
+            str(getattr(client, "base", server.url)).rstrip("/"),
+            hashlib.sha256(str(server.token).encode()).hexdigest(),
+            getattr(server, "profile_id", None),
+            getattr(client, "user_id", getattr(server, "user_id", None)),
+            getattr(self, "library_id", getattr(self, "original_mapping_name", "")),
+            str(item.ratingKey),
+        ]
+        return f"native:{hashlib.sha256(json.dumps(identity).encode()).hexdigest()}"
+
+    def fetch_overlay_value(self, item, variable_name):
+        """Reuse provider rating lookup and its cache for non-Plex adapters."""
+        from modules.plex import Plex
+
+        if str(variable_name).startswith(("jellyfin_", "emby_")):
+            raise Failed(f"Overlay Error: {variable_name} requires the matching Jellyfin or Emby library")
+        if str(variable_name).startswith("silo_"):
+            raise Failed(f"Overlay Error: {variable_name} requires a Silo library")
+        if getattr(item, "type", None) in ("season", "episode"):
+            raise Failed("Overlay Error: Provider rating lookup for non-Plex seasons and episodes is not implemented")
+        if str(variable_name).startswith("plex"):
+            raise Failed(f"Overlay Error: {variable_name} requires Plex provider rating metadata; use a provider rating variable such as imdb_rating")
+        return Plex.fetch_overlay_value(cast("Plex", self), item, variable_name)
+
+    def prefetch_mdblist(self, items):
+        from modules.plex import Plex
+
+        return Plex.prefetch_mdblist(cast("Plex", self), [item for item in items if getattr(item, "type", None) not in ("season", "episode")])
+
+    def prefetch_imdb(self, items, ratings=False, genres=False):
+        from modules.plex import Plex
+
+        return Plex.prefetch_imdb(cast("Plex", self), [item for item in items if getattr(item, "type", None) not in ("season", "episode")], ratings=ratings, genres=genres)
+
+    def _people_poster(self, title, spec, attr):
+        """Returns the People Poster for ``spec``; ``None`` to leave the current poster unchanged this run; ``False`` to try the next poster source.
+
+        When the poster can't be generated for any reason except the person having no image, the published poster from the People Images repositories is
+        used instead, so a GitHub or rendering problem never downgrades the poster. Its URL is always rebuilt from the spec, because a legacy ``url_poster``
+        built from the old ``key_name_first_letter`` can point at a ``#`` folder that doesn't exist.
+        """
+        generator = getattr(self.config, "PeoplePosters", None)
+        if generator is None:
+            error = "People Posters are unavailable this run"
+        else:
+            try:
+                image = generator.image(spec)
+            except people_posters.Missing as e:
+                logger.warning(e)
+                return False
+            except Failed as e:
+                error = str(e)
+            else:
+                if image is None:
+                    logger.info(f"Metadata: {title}'s poster will be generated on a later run")
+                return image
+        fallback = generator.repo_url(spec) if generator else people_posters.repo_url(spec)
+        try:
+            self.config.Requests.get_image(fallback, validate_only=True)
+        except Failed as e:
+            logger.warning(f"{error}; {title}'s published People Poster is unavailable too ({e})")
+            return False
+        logger.warning(f"{error}; using {title}'s published People Poster {fallback}")
+        return ImageData("people_poster", fallback, prefix=f"{title}'s ", image_type="poster")
 
     def pick_image(self, title, images, prioritize_assets, download_url_assets, item_dir, image_type="poster", image_name=None):
         if image_name is None:
@@ -494,6 +650,7 @@ class Library(ABC):
                 "style_data",
                 f"url_{image_type}",
                 f"file_{image_type}",
+                "people_poster",
                 f"tmdb_{image_type}",
                 "tmdb_profile",
                 "tmdb_list_poster",
@@ -517,7 +674,28 @@ class Library(ABC):
                 "tmdb_show_details",
             ]:
                 if attr in images:
-                    if attr in ["style_data", f"url_{image_type}"] and download_url_assets and item_dir:
+                    if image_type == "poster" and attr in ["style_data", "url_poster", "people_poster"]:
+                        if attr == "people_poster":
+                            spec = images[attr]
+                        else:
+                            spec = people_posters.legacy_spec(images[attr]) if getattr(self.config, "PeoplePosters", None) else None
+                        if spec:
+                            people_image = self._people_poster(title, spec, attr)
+                            if people_image is False:
+                                continue
+                            if people_image is None:
+                                return None
+                            if people_image.is_url:
+                                images = {**images, attr: people_image.location}
+                            elif download_url_assets and item_dir:
+                                if "asset_directory" in images:
+                                    return images["asset_directory"]
+                                asset_path = os.path.join(item_dir, f"{image_name}{os.path.splitext(people_image.location)[1]}")
+                                shutil.copyfile(people_image.location, asset_path)
+                                return ImageData("asset_directory", asset_path, prefix=f"{title}'s ", image_type=image_type, is_url=False)
+                            else:
+                                return people_image
+                    if attr in ["style_data", f"url_{image_type}", "people_poster"] and download_url_assets and item_dir:
                         if "asset_directory" in images:
                             return images["asset_directory"]
                         else:
@@ -724,6 +902,27 @@ class Library(ABC):
             return {item.ratingKey for item in items if (start <= index_initial(item) <= end or (include_non_alphabetical and not re.match(r"[a-z]", index_initial(item), re.IGNORECASE)))}
         raise Failed(f"Config Error: schedule mode {self.schedule_mode} invalid; expected full, diff, added(<positive integer>[m|h|d]), index(<range>), or items(<ids>)")
 
+    def diff_target_keys(self, items):
+        """Return the rating keys a scoped run's overlays can be limited to, or None to gather library-wide.
+
+        Shows expand to their seasons and episodes, because season- and episode-level
+        overlay searches match those keys rather than the show's.
+        """
+        if self.schedule_mode == "full" or getattr(self, "is_music", False) or self.remove_overlays:
+            return None
+        # Jellyfin, Emby and Silo ignore the overlay level when given target keys, so only diff runs use them there.
+        if self.schedule_mode != "diff" and getattr(getattr(self, "server", None), "type_name", "plex") != "plex":
+            return None
+        keys = set()
+        for item in items:
+            keys.add(item.ratingKey)
+            if getattr(self, "is_show", False):
+                for method_name in ("seasons", "episodes"):
+                    keys.update(subitem.ratingKey for subitem in self.cached_item_subitems(item, method_name))
+            if len(keys) > DIFF_TARGET_KEY_LIMIT:
+                return None
+        return keys
+
     @property
     def has_schedule_scope(self):
         return self.schedule_mode != "full"
@@ -821,7 +1020,8 @@ class Library(ABC):
         """Batch-fill the local IMDb rating cache with this library's ids.
 
         Called when the library finishes loading so later IMDb direct rating lookups
-        read the cache instead of requesting one title at a time.
+        read the cache. Ids outside this pass are collected by the later pass and
+        sent together.
         """
         imdb = getattr(getattr(self, "config", None), "IMDb", None)
         if imdb is None or not self.imdb_map:
@@ -838,7 +1038,8 @@ class Library(ABC):
         """Batch-fill the local IMDb genre cache with this library's ids.
 
         Called when the library finishes loading so later IMDb genre lookups
-        read the cache instead of requesting one title at a time.
+        read the cache. Ids outside this pass are collected by the later pass and
+        sent together.
         """
         imdb = getattr(getattr(self, "config", None), "IMDb", None)
         if imdb is None or not self.imdb_map:

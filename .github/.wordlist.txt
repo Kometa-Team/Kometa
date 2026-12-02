@@ -32,6 +32,7 @@ Babygirl
 BAFTA
 bafta
 Bambara
+Battlestar
 BBFC
 Beetlejuice
 beetlejuice
@@ -50,8 +51,10 @@ booleans
 BoxOfficeMojo
 boxofficemojo
 BoxOfficeMojo's
+boxset
 BPjM
 BritBox
+bt
 Bullmoose
 bullmoose
 bw
@@ -122,10 +125,13 @@ dsm
 DTS
 durations
 DV
+Dzongkha
 ee
 eedd
 EG
 El
+emby
+Emby
 Emmys
 encodings
 ensurepip
@@ -160,6 +166,7 @@ FSK
 fuboTV
 FullyQualifiedErrorId
 fwlink
+Galactica
 Galician
 generalizable
 Ghibli
@@ -170,6 +177,7 @@ Gotify
 Grenvilles
 GUID
 GUIDs
+Gundam
 gzip
 hayu
 HD
@@ -183,6 +191,7 @@ href
 https
 HU
 Hulu
+hy
 ICheckMovies
 iex
 Im
@@ -203,6 +212,8 @@ irm
 isort
 iteratively
 ITVX
+jellyfin
+Jellyfin
 jfcherng
 Jinja
 jobTemplate
@@ -244,6 +255,10 @@ LinuxServer
 Linuxserver
 linuxserver
 linuxserver's
+Listrr
+listrr
+Listrr's
+lk
 localhost
 Logscan
 lookback
@@ -268,11 +283,13 @@ mdblist
 MDBList's
 mdblists
 mecha
+MediaBrowser
 MediaStinger
 mediastinger
 Mediastingers
 MediUX
 mediux
+Meryl
 Metacritic
 metacritic
 metacriticuser
@@ -380,6 +397,7 @@ rebased
 Reddit
 reddit
 REMUX
+renderer
 Repo
 repo
 Repos
@@ -424,6 +442,11 @@ ShawShank
 Shortcode
 shoutout
 SIMKL
+Silo
+Silo's
+silo
+Sinhala
+pzyzbyx
 Simkl
 simkl
 Simkl's
@@ -437,6 +460,7 @@ Springland
 src
 SSL
 ssl
+Stargate
 Starz
 stdlib
 stealthgyro
@@ -444,6 +468,7 @@ StevenLu
 StevenLu's
 stevenlus
 stonecutter
+Streep
 strftime
 subdirectory
 subPath
@@ -570,5 +595,6 @@ Yozora
 ytmusic
 YYYY
 ZA
+Zendaya
 Zensical
 Zensical's

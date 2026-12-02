@@ -8,7 +8,26 @@ updates:
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+    target-branch: "nightly"
+    assignees:
+      - "meisnate12"
+    # Batch minor and patch bumps into one PR a week. Major bumps are left
+    # out of the group so each one still gets its own PR for review.
+    groups:
+      python-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  # Base image for docker/Dockerfile.base. The root Dockerfile builds FROM
+  # kometateam/kometa:${BASE_TAG}, which Dependabot can't resolve, so only
+  # /docker is watched.
+  - package-ecosystem: "docker"
+    directory: "/docker"
+    schedule:
+      interval: "weekly"
     target-branch: "nightly"
     assignees:
       - "meisnate12"

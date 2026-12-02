@@ -200,6 +200,7 @@ Users aren't expected to understand what this does, but users can use the `sort_
     - The `020` is the collection section, which is used to group collections together.
     - The `_` is a separator between the collection section and the title; no particular purpose other than that.
     - The `IMDb Lowest Rated` is the title of the collection.
+      A leading `The`, `A` or `An` is moved to the end, so `The Lord of the Rings` sorts as `Lord of the Rings, The`.
 
     `<<order_<<key>>>>` is a Template Variable that is used to order collections within the same collection section. Without this, as above, the collections are sorted by their titles,
     since everything before that will be identical for all the collections in a given "section". If you want to modify this, you can set the order key.

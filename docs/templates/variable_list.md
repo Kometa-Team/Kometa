@@ -78,7 +78,7 @@
 <!--status-overlay-->
 <!--streaming-overlay-->
 | `discover_with_<<key>>` | Overrides the TMDb Watch Provider used for the specified key. This is only needed if a specific `region` has a different ID for the watch provider. | **Default:** `<<discover_with>>`<br>Any TMDb Watch Provider ID for [Movies](https://developer.themoviedb.org/reference/watch-providers-movie-list) / [Shows](https://developer.themoviedb.org/reference/watch-provider-tv-list) based on the user's region |
-| `originals_only` | Changes Streaming Service overlays to only apply to original content produced by the service.<br>**Note**: Cannot be used with `region`, and only produces overlays for `amazon`, `appletv`, `disney`, `max`, `hulu`, `netflix`, `paramount`, `peacock` | **Default:** `false`<br>`true`, `false` |
+| `originals_only` | Changes Streaming Service overlays to only apply to original content produced by the service.<br>**Note**: Cannot be used with `region`, and only produces overlays for `amazon`, `appletv`, `disney`, `hbomax`, `hulu`, `netflix`, `paramount`, `peacock` | **Default:** `false`<br>`true`, `false` |
 | `region` | Changes some Streaming Service lists to regional variants (see below table for more information. | **Default:** `US`<br>Any [ISO 3166-1 Code](https://en.wikipedia.org/wiki/ISO_3166-1#Current_codes) of the region where the streaming information should be based on. |
 <!--streaming-overlay-->
 <!--studio-overlay-->
@@ -244,7 +244,7 @@
 <!--universe-->
 <!--streaming-->
 | `discover_with_<<key>>` | Overrides the TMDb Watch Provider used for the specified key. This is only needed if a specific `region` has a different ID for the watch provider. | **Default:** `<<discover_with>>`<br>Any TMDb Watch Provider ID for [Movies](https://developer.themoviedb.org/reference/watch-providers-movie-list) / [Shows](https://developer.themoviedb.org/reference/watch-provider-tv-list) based on the user's region |
-| `originals_only` | Changes Streaming Service lists to only show original content produced by the service.<br>**Note**: Cannot be used with `region`, and only produces collections for `amazon`, `appletv`, `disney`, `max`, `hulu`, `netflix`, `paramount`, `peacock` | **Default:** `false`<br>`true`, `false` |
+| `originals_only` | Changes Streaming Service lists to only show original content produced by the service.<br>**Note**: Cannot be used with `region`, and only produces collections for `amazon`, `appletv`, `disney`, `hbomax`, `hulu`, `netflix`, `paramount`, `peacock` | **Default:** `false`<br>`true`, `false` |
 | `region` | Changes some Streaming Service lists to regional variants (see below table for more information. | **Default:** `us`<br>Any [ISO 3166-1 Code](https://en.wikipedia.org/wiki/ISO_3166-1#Current_codes) of the region where the streaming information should be based on. |
 <!--streaming-->
 <!--collectionless-->
@@ -258,7 +258,7 @@
 <!--collectionless-->
 <!--people-data-->
 | `data` | Replaces the `data` dynamic collection value. | <table class="clearTable"><tr><th>Attribute</th><th>Description</th><th>Values</th></tr><tr><td><code>depth</code></td><td>Controls the depth within the casting credits to search for common actors</td><td><strong>Default:</strong> 5<br>Number greater than 0</td></tr><tr><td><code>limit</code></td><td>Controls the maximum number of collections to create</td><td><strong>Default:</strong> 25<br>Number greater than 0</td></tr></table> |
-| `style` | Controls the visual theme of the collections created. | **Default:** `bw`<br>`bw`, `rainier`, `signature`, `diiivoy`, or `diiivoycolor` |
+| `style` | Controls the visual theme of the collections created. | **Default:** `bw`<br>`bw`, `rainier`, `signature`, `diiivoy`, `diiivoycolor`, or `original` |
 <!--people-data-->
 <!--award-data-->
 | `data` | Replaces the `data` dynamic collection value. | <table class="clearTable"><tr><th>Attribute</th><th>Description</th><th>Values</th></tr><tr><td><code>starting</code></td><td>Controls the starting year for collections</td><td><strong>Default:</strong> latest-5<br>Number greater than 0</td></tr><tr><td><code>ending</code></td><td>Controls the ending year for collections</td><td><strong>Default:</strong> latest<br>Number greater than 1</td></tr><tr><td><code>increment</code></td><td>Controls the increment (i.e. every 5th year)</td><td><strong>Default:</strong> 1<br>Number greater than 0</td></tr></table><ul><li><strong><code>starting</code> and <code>ending</code> can also have the value <code>latest</code></strong></li><li><strong>You can also use a value relative to the <code>latest</code> by doing <code>latest-5</code></strong></li></ul> |

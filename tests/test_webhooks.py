@@ -95,3 +95,61 @@ class TestWebhooks:
         assert "webhook server timed out" in logger.error.call_args.args[0]
         assert "private" not in logger.error.call_args.args[0]
         logger.stacktrace.assert_not_called()
+
+
+class TestDiscordFieldLimit:
+    @pytest.fixture
+    def wh(self, monkeypatch):
+        monkeypatch.setattr("modules.webhooks.logger", FakeLogger())
+        from modules.webhooks import Webhooks
+
+        return Webhooks.__new__(Webhooks)
+
+    @staticmethod
+    def _notes(count):
+        return "\n".join(f"Merge pull request #{3900 + i} from Kometa-Team/fix-number-{i}" for i in range(count))
+
+    def test_short_values_are_unchanged(self):
+        from modules.webhooks import discord_field_value
+
+        assert discord_field_value("abc", "https://example.com") == "abc"
+        assert discord_field_value(5) == 5
+        assert discord_field_value("x" * 1024) == "x" * 1024
+
+    def test_long_value_is_cut_at_a_line_break(self):
+        from modules.webhooks import DISCORD_FIELD_LIMIT, discord_field_value
+
+        notes = self._notes(60)
+        value = discord_field_value(notes)
+        assert len(value) <= DISCORD_FIELD_LIMIT
+        assert value.endswith("\n…")
+        body = value[: -len("\n…")]
+        assert notes.startswith(f"{body}\n")
+
+    def test_long_value_without_line_breaks_is_cut(self):
+        from modules.webhooks import DISCORD_FIELD_LIMIT, discord_field_value
+
+        value = discord_field_value("x" * 5000, "https://example.com/all")
+        assert len(value) <= DISCORD_FIELD_LIMIT
+        assert value.endswith("\n… [See all](https://example.com/all)")
+
+    @pytest.mark.parametrize(
+        ("current", "latest", "url"),
+        [
+            ("2.5.5-build22", "2.5.5-build30", "https://github.com/Kometa-Team/Kometa/commits/nightly"),
+            ("2.5.4", "2.5.5", "https://github.com/Kometa-Team/Kometa/releases/latest"),
+            ("2.5.4-build9", "2.5.5-build3", "https://github.com/Kometa-Team/Kometa/releases/latest"),
+        ],
+    )
+    def test_version_notes_fit_and_link_to_the_full_list(self, wh, current, latest, url):
+        payload = wh.discord({"event": "version", "current": current, "latest": latest, "notes": self._notes(60)})
+        fields = payload["embeds"][0]["fields"]
+        notes = next(field["value"] for field in fields if field["name"] == "New Commits")
+        assert len(notes) <= 1024
+        assert notes.endswith(f"[See all]({url})")
+        assert all(len(str(field["value"])) <= 1024 for field in fields)
+
+    def test_long_item_lists_fit(self, wh):
+        additions = [{"title": f"Movie {i}", "tmdb_id": 100000 + i} for i in range(100)]
+        payload = wh.discord({"event": "changes", "collection": "Big", "created": True, "additions": additions, "removals": []})
+        assert all(len(str(field["value"])) <= 1024 for field in payload["embeds"][0]["fields"])

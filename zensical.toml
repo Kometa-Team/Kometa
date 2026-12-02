@@ -77,6 +77,11 @@ provider = "plausible"
 domain = "kometa.wiki"
 src = "https://analytics.kometa.wiki/js/script.js"
 
+[project.extra.gcanalytics]
+provider = "goatcounter"
+endpoint = "https://stats.kometa.wiki/count"
+src = "//stats.kometa.wiki/count.js"
+
 [project.markdown_extensions.abbr]
 
 [project.markdown_extensions.admonition]
@@ -181,9 +186,19 @@ Configuration = [
     { TMDb = "config/tmdb.md" },
 ] },
     { "Optional Services" = [
+    { "Media Servers" = [
+    { Silo = "config/silo.md" },
+    { "Jellyfin and Emby" = "config/jellyfin.md" },
+    { "Differences from Plex" = [
+    { Jellyfin = "config/jellyfin_differences.md" },
+    { Emby = "config/emby_differences.md" },
+    { Silo = "config/silo_differences.md" },
+] },
+] },
     { "Metadata and Tracking" = [
     { FlickList = "config/flicklist.md" },
     { Floppy = "config/floppy.md" },
+    { Listrr = "config/listrr.md" },
     { MDBList = "config/mdblist.md" },
     { OMDb = "config/omdb.md" },
     { Serializd = "config/serializd.md" },
@@ -211,6 +226,7 @@ Configuration = [
 ] },
     { "Other Connections" = [
     { GitHub = "config/github.md" },
+    { "People Posters" = "config/people_posters.md" },
     { "Kometa Utilities Authentication" = "config/authentication.md" },
 ] },
     { Notifications = [
@@ -387,6 +403,10 @@ Reference = [
     { Floppy = "files/builders/floppy/index.md" },
     { ICheckMovies = "files/builders/icheckmovies/index.md" },
     { Letterboxd = "files/builders/letterboxd/builders.md" },
+    { Listrr = [
+    { Overview = "files/builders/listrr/overview.md" },
+    { List = "files/builders/listrr/list.md" },
+] },
     { MDBList = "files/builders/mdblist/index.md" },
     { Serializd = "files/builders/serializd/index.md" },
     { Simkl = "files/builders/simkl/index.md" },

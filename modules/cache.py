@@ -71,6 +71,7 @@ class Cache:
         self._guid_map_cache = {}
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
+                cursor.execute("CREATE TABLE IF NOT EXISTS silo_response_cache (scope TEXT NOT NULL, resource TEXT NOT NULL, payload TEXT NOT NULL, saved_at REAL NOT NULL, PRIMARY KEY(scope, resource))")
                 cursor.execute("SELECT count(name) FROM sqlite_master WHERE type='table' AND name='guid_map'")
                 if cursor.fetchone()[0] == 0:
                     logger.info(f"Initializing cache database at {self.cache_path}")
@@ -435,6 +436,19 @@ class Cache:
                         people_data TEXT,
                         expiration_date TEXT,
                         UNIQUE(item_id, people_type))""")
+                cursor.execute("""CREATE TABLE IF NOT EXISTS people_posters (
+                    key TEXT PRIMARY KEY,
+                    style TEXT,
+                    name TEXT,
+                    path TEXT,
+                    source_sha TEXT,
+                    renderer_fp TEXT,
+                    created TEXT,
+                    last_used TEXT)""")
+                cursor.execute("""CREATE TABLE IF NOT EXISTS people_poster_trees (
+                    repo TEXT PRIMARY KEY,
+                    etag TEXT,
+                    fetched TEXT)""")
                 cursor.execute("SELECT count(name) FROM sqlite_master WHERE type='table' AND name='image_map'")
                 if cursor.fetchone()[0] > 0:
                     cursor.execute("SELECT DISTINCT library FROM image_map")
@@ -1338,6 +1352,53 @@ class Cache:
                 cursor.execute(f"INSERT OR IGNORE INTO {table_name}(rating_key) VALUES(?)", (rating_key,))
                 cursor.execute(f"UPDATE {table_name} SET location = ?, compare = ?, overlay = ? WHERE rating_key = ?", (location, compare, overlay, rating_key))  # nosec B608 - identifiers validated by sql_identifier()
 
+    def query_people_poster(self, key):
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.execute("SELECT * FROM people_posters WHERE key = ?", (key,))
+                row = cursor.fetchone()
+                return dict(row) if row else None
+
+    def update_people_poster(self, key, style, name, path, source_sha, renderer_fp):
+        now = datetime.now().isoformat(timespec="seconds")
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.execute("INSERT OR IGNORE INTO people_posters(key, created) VALUES(?, ?)", (key, now))
+                cursor.execute(
+                    "UPDATE people_posters SET style = ?, name = ?, path = ?, source_sha = ?, renderer_fp = ?, last_used = ? WHERE key = ?",
+                    (style, name, path, source_sha, renderer_fp, now, key),
+                )
+
+    def touch_people_poster(self, key):
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.execute("UPDATE people_posters SET last_used = ? WHERE key = ?", (datetime.now().isoformat(timespec="seconds"), key))
+
+    def query_unused_people_posters(self, days):
+        cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.execute("SELECT key, path FROM people_posters WHERE last_used < ?", (cutoff,))
+                return [(row["key"], row["path"]) for row in cursor.fetchall()]
+
+    def delete_people_posters(self, keys):
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.executemany("DELETE FROM people_posters WHERE key = ?", [(k,) for k in keys])
+
+    def query_people_poster_tree(self, repo):
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.execute("SELECT etag FROM people_poster_trees WHERE repo = ?", (repo,))
+                row = cursor.fetchone()
+                return row["etag"] if row else None
+
+    def update_people_poster_tree(self, repo, etag):
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.execute("INSERT OR IGNORE INTO people_poster_trees(repo) VALUES(?)", (repo,))
+                cursor.execute("UPDATE people_poster_trees SET etag = ?, fetched = ? WHERE repo = ?", (etag, datetime.now().isoformat(timespec="seconds"), repo))
+
     def query_overlay_poster(self, rating_key, table_name):
         table_name = sql_identifier(table_name)
         with self.connection as connection:
@@ -1864,3 +1925,72 @@ class Cache:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO plex_people_cache(item_id, people_type) VALUES(?, ?)", (item_id, people_type))
                 cursor.execute("UPDATE plex_people_cache SET people_data = ?, expiration_date = ? WHERE item_id = ? AND people_type = ?", (json.dumps(people_list), expiration_date.strftime("%Y-%m-%d"), item_id, people_type))
+
+    def query_silo_response(self, scope, resource):
+        with self.connection as connection:
+            row = connection.execute("SELECT payload, saved_at FROM silo_response_cache WHERE scope = ? AND resource = ?", (scope, resource)).fetchone()
+        if row is None or datetime.now().timestamp() - row["saved_at"] > self.expiration * 86400:
+            return None
+        try:
+            return json.loads(row["payload"])
+        except (ValueError, TypeError):
+            return None
+
+    def update_silo_response(self, scope, resource, payload):
+        with self.connection as connection:
+            connection.execute("INSERT OR REPLACE INTO silo_response_cache(scope, resource, payload, saved_at) VALUES (?, ?, ?, ?)", (scope, resource, json.dumps(payload), datetime.now().timestamp()))
+
+    def invalidate_silo_responses(self, scope):
+        with self.connection as connection:
+            connection.execute("DELETE FROM silo_response_cache WHERE scope = ?", (scope,))
+
+    # Shared native-server response storage; retain the existing table and Silo API.
+    query_native_response = query_silo_response
+    update_native_response = update_silo_response
+    invalidate_native_responses = invalidate_silo_responses
+
+    def patch_native_item(self, scope, item_id, fields):
+        self.patch_native_items(scope, {str(item_id): fields})
+
+    def patch_native_items(self, scope, updates):
+        """Patch a batch in one pass over each saved catalog, retaining expiry."""
+        updates = {str(key): value for key, value in updates.items()}
+        if not updates:
+            return
+        placeholders = ",".join("?" for _ in updates)
+        item_types = {fields.get("Type") for fields in updates.values()}
+        catalog_params = []
+        if item_types <= {"Movie", "Series", "Season", "Episode"}:
+            catalog_where = " OR ".join("resource = ? OR resource LIKE ?" for _ in item_types)
+            for item_type in sorted(item_types):
+                catalog_params.extend((f"catalog:{item_type}", f"catalog:{item_type}:%"))
+        else:
+            catalog_where = "resource LIKE 'catalog:%'"
+        children_where = " OR resource LIKE 'episodes:%'" if None in item_types or "Episode" in item_types else ""
+        with self.connection as connection:
+            rows = connection.execute(
+                f"SELECT resource, payload FROM silo_response_cache WHERE scope = ? AND (resource IN ({placeholders}) OR {catalog_where}{children_where})",
+                (scope, *(f"item:{key}" for key in updates), *catalog_params),
+            ).fetchall()
+            for row in rows:
+                try:
+                    payload = json.loads(row["payload"])
+                except (ValueError, TypeError):
+                    continue
+                records = payload if isinstance(payload, list) else payload.get("Items", [payload]) if isinstance(payload, dict) else []
+                changed = False
+                for record in records:
+                    fields = updates.get(str(record.get("Id"))) if isinstance(record, dict) else None
+                    if fields is not None:
+                        for key, value in fields.items():
+                            record[key] = {**(record.get(key) or {}), **value} if key == "UserData" and isinstance(value, dict) else value
+                        changed = True
+                if changed:
+                    connection.execute("UPDATE silo_response_cache SET payload = ? WHERE scope = ? AND resource = ?", (json.dumps(payload), scope, row["resource"]))
+
+    def delete_native_response(self, scope, resource, descendants=False):
+        with self.connection as connection:
+            if descendants:
+                connection.execute("DELETE FROM silo_response_cache WHERE scope = ? AND (resource = ? OR substr(resource, 1, length(?) + 1) = ? || ':')", (scope, resource, resource, resource))
+            else:
+                connection.execute("DELETE FROM silo_response_cache WHERE scope = ? AND resource = ?", (scope, resource))
