@@ -13,7 +13,7 @@ These builders do not support playlists or custom sorting.
 | Builder | Selects | Value |
 |:--------|:--------|:------|
 | [`sonarr_all`](#sonarr-all) | All series in Sonarr | `true` |
-| [`sonarr_taglist`](#sonarr-taglist) | series selected by Sonarr tags | Tag string, YAML list, or blank |
+| [`sonarr_taglist`](#sonarr-taglist) | Series with any supplied Sonarr tag | Tag string, YAML list, or blank |
 
 ## All series {#sonarr-all}
 
@@ -31,15 +31,16 @@ collections:
 ## Tags {#sonarr-taglist}
 
 Use a tag string or supply multiple tags as a YAML list or comma-separated
-string, such as `"tag1,tag2"`. A blank builder value selects untagged series.
+string, such as `"tag1,tag2"`. **Any one supplied tag is enough to match (OR)**.
+A blank builder value selects untagged series.
 These are Sonarr tags, rather than Plex labels.
 
 <span id="example-sonarr-taglist-builders"></span>
 
 === "Tag names"
 
-    Selects series using the supplied `tag1` and `tag2` tags. Replace those names
-    with your Sonarr tags. The YAML list supplies strings; the equivalent
+    Selects series tagged `tag1`, `tag2`, or both. Replace those names with your
+    Sonarr tags. The YAML list supplies strings; the equivalent
     comma-separated form is `sonarr_taglist: "tag1,tag2"`.
 
     ```yaml
