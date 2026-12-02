@@ -1869,13 +1869,14 @@ def test_catalog_and_full_details_survive_process_restart(tmp_path, monkeypatch)
     assert len(session.calls) == 2
     first.config.Cache.connection.close()
 
-    second, session = _persistent_test_library(tmp_path, monkeypatch, [])
+    # Only the library listing is requested again, to confirm which items are in the library.
+    second, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [card], "total": 1})])
     for _ in range(2):
         items = list(second._local_search_items(builder_level="episode"))
         assert items[0].data["versions"] == detail["versions"]
     assert [tag.key for tag in second.get_tags("episode.audio_language")] == ["en"]
     assert [tag.key for tag in second.get_tags("episode.subtitle_language")] == ["fr"]
-    assert session.calls == []
+    assert len(session.calls) == 1
     second.config.Cache.connection.close()
 
 
@@ -1883,9 +1884,9 @@ def test_persisted_catalog_expires_and_empty_catalog_is_cached(tmp_path, monkeyp
     first, _ = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [], "total": 0})])
     assert first.get_all(builder_level="episode") == []
     first.config.Cache.connection.close()
-    second, session = _persistent_test_library(tmp_path, monkeypatch, [])
+    second, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [], "total": 0})])
     assert second.get_all(builder_level="episode") == []
-    assert session.calls == []
+    assert len(session.calls) == 1
     with second.config.Cache.connection:
         second.config.Cache.connection.execute("UPDATE silo_response_cache SET saved_at = 0")
     second.config.Cache.connection.close()
@@ -1893,6 +1894,38 @@ def test_persisted_catalog_expires_and_empty_catalog_is_cached(tmp_path, monkeyp
     assert third.get_all(builder_level="episode") == []
     assert len(session.calls) == 1
     third.config.Cache.connection.close()
+
+
+def test_persisted_catalog_picks_up_items_added_to_the_library(tmp_path, monkeypatch):
+    one = {"content_id": "movie:one", "title": "One", "tmdb_id": 1}
+    two = {"content_id": "movie:two", "title": "Two", "tmdb_id": 2}
+    first, _ = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [one], "total": 1})])
+    assert [item.ratingKey for item in first.get_all()] == ["movie:one"]
+    first.config.Cache.connection.close()
+
+    second, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [one, two], "total": 2})])
+    assert [item.ratingKey for item in second.get_all()] == ["movie:one", "movie:two"]
+    assert len(session.calls) == 1
+    assert "Silo Movies library membership changed; refreshing cached catalog (1 added, 0 removed)" in silo_module.logger.info_messages
+    second.config.Cache.connection.close()
+
+    third, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [one, two], "total": 2})])
+    assert [item.ratingKey for item in third.get_all()] == ["movie:one", "movie:two"]
+    assert "Loaded 2 Movies from persistent Silo cache" in silo_module.logger.info_messages
+    third.config.Cache.connection.close()
+
+
+def test_persisted_catalog_drops_items_removed_from_the_library(tmp_path, monkeypatch):
+    one = {"content_id": "movie:one", "title": "One", "tmdb_id": 1}
+    two = {"content_id": "movie:two", "title": "Two", "tmdb_id": 2}
+    first, _ = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [one, two], "total": 2})])
+    first.get_all()
+    first.config.Cache.connection.close()
+
+    second, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [two], "total": 1})])
+    assert [item.ratingKey for item in second.get_all()] == ["movie:two"]
+    assert len(session.calls) == 1
+    second.config.Cache.connection.close()
 
 
 @pytest.mark.parametrize("changed", [{"profile_id": "different"}, {"token": "different"}, {"url": "http://different"}])
