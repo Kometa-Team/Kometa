@@ -1045,19 +1045,33 @@ class Silo(Library):
         label = _load_label(self, builder_level)
         cache, scope = self._persistent_catalog_cache()
         resource = f"catalog:{media_type}"
-        cards = cache.query_silo_response(scope, resource) if cache and not load else None
-        if isinstance(cards, list):
-            items = [SiloItem(card, self) for card in cards]
-            catalogs[media_type] = items
-            if not builder_level:
-                self._all_items = list(items)
-            logger.info(f"Loaded {len(items)} {label} from persistent Silo cache")
-            return list(items)
+        cached_cards = cache.query_silo_response(scope, resource) if cache and not load else None
+        pages = self.client.catalog_pages(self.library_id, media_type=media_type)
+        if isinstance(cached_cards, list):
+            # The saved catalog keeps each item's IDs across runs, but which items are in the library has to come from the
+            # server every run: listing it is one request per 200 items, and otherwise new items stay hidden until the cache expires.
+            current_cards = [card for page_items, _total in pages for card in page_items]
+            current_by_id = {str(card.get("content_id")): card for card in current_cards}
+            cached_by_id = {str(card.get("content_id")): card for card in cached_cards}
+            added = current_by_id.keys() - cached_by_id.keys()
+            removed = cached_by_id.keys() - current_by_id.keys()
+            if not added and not removed and len(current_cards) == len(cached_cards):
+                items = [SiloItem(card, self) for card in cached_cards]
+                catalogs[media_type] = items
+                if not builder_level:
+                    self._all_items = list(items)
+                logger.info(f"Loaded {len(items)} {label} from persistent Silo cache")
+                return list(items)
+            logger.info(f"Silo {label} library membership changed; refreshing cached catalog ({len(added)} added, {len(removed)} removed)")
+            for action, identities, by_id in (("Added", added, current_by_id), ("Removed", removed, cached_by_id)):
+                for identity in sorted(identities):
+                    logger.debug(f"{action}: {by_id[identity].get('title') or 'Unknown title'} [ID: {identity}]")
+            pages = [(current_cards, len(current_cards))]
         logger.info(f"Loading All {label} from Library: {self.name}")
         items = []
         catalog_cards = []
         total = None
-        for page_items, page_total in self.client.catalog_pages(self.library_id, media_type=media_type):
+        for page_items, page_total in pages:
             if isinstance(page_total, int):
                 total = page_total
             for card in page_items:
