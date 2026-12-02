@@ -39,6 +39,13 @@ class SectionClient:
         self.calls.append((method, path, deepcopy(params), deepcopy(json_body), headers))
         if method == "GET" and path in ("/admin/sections", "/profile/sections"):
             return {"items": self._items(method, path, params)}, {}
+        if method == "GET" and path.startswith("/admin/collections/") and path.endswith("/sections"):
+            collection_id = path.split("/")[3]
+            return {"items": deepcopy([row for row in self.rows if str((row.get("config") or {}).get("library_collection_id")) == collection_id])}, {}
+        if method == "DELETE":
+            assert headers == {"If-Match": self.etag}
+            self.rows = [row for row in self.rows if path != f"/admin/sections/{row['id']}"]
+            return None, {}
         if method == "POST":
             row = {"id": str(len(self.rows) + 1), **deepcopy(json_body)}
             self.rows.append(row)
@@ -258,3 +265,47 @@ def test_implicit_primary_profile_uses_the_same_identifier_as_explicit_selection
     assert len(session.calls) == 1
     client.server.profile_id = "parent"
     assert service._personal_id(collection) == implicit
+
+
+def test_remove_deletes_every_section_showing_the_collection(visibility):
+    service, client, collection = visibility
+    service.update(collection, {"visible_library": True, "visible_shared": True})
+    other = SimpleNamespace(id="collection-2", title="Other")
+    service.update(other, {"visible_shared": True})
+    client.overrides.append({"section_id": client.rows[1]["id"], "hidden": True})
+    client.overrides.append({"id": "kept", "section_id": client.rows[2]["id"], "hidden": True})
+    client.calls.clear()
+
+    assert service.remove(collection) == 2
+    assert [row["config"]["library_collection_id"] for row in client.rows] == ["collection-2"]
+    # Overrides for the deleted rows are gone; the other collection's are untouched.
+    assert {value["section_id"] for value in client.overrides} == {client.rows[0]["id"]}
+    assert any(value.get("id") == "kept" for value in client.overrides)
+    assert [call[0] for call in client.writes] == ["DELETE", "DELETE", "PUT"]
+    assert all(call[4] == {"If-Match": client.etag} for call in client.writes if call[0] == "DELETE")
+
+
+def test_remove_drops_a_profile_added_home_row(visibility):
+    service, client, collection = visibility
+    service.update(collection, {"visible_home": True, "visible_shared": False})
+    assert len(client.overrides) == 1
+    client.calls.clear()
+
+    assert service.remove(collection) == 0
+    assert client.overrides == []
+    assert [call[0] for call in client.writes] == ["PUT"]
+
+
+def test_remove_without_sections_writes_nothing(visibility):
+    service, client, collection = visibility
+    assert service.remove(collection) == 0
+    assert client.writes == []
+
+
+def test_remove_refuses_a_section_without_an_etag(visibility):
+    service, client, collection = visibility
+    service.update(collection, {"visible_shared": True})
+    client.etag = None
+    with pytest.raises(Failed, match="no ETag"):
+        service.remove(collection)
+    assert len(client.rows) == 1

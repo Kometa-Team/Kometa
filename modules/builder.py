@@ -1622,15 +1622,7 @@ class CollectionBuilder:
                     if not self.config.ignore_schedules:
                         err = e
                 if err:
-                    suffix = ""
-                    if self.details["delete_not_scheduled"]:
-                        try:
-                            self.obj = self.library.get_playlist(self.name) if self.playlist else self.library.get_collection(self.name, force_search=True)
-                            logger.info(self.delete())
-                            self.deleted = True
-                            suffix = " and was deleted"
-                        except Failed:
-                            suffix = " and could not be found to delete"
+                    suffix = self._delete_not_scheduled() if self.details["delete_not_scheduled"] else ""
                     raise NotScheduled(f"{err}\n\n{self.Type} {self.name} not scheduled to run{suffix}")
 
         if "delete_collections_named" in methods and not self.overlay and not self.playlist:
@@ -1821,15 +1813,7 @@ class CollectionBuilder:
                 elif days_before > tmdb_day["before"] and days_after > tmdb_day["after"]:
                     msg = f"Skipped because days until {tmdb_person_day.month}/{tmdb_person_day.day}: {days_before} > {tmdb_day['before']} and days after {tmdb_person_day.month}/{tmdb_person_day.day}: {days_after} > {tmdb_day['after']}"
                 if msg:
-                    suffix = ""
-                    if self.details["delete_not_scheduled"]:
-                        try:
-                            self.obj = self.library.get_playlist(self.name) if self.playlist else self.library.get_collection(self.name, force_search=True)
-                            logger.info(self.delete())
-                            self.deleted = True
-                            suffix = " and was deleted"
-                        except Failed:
-                            suffix = " and could not be found to delete"
+                    suffix = self._delete_not_scheduled() if self.details["delete_not_scheduled"] else ""
                     raise NotScheduled(f"{msg}{suffix}")
 
         self.smart_url = None
@@ -6901,6 +6885,21 @@ class CollectionBuilder:
                 except MappingConvertError as e:
                     logger.warning(f"MDBList Warning: Skipping TVDb ID {item_id}: {e}")
         return list(dict.fromkeys(current_ids))
+
+    def _delete_not_scheduled(self):
+        """Deletes the collection or playlist for delete_not_scheduled and returns how to end the "not scheduled" message."""
+        try:
+            self.obj = self.library.get_playlist(self.name) if self.playlist else self.library.get_collection(self.name, force_search=True)
+        except Failed:
+            return " and could not be found to delete"
+        try:
+            logger.info(self.delete())
+        except Failed as e:
+            # Reported apart from "not found": the server refused the delete, and its reason is the useful part.
+            logger.error(e)
+            return " but could not be deleted"
+        self.deleted = True
+        return " and was deleted"
 
     def delete(self):
         title = self.obj.title if self.obj is not None else self.name

@@ -2881,3 +2881,32 @@ def test_update_details_sort_title_moves_leading_article(monkeypatch, name, expe
     )
     assert "Metadata" in builder.update_details()
     collection.editSortTitle.assert_called_once_with(expected)
+
+
+class TestDeleteNotScheduled:
+    def _builder(self, monkeypatch, lookup=None, delete=None):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        library = MagicMock()
+        library.get_collection.side_effect = lookup
+        library.get_collection.return_value = SimpleNamespace(title="Christmas Movies")
+        builder = make_builder(library=library, name="Christmas Movies", playlist=False, deleted=False)
+        builder.delete = MagicMock(side_effect=delete, return_value="Collection Christmas Movies deleted")
+        return builder
+
+    def test_deleted(self, monkeypatch):
+        builder = self._builder(monkeypatch)
+        assert builder._delete_not_scheduled() == " and was deleted"
+        assert builder.deleted is True
+
+    def test_not_found(self, monkeypatch):
+        builder = self._builder(monkeypatch, lookup=Failed("Silo Error: Collection Christmas Movies not found"))
+        assert builder._delete_not_scheduled() == " and could not be found to delete"
+        builder.delete.assert_not_called()
+        assert builder.deleted is False
+
+    def test_refused_delete_reports_the_server_error(self, monkeypatch):
+        refusal = Failed("Silo Error: DELETE /admin/collections/1 returned 409: The collection is used by a section.")
+        builder = self._builder(monkeypatch, delete=refusal)
+        assert builder._delete_not_scheduled() == " but could not be deleted"
+        assert str(refusal) in builder_module.logger.error_messages
+        assert builder.deleted is False

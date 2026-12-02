@@ -1362,6 +1362,8 @@ def test_library_builds_collections_and_refuses_missing_capabilities():
             FakeResponse({"items": [], "page": {"has_more": False}}),
             FakeResponse({"id": "col-1", "title": "Heat", "collection_type": "manual"}, headers={"ETag": '"a"'}),
             FakeResponse({"ok": True}),
+            FakeResponse({"items": []}),
+            FakeResponse({"items": []}),
             FakeResponse(None, status_code=204, content=b""),
         ]
     )
@@ -1384,8 +1386,9 @@ def test_library_builds_collections_and_refuses_missing_capabilities():
     assert session.calls[3]["url"].endswith("/items/movie%3Aheat-1995")
 
     library.delete_collection(created)
-    assert session.calls[4]["method"] == "DELETE"
-    assert session.calls[4]["headers"]["If-Match"] == '"a"'
+    assert session.calls[4]["url"].endswith("/admin/collections/col-1/sections")
+    assert session.calls[6]["method"] == "DELETE"
+    assert session.calls[6]["headers"]["If-Match"] == '"a"'
     assert library.stats["deleted"] == 1
     assert deleted == ["Collection Heat deleted"]
 
@@ -2087,3 +2090,38 @@ def test_item_imdb_ids_are_normalized():
     assert [item.imdb_id for item in items] == ["tt1523606", "tt0113277", None]
     library.map_guids(items)
     assert library.imdb_map == {"tt1523606": ["1"], "tt0113277": ["2"]}
+
+
+def test_delete_collection_removes_the_sections_showing_it_first():
+    # Silo answers 409 "The collection is used by a section" while a Home or library row still shows the collection.
+    section = {"id": "sec-1", "scope": "home", "section_type": "collection", "config": {"library_collection_id": "col-1"}, "enabled": True, "title": "Christmas Movies"}
+    session = FakeSession(
+        [
+            FakeResponse({"items": [section]}),
+            FakeResponse(section, headers={"ETag": '"s"'}),
+            FakeResponse(None, status_code=204, content=b""),
+            FakeResponse({"items": [{"section_id": "sec-1", "hidden": True}, {"section_id": "other", "hidden": True}]}),
+            FakeResponse({"items": [{"section_id": "sec-1", "hidden": True}, {"section_id": "other", "hidden": True}]}),
+            FakeResponse(None, status_code=204, content=b""),
+            FakeResponse({"id": "col-1", "title": "Christmas Movies"}, headers={"ETag": '"fresh"'}),
+            FakeResponse(None, status_code=204, content=b""),
+        ]
+    )
+    library = _library(SiloClient(_server(), session=session))
+    library.config = SimpleNamespace(notify_delete=lambda message, **kwargs: None)
+    library.delete_collection(SiloCollection({"id": "col-1", "title": "Christmas Movies"}, etag='"stale"'))
+    assert [(call["method"], call["url"].split("/api/v2")[-1]) for call in session.calls] == [
+        ("GET", "/admin/collections/col-1/sections"),
+        ("GET", "/admin/sections/sec-1"),
+        ("DELETE", "/admin/sections/sec-1"),
+        ("GET", "/profile/sections"),
+        ("GET", "/profile/sections"),
+        ("PUT", "/profile/sections"),
+        ("GET", "/admin/collections/col-1"),
+        ("DELETE", "/admin/collections/col-1"),
+    ]
+    assert session.calls[2]["headers"]["If-Match"] == '"s"'
+    assert session.calls[5]["json"] == {"overrides": [{"section_id": "other", "hidden": True}]}
+    # Removing a section can change the collection's validator, so the one fetched afterwards is used.
+    assert session.calls[7]["headers"]["If-Match"] == '"fresh"'
+    assert library.stats["deleted"] == 1

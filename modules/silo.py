@@ -1222,7 +1222,12 @@ class Silo(Library):
     def delete_collection(self, obj, notify=True, delete_message=None):
         self.require(Capability.DELETE_COLLECTION)
         target = self._collection(obj)
-        etag = target.etag
+        # Silo refuses to delete a collection that a Home or library section shows (409), and visible_home,
+        # visible_shared and visible_library create those sections.
+        sections = CollectionVisibility(self.client, self.library_id).remove(target)
+        if sections:
+            logger.info(f"Removed {sections} Silo section{'s' if sections > 1 else ''} showing collection {target.title}")
+        etag = None if sections else target.etag
         if not etag:
             _data, etag = self.client.get_collection(target.id)
         self.client.delete_collection(target.id, etag or "*")
