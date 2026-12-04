@@ -18,9 +18,9 @@ import pytest
 import modules.builder  # noqa: F401 -- pre-import to break plex<->builder circular import
 import modules.plex as plex_module
 import modules.tmdb as tmdb_module
-from modules.overlay import vars_by_type
+from modules.overlay import rating_sources, vars_by_type
 from modules.plex import Plex
-from modules.util import Failed, MappingConvertError, OverlayError
+from modules.util import Failed, MappingConvertError
 
 
 def _make_plex(cache=None, get_ids=None, get_ratings=None):
@@ -29,7 +29,6 @@ def _make_plex(cache=None, get_ids=None, get_ratings=None):
     plx.config = SimpleNamespace(Cache=cache)
     plx.is_movie = True
     plx.is_show = False
-    plx._trakt_user_ratings = None
     plx.get_ids = get_ids or MagicMock(return_value=(None, None, None))
     plx.get_ratings = get_ratings or MagicMock(return_value={})
     return plx
@@ -359,14 +358,15 @@ def test_anidb_rating_variables_return_their_rating(variable_name, expected):
 
 
 @pytest.mark.parametrize("variable_name", ["trakt_rating", "trakt_user_rating"])
-def test_stale_trakt_rating_raises_overlay_error_without_trakt(variable_name):
-    # Trakt was removed, so ConfigFile has no Trakt attribute. A stale overlay_value_cache key
-    # must raise a Failed subclass (skipped by run_overlays), not an AttributeError.
+def test_stale_trakt_rating_is_no_longer_fetched(variable_name):
+    # Trakt was removed, so ConfigFile has no Trakt attribute. A stale overlay_value_cache key is
+    # no longer a rating source (run_overlays skips it), and fetching it finds no value instead of
+    # raising AttributeError.
     plx = _make_plex(get_ids=MagicMock(return_value=(1429, 121361, "tt0903747")))
     assert not hasattr(plx.config, "Trakt")
 
-    with pytest.raises(OverlayError):
-        plx.fetch_overlay_value(_item(), variable_name)
+    assert variable_name not in rating_sources
+    assert plx.fetch_overlay_value(_item(), variable_name) is None
 
 
 def test_missing_tmdb_lookup_is_reused_until_next_overlay_run():

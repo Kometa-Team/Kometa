@@ -171,9 +171,25 @@
             "works_with_playlists_and_custom_sort": "Yes"
         },
         {
+            "builder": "mdblist_list_details",
+            "hyperlink": "https://wiki.kometa.team/files/builders/mdblist/#mdblist-list-details",
+            "description": "Gets every movie/show in a [MDBList List](https://mdblist.com/toplists/) and uses the list's description as the collection summary.",
+            "works_with_movies": "Yes",
+            "works_with_shows": "Yes",
+            "works_with_playlists_and_custom_sort": "Yes"
+        },
+        {
             "builder": "mdblist_watchlist",
             "hyperlink": "https://wiki.kometa.team/files/builders/mdblist/watchlist/",
             "description": "Gets every movie/show in an MDBList user's watchlist.",
+            "works_with_movies": "Yes",
+            "works_with_shows": "Yes",
+            "works_with_playlists_and_custom_sort": "No"
+        },
+        {
+            "builder": "mdblist_userlist",
+            "hyperlink": "https://wiki.kometa.team/files/builders/mdblist/#mdblist-userlist",
+            "description": "Gets every movie/show in the MDBList user's watchlist, watched history, collection, ratings, or dropped shows.",
             "works_with_movies": "Yes",
             "works_with_shows": "Yes",
             "works_with_playlists_and_custom_sort": "No"

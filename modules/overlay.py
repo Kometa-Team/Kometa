@@ -57,8 +57,6 @@ rating_sources = [
     "emby_critic_rating",
     "emby_user_rating",
     "tmdb_rating",
-    "trakt_rating",
-    "trakt_user_rating",
 ]
 float_vars = ["audience_rating", "critic_rating", "user_rating"] + rating_sources
 int_vars = ["runtime", "total_runtime", "season_number", "episode_number", "episode_count", "versions"]
@@ -101,10 +99,9 @@ types_for_var = {
         "plex_tmdb_rating",
         "plex_tomatoes_rating",
         "plex_tomatoesaudience_rating",
-        "trakt_rating",
     ],
     "show_episode": ["serializd_rating"],
-    "movie_show_season": ["original_title", "trakt_user_rating"],
+    "movie_show_season": ["original_title"],
     "show_season_artist_album": ["total_runtime"],
     "movie_show_episode": ["audience_rating", "content_rating", "floppy_rating"],
     "movie_show": ["anidb_average_rating", "anidb_rating", "anidb_score_rating", "mal_rating", "edition"],
@@ -204,6 +201,8 @@ class Overlay:
         if "name" not in self.data or not self.data["name"]:
             raise OverlayError("Overlay Error: Overlays must have the 'name' attribute")
         self.name = str(self.data["name"])
+        if re.search(r"<<trakt_(user_)?rating", self.name):
+            raise OverlayError(f"Overlay Error: {util.TRAKT_REMOVAL_MESSAGE}")
 
         self.prefix = f"Overlay File ({self.overlay_file.file_num}) "
 

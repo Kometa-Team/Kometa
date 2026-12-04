@@ -1,14 +1,18 @@
 # MDBList Builders
 
-Collect movies and shows from [MDBList](https://mdblist.com/) lists or its
-JustWatch streaming charts.
+Collect movies and shows from [MDBList](https://mdblist.com/) lists, your MDBList
+library, or its JustWatch streaming charts. To create a collection for every list
+a user owns, use the [`mdblist_user_lists`](../../dynamic_types.md#mdblist-user-lists)
+dynamic collection type.
 
 ## Choose a builder
 
 | Builder | Finds | Supports | Playlists |
 |:--------|:------|:---------|:----------|
 | [`mdblist_list`](#mdblist-list) | Items in specific lists | Movies, shows, listed episodes | Yes |
+| [`mdblist_list_details`](#mdblist-list-details) | Items in specific lists, plus the first list's description as the summary | Movies, shows, listed episodes | Yes |
 | [`mdblist_watchlist`](#mdblist-watchlist) | Items in a user's watchlist | Movies, shows | No |
+| [`mdblist_userlist`](#mdblist-userlist) | Items in your watchlist, watched history, collection, ratings, or dropped shows | Movies, shows | No |
 | [`mdblist_streaming`](#mdblist-streaming) | JustWatch streaming chart entries | Movies, shows | No |
 
 Use `collection_order: custom` to retain the returned order and `sync_mode: sync`
@@ -30,6 +34,20 @@ a comma-separated string will not work.
 | `url` | String | Full list URL, required in dictionary form |
 | `limit` | Integer | Limit the number of items to search for |
 | `sort_by` | Sort option | Override the list's saved order; see [sort options](#sort-options) |
+
+<span id="mdblist-list-details"></span>
+`mdblist_list_details` accepts the same values and also copies the list's
+description to the collection summary. With multiple lists, **only the first
+list supplies the description**. External lists have no description on MDBList,
+so they leave the summary unchanged.
+
+```yaml
+collections:
+  Top Watched Movies of the Week:
+    mdblist_list_details: https://mdblist.com/lists/linaspurinis/top-watched-movies-of-the-week
+    collection_order: custom
+    sync_mode: sync
+```
 
 For episode lists, set `builder_level: episode` to create an episode collection.
 In mixed movie/show playlists, MDBList uses its unified endpoint: the response
@@ -152,6 +170,73 @@ Use `collection_order: custom` to preserve the watchlist order and
 collections:
   MDBList Watchlist:
     mdblist_watchlist: true
+    collection_order: custom
+    sync_mode: sync
+```
+
+## User lists {#mdblist-userlist}
+
+`mdblist_userlist` fetches one of the lists MDBList keeps for the owner of your
+MDBList API key. The active library determines whether movies or shows are
+returned. Playlists are not supported.
+
+MDBList only exposes these lists for the API key owner, so there is no `user`
+attribute: to read someone else's lists, they must make them public MDBList
+lists and you can use [`mdblist_list`](#mdblist-list).
+
+| Attribute | Value | Default |
+|:----------|:------|:--------|
+| `userlist` | `watchlist`, `watched`, `collection`, `rated`, or `dropped` | Required |
+| `sort_by` | `added`, `released`, `title`, or `rating` | `added` |
+
+| `userlist` | Finds |
+|:-----------|:------|
+| `watchlist` | Your watchlist |
+| `watched` | Your watch history |
+| `collection` | Your collection |
+| `rated` | Everything you have rated |
+| `dropped` | Shows you have dropped; show libraries only |
+
+| `sort_by` | Order |
+|:----------|:------|
+| `added` | Most recently added, watched, collected, rated, or dropped first |
+| `released` | Newest release first |
+| `title` | Title, A to Z |
+| `rating` | Your highest rating first; `rated` only |
+
+The watched, collection, rated, and dropped lists come from MDBList's sync API,
+which MDBList currently labels as beta.
+
+Use `collection_order: custom` to keep the order and `sync_mode: sync` to remove
+items that leave the list. The value can be a userlist name, a dictionary, or a
+YAML list of either.
+
+```yaml
+collections:
+  My MDBList Watchlist:
+    mdblist_userlist:
+      userlist: watchlist
+      sort_by: released
+    collection_order: custom
+    sync_mode: sync
+```
+
+```yaml
+collections:
+  Watched or Collected:
+    mdblist_userlist:
+      - watched
+      - collection
+    collection_order: custom
+    sync_mode: sync
+```
+
+```yaml
+collections:
+  My Top Rated:
+    mdblist_userlist:
+      userlist: rated
+      sort_by: rating
     collection_order: custom
     sync_mode: sync
 ```

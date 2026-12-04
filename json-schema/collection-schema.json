@@ -768,10 +768,25 @@
                         { "type": "array", "items": { "oneOf": [{ "type": "string" }, { "$ref": "#/definitions/mdblist-list-entry" }] } }
                     ]
                 },
+                "mdblist_list_details": {
+                    "description": "Like mdblist_list, and also uses the first list's description as the collection summary.",
+                    "oneOf": [
+                        { "type": "string" },
+                        { "$ref": "#/definitions/mdblist-list-entry" },
+                        { "type": "array", "items": { "oneOf": [{ "type": "string" }, { "$ref": "#/definitions/mdblist-list-entry" }] } }
+                    ]
+                },
                 "mdblist_watchlist": {
                     "description": "Fetches the authenticated MDBList user's watchlist. Uses the current movie or show library type.",
                     "type": "boolean",
                     "const": true
+                },
+                "mdblist_userlist": {
+                    "description": "Fetches the authenticated MDBList user's watchlist, watched history, collection, ratings, or dropped shows. Uses the current movie or show library type.",
+                    "oneOf": [
+                        { "$ref": "#/definitions/mdblist-userlist-entry" },
+                        { "type": "array", "items": { "$ref": "#/definitions/mdblist-userlist-entry" } }
+                    ]
                 },
                 "mdblist_streaming": { "$ref": "#/definitions/mdblist-streaming-entry" },
 
@@ -1547,6 +1562,20 @@
                 "limit": { "type": "integer", "minimum": 1 },
                 "sort_by": { "type": "string" }
             }
+        },
+        "mdblist-userlist-entry": {
+            "oneOf": [
+                { "type": "string", "enum": ["watchlist", "watched", "collection", "rated", "dropped"] },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["userlist"],
+                    "properties": {
+                        "userlist": { "type": "string", "enum": ["watchlist", "watched", "collection", "rated", "dropped"] },
+                        "sort_by": { "type": "string", "enum": ["added", "released", "title", "rating"], "default": "added", "description": "rating only works with userlist: rated." }
+                    }
+                }
+            ]
         },
         "mdblist-streaming-entry": {
             "type": "object",
