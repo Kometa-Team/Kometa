@@ -1,3 +1,4 @@
+import bisect
 import json
 import os
 import re
@@ -78,6 +79,45 @@ def _article_last(title):
         if title.startswith(f"{article} ") and title[len(article) :].strip():
             return f"{title[len(article):].strip()}, {article}"
     return title
+
+
+def _items_to_move(items, current_items):
+    """Return the indexes of ``items`` that have to move so the collection ends up in the order of ``items``.
+
+    The items that are already in the right order relative to each other (the longest run of
+    increasing current positions) stay where they are, so a new item in a 600-item list costs
+    one move instead of moving every item after it.
+
+    Returns ``None`` when the minimal set can't be worked out safely: an item appears twice
+    (playlists allow that) or the collection holds items that aren't in ``items``. The caller
+    then falls back to comparing position by position.
+    """
+    keys = [item.ratingKey for item in items]
+    current_keys = [item.ratingKey for item in current_items]
+    if len(set(keys)) != len(keys) or len(set(current_keys)) != len(current_keys) or not set(current_keys) <= set(keys):
+        return None
+    current_position = {key: position for position, key in enumerate(current_keys)}
+    tail_positions = []
+    tail_indexes = []
+    previous_index = [-1] * len(keys)
+    for index, key in enumerate(keys):
+        position = current_position.get(key)
+        if position is None:
+            continue
+        length = bisect.bisect_left(tail_positions, position)
+        previous_index[index] = tail_indexes[length - 1] if length else -1
+        if length == len(tail_positions):
+            tail_positions.append(position)
+            tail_indexes.append(index)
+        else:
+            tail_positions[length] = position
+            tail_indexes[length] = index
+    keep = set()
+    index = tail_indexes[-1] if tail_indexes else -1
+    while index != -1:
+        keep.add(index)
+        index = previous_index[index]
+    return {index for index in range(len(keys)) if index not in keep}
 
 
 def _default_music_level(methods, data=None):
@@ -6695,12 +6735,17 @@ class CollectionBuilder:
             # update_item_details() left plexapi's cached playlistItemIDs as None
             self.library.query(self.obj.reload)
         total_items = len(items)
+        to_move = _items_to_move(items, self.items)
         previous = None
         sort_edit = False
         moved = False
         for i, item in enumerate(items, 0):
             try:
-                if len(self.items) <= i or item.ratingKey != self.items[i].ratingKey:
+                if to_move is not None:
+                    needs_move = i in to_move
+                else:
+                    needs_move = len(self.items) <= i or item.ratingKey != self.items[i].ratingKey
+                if needs_move:
                     text = f"after {util.item_title(previous)}" if previous else "to the beginning"
                     self.library.moveItem(self.obj, item, previous)
                     logger.info(f"({i + 1}/{total_items}) Moving {util.item_title(item)} {text}")

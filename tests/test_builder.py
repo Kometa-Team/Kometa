@@ -8,6 +8,7 @@ filtering, deletion, and method dispatching.
 from __future__ import annotations
 
 import contextlib
+import random
 from types import SimpleNamespace
 from unittest.mock import MagicMock, PropertyMock
 
@@ -15,7 +16,7 @@ import pytest
 from plexapi.exceptions import NotFound
 
 import modules.builder as builder_module
-from modules.builder import CollectionBuilder, custom_sort_builders, parts_collection_valid, playlist_attributes
+from modules.builder import CollectionBuilder, _items_to_move, custom_sort_builders, parts_collection_valid, playlist_attributes
 from modules.util import Failed, ServiceError
 from tests.conftest import FakeLogger
 from tests.factories import make_builder
@@ -1279,6 +1280,14 @@ class TestRatingBatching:
 # ═══════════════════════════════════════════════════════════════════════
 
 
+def _longest_increasing_length(values):
+    """Plain O(n^2) reference for the number of items a minimal sort leaves in place."""
+    lengths = []
+    for i, value in enumerate(values):
+        lengths.append(1 + max((lengths[j] for j in range(i) if values[j] < value), default=0))
+    return max(lengths, default=0)
+
+
 class TestSortCollection:
     def _library(self, move_side_effect=None):
         library = MagicMock()
@@ -1345,6 +1354,65 @@ class TestSortCollection:
         builder.sort_collection()
 
         assert playlist.reload.call_count == 1
+
+    def _sort_on_server(self, monkeypatch, wanted, server_order):
+        """Run sort_collection against a simulated server list and return the moves it made."""
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        moves = []
+
+        def move(_obj, item, after):
+            moves.append(item.ratingKey)
+            server_order.remove(item)
+            server_order.insert(0 if after is None else server_order.index(after) + 1, item)
+
+        library = self._library(move_side_effect=move)
+        library.sort_collection_items = None  # Plex has no native sort, so Kometa moves items one by one
+        builder = make_builder(obj=MagicMock(), library=library, custom_sort="custom.asc", found_items=wanted, items=list(server_order))
+        builder.sort_collection()
+        return moves
+
+    def test_a_new_item_in_the_middle_of_a_long_list_is_moved_alone(self, monkeypatch):
+        items = self._items(600)
+        new_item = items[100]
+        server_order = [item for item in items if item is not new_item] + [new_item]
+
+        moves = self._sort_on_server(monkeypatch, items, server_order)
+
+        assert server_order == items
+        assert moves == [new_item.ratingKey], "every item after the new one used to be moved one by one"
+
+    def test_random_orders_end_up_sorted_with_the_fewest_moves(self, monkeypatch):
+        rng = random.Random(3984)
+        for _ in range(200):
+            items = self._items(rng.randint(0, 40))
+            server_order = list(items)
+            rng.shuffle(server_order)
+            new_items = rng.sample(items, rng.randint(0, len(items)))
+            server_order = [item for item in server_order if item not in new_items] + new_items
+            unmoved = _longest_increasing_length([server_order.index(item) for item in items])
+
+            moves = self._sort_on_server(monkeypatch, items, server_order)
+
+            assert server_order == items
+            assert len(moves) == len(items) - unmoved
+
+    def test_repeated_items_or_unsorted_extras_fall_back_to_position_by_position(self):
+        first, second = self._items(2)
+        extra = SimpleNamespace(ratingKey=99, title="Extra")
+
+        assert _items_to_move([first, second, first], [second, first, first]) is None
+        assert _items_to_move([first, second], [first, extra, second]) is None
+        assert _items_to_move([first, second], [second, first]) == {0}
+        assert _items_to_move([first, second], []) == {0, 1}
+
+    def test_items_not_in_the_sort_order_still_end_up_after_the_sorted_items(self, monkeypatch):
+        items = self._items(4)
+        extra = SimpleNamespace(ratingKey=99, title="Extra")
+        server_order = [items[0], extra, items[1], items[2], items[3]]
+
+        self._sort_on_server(monkeypatch, items, server_order)
+
+        assert server_order == [*items, extra]
 
     def test_does_not_reload_a_collection(self, monkeypatch):
         monkeypatch.setattr(builder_module, "logger", FakeLogger())
