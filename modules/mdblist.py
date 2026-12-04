@@ -304,6 +304,10 @@ class MDBList:
             logger.info(f"Daily API Requests: {self.api_requests}")
             logger.info(f"API Requests Used Today: {self.api_requests_count}")
 
+            # Skip get_item attempt below and force exception if API limit reached, otherwise may cause a startup stall
+            if self.api_requests_count >= self.api_requests:
+                raise LimitReached
+
             self.get_item(media_provider="imdb", media_type="movie", media_id="tt0080684", ignore_cache=True)
         except LimitReached:
             logger.info("MDBList API limit exhausted")
