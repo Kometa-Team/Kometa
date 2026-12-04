@@ -126,6 +126,9 @@ MEDIA_FIELDS = set(TRACK_FIELDS) | {
 SORT_FIELDS = {field for field, kind in FIELD_TYPES.items() if kind in ("number", "text", "date")}
 
 
+CHILD_MEDIA_FIELDS = {"resolution", "hdr", "has_dolby_vision", "audio_language", "subtitle_language"}
+
+
 def _number(value):
     if isinstance(value, bool):
         return None
@@ -153,6 +156,9 @@ def values(item, field):
         original = item.original
         return original.library.episode_duplicate_values(original)
     raw = item.data.get("native", {})
+    if field in CHILD_MEDIA_FIELDS and raw.get("Type") in ("Series", "Season") and not raw.get("MediaSources") and not raw.get("MediaStreams"):
+        original = item.original
+        return original.library.child_media_values(original, field)
     sources = raw.get("MediaSources")
     versions = sources if isinstance(sources, list) and sources else [raw]
     streams = [stream for source in versions for stream in source.get("MediaStreams") or raw.get("MediaStreams") or []]
