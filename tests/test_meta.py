@@ -1076,6 +1076,30 @@ def test_network_dynamic_collections_allow_silo_and_keep_plex_agent_guard(monkey
         library.get_tags.assert_not_called()
 
 
+@pytest.mark.parametrize("agent", ["tv.plex.agents.series", "tv.plex.agents.custom.tvdbcustomagent", "tv.plex.agents.custom.tvdbcustomagent.dvd"])
+def test_network_dynamic_collections_allow_new_plex_tv_agent_and_custom_providers(monkeypatch, agent):
+    """Plex custom metadata providers (PMS 1.43+) can supply networks, which Plex lists and searches like the New Plex TV Agent's."""
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.meta.logger", logger)
+    monkeypatch.setattr(DataFile, "load_file", lambda *args, **kwargs: {"dynamic_collections": {"Networks": {"type": "network"}}})
+    library = SimpleNamespace(
+        server=SimpleNamespace(type_name="plex"),
+        agent=agent,
+        type="Show",
+        is_movie=False,
+        is_show=True,
+        is_music=False,
+        collections=[],
+        metadatas=[],
+        get_tags=MagicMock(return_value=[SimpleNamespace(key="13", title="SpaceNet")]),
+    )
+    config = SimpleNamespace(GitHub=SimpleNamespace(configs_url="", translation_keys=["en"]), requested_files=[], Cache=None)
+    metadata_file = MetadataFile(config, library, "File", "networks.yml", {}, None, "collection")
+    assert logger.error_messages == []
+    library.get_tags.assert_called_once_with("network")
+    assert metadata_file.collections
+
+
 def test_network_dynamic_collections_on_emby_point_to_studio(monkeypatch):
     """Emby keeps networks in Studios, so network is refused with a message that points to studio instead of the Plex TV Agent (#3933)."""
     from modules.util import Failed

@@ -960,8 +960,13 @@ class MetadataFile(DataFile):
                         elif dynamic[methods["type"]].lower() == "network" and getattr(getattr(library, "server", None), "type_name", None) == "emby":
                             # Emby keeps networks and production companies together in Studios, so there's nothing to tell networks apart by (#3933).
                             raise Failed(f"Config Error: {map_name} type attribute: network is not supported on Emby, which has no separate network field; use the studio default or type: studio")
-                        elif dynamic[methods["type"]].lower() == "network" and library.agent not in plex.new_plex_agents and getattr(getattr(library, "server", None), "type_name", None) not in ("silo", "jellyfin"):
-                            raise Failed(f"Config Error: {map_name} type attribute: network only works with the New Plex TV Agent")
+                        elif (
+                            dynamic[methods["type"]].lower() == "network"
+                            and library.agent not in plex.new_plex_agents
+                            and not str(library.agent).startswith(plex.custom_agent_prefix)
+                            and getattr(getattr(library, "server", None), "type_name", None) not in ("silo", "jellyfin")
+                        ):
+                            raise Failed(f"Config Error: {map_name} type attribute: network only works with the New Plex TV Agent or a Plex custom metadata provider")
                         auto_type = dynamic[methods["type"]].lower()
                         if auto_type == "studio" and library.is_show and getattr(getattr(library, "server", None), "type_name", None) == "jellyfin":
                             logger.warning(f"Config Warning: Skipping {map_name} studio dynamic collection: Jellyfin TV studio metadata stores networks; use type: network")

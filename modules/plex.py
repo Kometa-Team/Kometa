@@ -505,6 +505,8 @@ item_advance_keys = {
     "item_subtitle_mode": ("subtitleMode", subtitle_mode_options),
 }
 new_plex_agents = ["tv.plex.agents.movie", "tv.plex.agents.series"]
+# Plex Media Server 1.43+ custom metadata providers. They can supply networks, but Plex offers no per-item metadata language or original title settings for them.
+custom_agent_prefix = "tv.plex.agents.custom."
 and_searches = [
     "title.and",
     "studio.and",
