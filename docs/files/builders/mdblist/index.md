@@ -181,8 +181,8 @@ MDBList API key. The active library determines whether movies or shows are
 returned. Playlists are not supported.
 
 MDBList only exposes these lists for the API key owner, so there is no `user`
-attribute: to read someone else's lists, they must make them public MDBList
-lists and you can use [`mdblist_list`](#mdblist-list).
+attribute. To read another user's watchlist or history, they must copy it into
+a public MDBList list, which you can then follow with [`mdblist_list`](#mdblist-list).
 
 | Attribute | Value | Default |
 |:----------|:------|:--------|
