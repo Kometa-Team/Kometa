@@ -15,8 +15,12 @@ a built-in `default`/`pmm`/PMM-git asset.
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from modules import overlay as overlay_module
 from modules.overlay import Overlay
+from modules.util import OverlayError
+from tests.conftest import FakeLogger
 
 
 def _make_overlay(data, config=None, library=None, requests=None, name="text(<<critic_rating>>)"):
@@ -123,3 +127,20 @@ def test_missing_default_asset_raises():
         assert False, "expected OverlayError"
     except Exception as e:
         assert type(e).__name__ == "OverlayError"
+
+
+# ── Retired Trakt rating text variables ────────────────────────────────────────
+
+
+@pytest.mark.parametrize("name", ["text(<<trakt_rating>>)", "text(Trakt: <<trakt_user_rating#>>)"])
+def test_retired_trakt_rating_text_variables_raise_removal_message(monkeypatch, name):
+    monkeypatch.setattr(overlay_module, "logger", FakeLogger())
+
+    with pytest.raises(OverlayError, match="Trakt is no longer supported"):
+        Overlay(MagicMock(), MagicMock(), MagicMock(file_num=1), "Ratings", {"name": name}, [], "movie")
+
+
+def test_retired_trakt_rating_variables_are_not_text_variables():
+    assert "trakt_rating" not in overlay_module.rating_sources
+    assert "trakt_user_rating" not in overlay_module.rating_sources
+    assert overlay_module.get_text_variables("<<trakt_rating>> <<mdb_trakt_rating>>", "movie") == {"mdb_trakt_rating"}

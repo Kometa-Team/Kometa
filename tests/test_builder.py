@@ -896,8 +896,9 @@ class TestTextfile:
     def test_value_filter_is_allowed_for_episode_overlays(self):
         assert "value_filter" in parts_collection_valid
 
-    def test_mdblist_list_is_allowed_for_episode_collections(self):
-        assert "mdblist_list" in parts_collection_valid
+    @pytest.mark.parametrize("method", ["mdblist_list", "mdblist_list_details"])
+    def test_mdblist_list_is_allowed_for_episode_collections(self, method):
+        assert method in parts_collection_valid
 
     @pytest.mark.parametrize(
         "method",
@@ -2366,7 +2367,6 @@ class TestServiceLockKey:
             ("mdblist_list", "mdblist"),
             ("simkl_list", "simkl"),
             ("tmdb_discover", "tmdb"),
-            ("trakt_list", "trakt"),
             ("yamtrack_list", "yamtrack"),
             ("serializd_list", "serializd"),
             ("floppy_tracked", "floppy"),

@@ -28,6 +28,9 @@ def test_legacy_trakt_configuration_is_removed():
         "trakt_watched_all",
         "sync_to_trakt_list",
         "sync_missing_to_trakt_list",
+        "trakt_watched",  # former method aliases
+        "trakt_collected",
+        "trakt_recommended",
         "TRAKT_LIST",  # key matching is case-insensitive
     ],
 )

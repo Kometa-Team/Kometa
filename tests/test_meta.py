@@ -18,6 +18,7 @@ from ruamel.yaml import YAML
 import modules.builder  # noqa: F401 — pre-import to break circular deps
 from modules import tmdb
 from modules.meta import DataFile, MetadataFile
+from modules.util import Failed
 from tests.conftest import FakeLogger, FakeRequests
 
 
@@ -1125,3 +1126,64 @@ def test_key_name_first_letter_matches_people_images_folders(key_name, expected)
     from modules.meta import key_name_first_letter
 
     assert key_name_first_letter(key_name) == expected
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# dynamic mdblist_user_lists discovery
+# ═══════════════════════════════════════════════════════════════════════
+
+
+def _mdblist_dynamic_file(monkeypatch, definition, mdblist, is_movie=True, logger=None):
+    logger = logger or FakeLogger()
+    monkeypatch.setattr("modules.meta.logger", logger)
+    monkeypatch.setattr(DataFile, "load_file", lambda *args, **kwargs: {"dynamic_collections": {"My Lists": definition}})
+    library = SimpleNamespace(
+        original_mapping_name="Movies" if is_movie else "Shows",
+        type="Movie" if is_movie else "Show",
+        is_movie=is_movie,
+        is_show=not is_movie,
+        is_music=False,
+        agent="tv.plex.agents.movie",
+        collections=[],
+        metadatas=[],
+        get_all_collections=MagicMock(return_value=[]),
+    )
+    config = SimpleNamespace(GitHub=SimpleNamespace(configs_url="", translation_keys=["en"]), requested_files=[], MDBList=mdblist)
+    return MetadataFile(config, library, "File", "test.yml", {}, None, "collection"), logger
+
+
+def test_dynamic_mdblist_user_lists_creates_a_collection_per_list(monkeypatch):
+    lists = {
+        "me": {"https://mdblist.com/lists/owner/private-picks": "Private Picks"},
+        "bob": {"https://mdblist.com/lists/bob/horror": "Bob's Horror"},
+    }
+    mdblist = SimpleNamespace(has_key=True, get_user_lists=MagicMock(side_effect=lambda user, is_movie=None: lists[user]))
+
+    metadata_file, logger = _mdblist_dynamic_file(monkeypatch, {"type": "mdblist_user_lists", "data": ["me", "bob"]}, mdblist, is_movie=False)
+
+    assert {"Private Picks", "Bob's Horror"} <= set(metadata_file.collections)
+    assert [call.args for call in mdblist.get_user_lists.call_args_list] == [("me",), ("bob",)]
+    assert all(call.kwargs == {"is_movie": False} for call in mdblist.get_user_lists.call_args_list)
+    assert metadata_file.templates["My Lists"][0] == {"mdblist_list": "<<value>>"}
+    assert logger.error_messages == []
+
+
+def test_dynamic_mdblist_user_lists_defaults_to_api_key_owner(monkeypatch):
+    mdblist = SimpleNamespace(has_key=True, get_user_lists=MagicMock(return_value={"https://mdblist.com/lists/owner/a": "List A"}))
+
+    metadata_file, _ = _mdblist_dynamic_file(monkeypatch, {"type": "mdblist_user_lists"}, mdblist)
+
+    assert "List A" in metadata_file.collections
+    mdblist.get_user_lists.assert_called_once_with("me", is_movie=True)
+
+
+def test_dynamic_mdblist_user_lists_requires_mdblist(monkeypatch):
+    mdblist = SimpleNamespace(has_key=False, get_user_lists=MagicMock())
+
+    logger = FakeLogger()
+    # With no collections generated, the file itself is rejected.
+    with pytest.raises(Failed, match="attribute is required"):
+        _mdblist_dynamic_file(monkeypatch, {"type": "mdblist_user_lists"}, mdblist, logger=logger)
+
+    assert any("requires mdblist to be configured" in message for message in logger.error_messages)
+    mdblist.get_user_lists.assert_not_called()
