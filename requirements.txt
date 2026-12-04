@@ -27,7 +27,7 @@ certifi==2026.11.20
     #   requests
 cffi==2.1.1
     # via curl-cffi
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via requests
 click==8.5.1
     # via apprise
@@ -149,7 +149,7 @@ setuptools==84.2.1
     #   tmdbapis
 smmap==5.0.3
     # via gitdb
-soupsieve==4.1.1
+soupsieve==4.1.4
     # via beautifulsoup4
 tenacity==9.2.1
     # via kometa
