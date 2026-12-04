@@ -1,3 +1,4 @@
+import bisect
 import json
 import os
 import re
@@ -80,6 +81,45 @@ def _article_last(title):
     return title
 
 
+def _items_to_move(items, current_items):
+    """Return the indexes of ``items`` that have to move so the collection ends up in the order of ``items``.
+
+    The items that are already in the right order relative to each other (the longest run of
+    increasing current positions) stay where they are, so a new item in a 600-item list costs
+    one move instead of moving every item after it.
+
+    Returns ``None`` when the minimal set can't be worked out safely: an item appears twice
+    (playlists allow that) or the collection holds items that aren't in ``items``. The caller
+    then falls back to comparing position by position.
+    """
+    keys = [item.ratingKey for item in items]
+    current_keys = [item.ratingKey for item in current_items]
+    if len(set(keys)) != len(keys) or len(set(current_keys)) != len(current_keys) or not set(current_keys) <= set(keys):
+        return None
+    current_position = {key: position for position, key in enumerate(current_keys)}
+    tail_positions = []
+    tail_indexes = []
+    previous_index = [-1] * len(keys)
+    for index, key in enumerate(keys):
+        position = current_position.get(key)
+        if position is None:
+            continue
+        length = bisect.bisect_left(tail_positions, position)
+        previous_index[index] = tail_indexes[length - 1] if length else -1
+        if length == len(tail_positions):
+            tail_positions.append(position)
+            tail_indexes.append(index)
+        else:
+            tail_positions[length] = position
+            tail_indexes[length] = index
+    keep = set()
+    index = tail_indexes[-1] if tail_indexes else -1
+    while index != -1:
+        keep.add(index)
+        index = previous_index[index]
+    return {index for index in range(len(keys)) if index not in keep}
+
+
 def _default_music_level(methods, data=None):
     data = data or {}
     for method in ("apple_chart", "itunes_chart"):
@@ -138,8 +178,6 @@ def _service_lock_key(method):
         return "simkl"
     if "tmdb" in method:
         return "tmdb"
-    if "trakt" in method:
-        return "trakt"
     if "yamtrack" in method:
         return "yamtrack"
     if "serializd" in method:
@@ -703,8 +741,6 @@ custom_sort_builders = [
     "tmdb_discover",
     "text",
     "text_file",
-    "trakt_chart",
-    "trakt_userlist",
     "tvdb_list",
     "imdb_chart",
     "imdb_list",
@@ -715,36 +751,14 @@ custom_sort_builders = [
     "tmdb_upcoming",
     "tmdb_airing_today",
     "tmdb_on_the_air",
-    "trakt_list",
     "mdblist_streaming",
     "mdblist_watchlist",
+    "mdblist_userlist",
     "floppy_list",
     "floppy_list_details",
     "floppy_tracked",
     "yamtrack_list",
     "yamtrack_tracked",
-    "trakt_watchlist",
-    "trakt_collection",
-    "trakt_trending",
-    "trakt_popular",
-    "trakt_boxoffice",
-    "trakt_collected_daily",
-    "trakt_collected_weekly",
-    "trakt_collected_monthly",
-    "trakt_collected_yearly",
-    "trakt_collected_all",
-    "trakt_recommendations",
-    "trakt_recommended_personal",
-    "trakt_recommended_daily",
-    "trakt_recommended_weekly",
-    "trakt_recommended_monthly",
-    "trakt_recommended_yearly",
-    "trakt_recommended_all",
-    "trakt_watched_daily",
-    "trakt_watched_weekly",
-    "trakt_watched_monthly",
-    "trakt_watched_yearly",
-    "trakt_watched_all",
     "tracearr_history",
     "tracearr_popular",
     "tracearr_watched",
@@ -831,8 +845,6 @@ parts_collection_valid = (
         "plex_rating_key",
         "text",
         "text_file",
-        "trakt_list",
-        "trakt_list_details",
         "lastfm_user_top_albums",
         "lastfm_user_top_tracks",
         "lastfm_user_loved_tracks",
@@ -865,7 +877,9 @@ parts_collection_valid = (
         "imdb_list",
         "imdb_search",
         "mdblist_list",
+        "mdblist_list_details",
         "mdblist_watchlist",
+        "mdblist_userlist",
         "flicklist_list",
         "flicklist_list_details",
         "flicklist_user_lists",
@@ -882,7 +896,6 @@ parts_collection_valid = (
         "default_percent",
         "non_item_remove_label",
         "item_analyze",
-        "sync_to_trakt_list",
         "sync_to_mdb_list",
         "sync_to_flicklist_list",
         "sync_to_wetrakr_list",
@@ -1536,11 +1549,9 @@ class CollectionBuilder:
         self.current_year = self.current_time.year
         self.url_theme = None
         self.file_theme = None
-        self.sync_to_trakt_list = None
         self.sync_to_mdb_list = None
         self.mdb_list_arr_ids = None
         self.mdb_list_arr_removal_types = set()
-        self.sync_missing_to_trakt_list = False
         self.sync_to_flicklist_list = None
         self.sync_missing_to_flicklist_list = False
         self.sync_to_wetrakr_list = None
@@ -3911,9 +3922,22 @@ class CollectionBuilder:
             self.builders.append((method_name, self.config.MDBList.validate_mdblist_streaming(self.Type, method_data)))
         elif method_name == "mdblist_watchlist":
             self.builders.append((method_name, self.config.MDBList.validate_mdblist_watchlist(self.Type, method_data)))
+        elif method_name == "mdblist_userlist":
+            for userlist in self.config.MDBList.validate_mdblist_userlist(self.Type, method_data):
+                self.builders.append((method_name, userlist))
         else:
-            for mdb_dict in self.config.MDBList.validate_mdblist_lists(self.Type, method_data):
-                self.builders.append((method_name, mdb_dict))
+            mdb_lists = self.config.MDBList.validate_mdblist_lists(self.Type, method_data)
+            for mdb_dict in mdb_lists:
+                self.builders.append(("mdblist_list", mdb_dict))
+            if method_name == "mdblist_list_details" and mdb_lists:
+                try:
+                    description = self.config.MDBList.list_description(mdb_lists[0])
+                    if description:
+                        self.summaries[method_name] = description
+                except mdblist.MDBListLimitReached:
+                    raise
+                except Failed as e:
+                    logger.error(f"MDBList Error: List description not found: {e}")
 
     def _simkl(self, method_name, method_data):
         self.builders.append((method_name, self.config.Simkl.validate_simkl_dict(self.Type, method_name, method_data)))
@@ -4521,8 +4545,6 @@ class CollectionBuilder:
                 ids = self.config.Simkl.get_simkl_ids(method, value, self.library.is_movie if not self.playlist else None)
             elif "tmdb" in method:
                 ids = self.config.TMDb.get_tmdb_ids(method, value, self.library.is_movie, self.tmdb_region)
-            elif "trakt" in method:
-                ids = self.config.Trakt.get_trakt_ids(method, value, self.library.is_movie)
             elif "yamtrack" in method:
                 if method == "yamtrack_tracked":
                     ids, mal_ids = self.config.YamTrack.get_tracked_ids(value, self.library.is_movie if not self.playlist else None)
@@ -6465,10 +6487,10 @@ class CollectionBuilder:
             summary = ("tmdb_person", self.summaries["tmdb_person"])
         elif "tmdb_collection_details" in self.summaries:
             summary = ("tmdb_collection_details", self.summaries["tmdb_collection_details"])
-        elif "trakt_list_details" in self.summaries:
-            summary = ("trakt_list_details", self.summaries["trakt_list_details"])
         elif "yamtrack_list_details" in self.summaries:
             summary = ("yamtrack_list_details", self.summaries["yamtrack_list_details"])
+        elif "mdblist_list_details" in self.summaries:
+            summary = ("mdblist_list_details", self.summaries["mdblist_list_details"])
         elif "flicklist_list_details" in self.summaries:
             summary = ("flicklist_list_details", self.summaries["flicklist_list_details"])
         elif "listrr_list_details" in self.summaries:
@@ -6713,12 +6735,17 @@ class CollectionBuilder:
             # update_item_details() left plexapi's cached playlistItemIDs as None
             self.library.query(self.obj.reload)
         total_items = len(items)
+        to_move = _items_to_move(items, self.items)
         previous = None
         sort_edit = False
         moved = False
         for i, item in enumerate(items, 0):
             try:
-                if len(self.items) <= i or item.ratingKey != self.items[i].ratingKey:
+                if to_move is not None:
+                    needs_move = i in to_move
+                else:
+                    needs_move = len(self.items) <= i or item.ratingKey != self.items[i].ratingKey
+                if needs_move:
                     text = f"after {util.item_title(previous)}" if previous else "to the beginning"
                     self.library.moveItem(self.obj, item, previous)
                     logger.info(f"({i + 1}/{total_items}) Moving {util.item_title(item)} {text}")
@@ -6733,39 +6760,6 @@ class CollectionBuilder:
             self.library.query(self.obj.reload)
         if not sort_edit:
             logger.info("No Sorting Required")
-
-    def sync_trakt_list(self):
-        logger.info("")
-        logger.separator(f"Syncing {self.name} {self.Type} to Trakt List {self.sync_to_trakt_list}", space=False, border=False)
-        logger.info("")
-        if self.obj is not None:
-            self.library.item_reload(self.obj)
-        self.load_collection_items()
-        current_ids = []
-        for item in self.items:
-            for pl_library in self.libraries:
-                new_id = None
-                if _is_media_item(item, Movie) and item.ratingKey in pl_library.movie_rating_key_map:
-                    new_id = (pl_library.movie_rating_key_map[item.ratingKey], "tmdb")
-                elif _is_media_item(item, Show) and item.ratingKey in pl_library.show_rating_key_map:
-                    new_id = (pl_library.show_rating_key_map[item.ratingKey], "tvdb")
-                elif isinstance(item, Season) and item.parentRatingKey in pl_library.show_rating_key_map:
-                    new_id = (
-                        f"{pl_library.show_rating_key_map[item.parentRatingKey]}_{item.seasonNumber}",
-                        "tvdb_season",
-                    )
-                elif isinstance(item, Episode) and item.grandparentRatingKey in pl_library.show_rating_key_map:
-                    new_id = (
-                        f"{pl_library.show_rating_key_map[item.grandparentRatingKey]}_{item.seasonNumber}_{item.episodeNumber}",
-                        "tvdb_episode",
-                    )
-                if new_id:
-                    current_ids.append(new_id)
-                    break
-        if self.sync_missing_to_trakt_list:
-            current_ids.extend([(mm, "tmdb") for mm in self.missing_movies])
-            current_ids.extend([(ms, "tvdb") for ms in self.missing_shows])
-        self.config.Trakt.sync_list(self.sync_to_trakt_list, current_ids)
 
     def _tracker_sync_ids(self, service, include_missing, items=None):
         """Provider-agnostic walk of items into (ids_block, media_type) pairs for a tracker list sync - movies/shows only.

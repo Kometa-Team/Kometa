@@ -410,13 +410,9 @@ method_alias = {
     "anilist_season": "anilist_search",
     "mal_producer": "mal_studio",
     "mal_licensor": "mal_studio",
-    "trakt_recommended": "trakt_recommended_weekly",
-    "trakt_watched": "trakt_watched_weekly",
-    "trakt_collected": "trakt_collected_weekly",
     "collection_changes_webhooks": "changes_webhooks",
     "radarr_add": "radarr_add_missing",
     "sonarr_add": "sonarr_add_missing",
-    "trakt_recommended_personal": "trakt_recommendations",
     "collection_level": "builder_level",
     "overlay_level": "builder_level",
 }
@@ -2428,16 +2424,16 @@ class Plex(Library):
             return "Unlock", "Plex", "Updated"
         else:
             location = "the Assets Directory" if image else ""
-            source = "Assets" if image else {"tmdb": "TMDb", "trakt": "Trakt", "tvdb": "TVDb", "plex": "Plex", "ytmusic": "YouTube Music"}.get(attr, str(attr).title())
+            source = "Assets" if image else {"tmdb": "TMDb", "tvdb": "TVDb", "plex": "Plex", "ytmusic": "YouTube Music"}.get(attr, str(attr).title())
             image_url = False if image else True
             image = image.location if image else None
             if not image:
-                if attr in ["tmdb", "trakt", "tvdb", "ytmusic"] and tmdb:
+                if attr in ["tmdb", "tvdb", "ytmusic"] and tmdb:
                     image = tmdb
-                    source_name = {"tmdb": "TMDb", "trakt": "Trakt", "tvdb": "TVDb", "ytmusic": "YouTube Music"}[attr]
+                    source_name = {"tmdb": "TMDb", "tvdb": "TVDb", "ytmusic": "YouTube Music"}[attr]
                     source = source_name
                     location = f"{source_name} (language: {lang})" if lang and attr == "tmdb" else source_name
-                if not image and attr not in ["tmdb", "trakt", "tvdb", "ytmusic", "lock", "unlock"]:
+                if not image and attr not in ["tmdb", "tvdb", "ytmusic", "lock", "unlock"]:
                     images_method = {"poster": "posters", "background": "arts", "logo": "logos", "square_art": "squareArts"}[image_type]
                     if not hasattr(item, images_method):
                         logger.warning(f"{text} | Plex Image Type Not Supported")
@@ -3010,24 +3006,6 @@ class Plex(Library):
                 season=item.seasonNumber if isinstance(item, Episode) else None,
                 episode=item.episodeNumber if isinstance(item, Episode) else None,
             )
-        elif variable_name == "trakt_user_rating":
-            # Trakt support was removed (#3598); stale overlay_value_cache keys can still request it.
-            if not getattr(self.config, "Trakt", None):
-                raise OverlayError("Overlay Error: Trakt is not configured in your config file")
-            if getattr(self, "_trakt_user_ratings", None) is None:
-                self._trakt_user_ratings = self.config.Trakt.user_ratings(self.is_movie)
-            if not self._trakt_user_ratings:
-                raise Failed
-            _id = tmdb_id if self.is_movie else tvdb_id
-            if _id in self._trakt_user_ratings:
-                found_rating = self._trakt_user_ratings[_id]
-            else:
-                raise OverlayError("Overlay Error: No Trakt user rating found")
-        elif variable_name == "trakt_rating":
-            if getattr(self.config, "Trakt", None):
-                found_rating = self.config.Trakt.get_rating(imdb_id, self.is_movie)
-            else:
-                raise OverlayError("Overlay Error: No Trakt rating found")
         elif variable_name == "serializd_rating":
             if not self.config.Serializd:
                 raise OverlayError("Overlay Error: Serializd is not configured in your config file")

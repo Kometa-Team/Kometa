@@ -13,7 +13,7 @@ These builders do not support playlists or custom sorting.
 | Builder | Selects | Value |
 |:--------|:--------|:------|
 | [`radarr_all`](#radarr-all) | All movies in Radarr | `true` |
-| [`radarr_taglist`](#radarr-taglist) | movies selected by Radarr tags | Tag string, YAML list, or blank |
+| [`radarr_taglist`](#radarr-taglist) | Movies with any supplied Radarr tag | Tag string, YAML list, or blank |
 
 ## All movies {#radarr-all}
 
@@ -31,15 +31,16 @@ collections:
 ## Tags {#radarr-taglist}
 
 Use a tag string or supply multiple tags as a YAML list or comma-separated
-string, such as `"tag1,tag2"`. A blank builder value selects untagged movies.
+string, such as `"tag1,tag2"`. **Any one supplied tag is enough to match (OR)**.
+A blank builder value selects untagged movies.
 These are Radarr tags, rather than Plex labels.
 
 <span id="example-radarr-taglist-builders"></span>
 
 === "Tag names"
 
-    Selects movies using the supplied `tag1` and `tag2` tags. Replace those names
-    with your Radarr tags. The YAML list supplies strings; the equivalent
+    Selects movies tagged `tag1`, `tag2`, or both. Replace those names with your
+    Radarr tags. The YAML list supplies strings; the equivalent
     comma-separated form is `radarr_taglist: "tag1,tag2"`.
 
     ```yaml

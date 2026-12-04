@@ -155,7 +155,7 @@ templates:
             rating<<rating_num>>.not: [user, tmdb, jellyfin_community, jellyfin_audience, jellyfin_critic, jellyfin_user, emby_community, emby_audience, emby_critic, emby_user]
             value: false
           - image_level: Top
-            rating<<rating_num>>_image: [anidb, letterboxd, omdb, mdb, tmdb, mal, star, critic, audience]
+            rating<<rating_num>>_image: [anidb, letterboxd, omdb, mdb, tmdb, mal, star, critic, audience, serializd, floppy]
             value: false
           - rating<<rating_num>>: none
             value: false

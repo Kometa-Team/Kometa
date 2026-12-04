@@ -40,7 +40,7 @@ def _people_cache_key(library, item, provider_id):
 
 
 all_auto = ["genre", "number", "custom"]
-ms_auto = ["actor", "year", "content_rating", "original_language", "tmdb_popular_people", "studio", "subtitle_language", "audio_language", "resolution", "decade", "imdb_awards"]
+ms_auto = ["actor", "year", "content_rating", "original_language", "tmdb_popular_people", "mdblist_user_lists", "studio", "subtitle_language", "audio_language", "resolution", "decade", "imdb_awards"]
 auto = {
     "Movie": ["tmdb_collection", "edition", "country", "director", "producer", "writer", "letterboxd_user_lists"] + all_auto + ms_auto,
     "Show": ["edition", "network", "origin_country", "episode_year"] + all_auto + ms_auto,
@@ -64,6 +64,7 @@ default_templates = {
     "origin_country": {"plex_all": True, "filters": {"origin_country": "<<value>>"}},
     "tmdb_collection": {"tmdb_collection_details": "<<value>>", "minimum_items": 2},
     "letterboxd_user_lists": {"letterboxd_list_details": "<<value>>"},
+    "mdblist_user_lists": {"mdblist_list": "<<value>>"},
     "tmdb_popular_people": {"tmdb_person": "<<value>>", "plex_search": {"all": {"actor": "tmdb"}}},
 }
 
@@ -1326,6 +1327,25 @@ class MetadataFile(DataFile):
                                 for url, name in out:
                                     final[url] = name
                             _check_dict(final)
+                        elif auto_type == "mdblist_user_lists":
+                            if not self.config.MDBList.has_key:
+                                raise Failed(f"Config Error: {map_name} type attribute: mdblist_user_lists requires mdblist to be configured")
+                            if "data" in self.temp_vars:
+                                dynamic_data = util.parse("Config", "data", self.temp_vars["data"], datatype="strlist")
+                            elif "data" in methods:
+                                dynamic_data = util.parse("Config", "data", dynamic, parent=map_name, methods=methods, datatype="strlist")
+                            else:
+                                dynamic_data = ["me"]
+                            if "remove_data" in self.temp_vars:
+                                for k in util.parse("Config", "remove_data", self.temp_vars["remove_data"], datatype="strlist"):
+                                    if k in dynamic_data:
+                                        dynamic_data.remove(k)
+                            if "append_data" in self.temp_vars:
+                                for k in util.parse("Config", "append_data", self.temp_vars["append_data"], datatype="strlist"):
+                                    if k not in dynamic_data:
+                                        dynamic_data.append(k)
+                            for user in dynamic_data:
+                                _check_dict(self.config.MDBList.get_user_lists(user, is_movie=library.is_movie))
                         elif auto_type == "tmdb_popular_people":
                             if "data" in self.temp_vars:
                                 dynamic_data = util.parse("Config", "data", self.temp_vars["data"], datatype="int", minimum=1)
