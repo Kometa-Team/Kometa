@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix the `ratings` overlay default logging `Overlay Error: No builders were found` on every run when a rating slot uses `serializd` or `floppy`. Neither source has a "Top" badge, but the `Rating<n>Top` overlay was not skipped for them. It now is, as it already was for `tmdb`, `mal` and the other sources without a "Top" badge.
 - Silo collections shown on Home or a library page, for example through `visible_home`, `visible_shared` or `visible_library`, can now be deleted. Silo refuses to delete a collection that a section still shows, so `delete_not_scheduled` and other deletions failed, and the run reported the collection as not found. Kometa now removes those sections first. When a server refuses any deletion, the run logs the server's error and reports that the collection could not be deleted.
 - Silo libraries now pick up items added to or removed from the library since the last run. Kometa saved each library's item list for as long as `cache_expiration` (60 days by default) and reused it without asking the server, so new movies or shows were missing from collections and overlays until the cache expired. Kometa now lists the library on every run, rebuilds the saved list when it has changed, and fetches details only for new items.
 - Build the develop Docker image with dependencies from its own checkout instead of a potentially stale shared base image.
