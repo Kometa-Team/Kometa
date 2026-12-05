@@ -114,6 +114,52 @@ class TestConvert:
         adapter.tmdb_to_tvdb.assert_called_once_with(1437)
         adapter.cache.update_guid_map.assert_called_once_with(item.guid, "", "tt0579539", None, "show")
 
+    @pytest.mark.parametrize(
+        "guid, expected",
+        [
+            ("tv.plex.agents.custom.tvdbcustomagent://show/series-81189", ("plex", "show")),
+            ("tv.plex.agents.custom.tvdbcustomagent.dvd://show/series-81189", ("plex", "show")),
+            ("tv.plex.agents.custom.johnz.tmdb://movie/tmdb-movie-19934", ("plex", "movie")),
+        ],
+    )
+    def test_scan_custom_metadata_provider_guid(self, adapter, guid, expected):
+        assert adapter.scan_guid(guid) == expected
+
+    def test_scan_other_unknown_agent_guid_is_unchanged(self, adapter):
+        assert adapter.scan_guid("com.example.agents.someagent://12345") == ("someagent", "12345")
+
+    @staticmethod
+    def _custom_provider_item(guid, external_ids):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(guid=guid, ratingKey=123, title="Breaking Bad", guids=[SimpleNamespace(id=i) for i in external_ids])
+
+    def test_custom_provider_show_maps_external_guids_and_caches_show(self, adapter, monkeypatch):
+        from types import SimpleNamespace
+
+        import modules.convert as convert_module
+
+        monkeypatch.setattr(convert_module, "logger", MagicMock())
+        adapter.cache.query_guid_map.return_value = (None, None, None, None)
+        item = self._custom_provider_item("tv.plex.agents.custom.tvdbcustomagent://show/series-81189", ["tvdb://81189", "imdb://tt0903747", "tmdb://1396"])
+        library = SimpleNamespace(is_movie=False, is_show=True, is_other=False, query=MagicMock())
+
+        assert adapter.get_id(item, library) == ("show", [81189], ["tt0903747"])
+        adapter.cache.update_guid_map.assert_called_once_with(item.guid, "81189", "tt0903747", None, "show")
+
+    def test_custom_provider_movie_maps_external_guids_and_caches_movie(self, adapter, monkeypatch):
+        from types import SimpleNamespace
+
+        import modules.convert as convert_module
+
+        monkeypatch.setattr(convert_module, "logger", MagicMock())
+        adapter.cache.query_guid_map.return_value = (None, None, None, None)
+        item = self._custom_provider_item("tv.plex.agents.custom.johnz.tmdb://movie/tmdb-movie-19934", ["imdb://tt0088763", "tmdb://105"])
+        library = SimpleNamespace(is_movie=True, is_show=False, is_other=False, query=MagicMock())
+
+        assert adapter.get_id(item, library) == ("movie", [105], ["tt0088763"])
+        adapter.cache.update_guid_map.assert_called_once_with(item.guid, "105", "tt0088763", None, "movie")
+
     def test_imdb_to_tmdb_cache_hit(self, adapter):
         adapter.cache.query_imdb_to_tmdb_map.return_value = (550, False, None)
         tmdb_id, _ = adapter.imdb_to_tmdb("tt123", fail=False)

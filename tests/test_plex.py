@@ -2433,3 +2433,28 @@ def test_music_dash_normalization_still_requires_unique_match():
 
     assert matcher.match_track_duration("Sophie Ellis-Bextor", "Crying at the Discotheque", 231000) == (None, "ambiguous")
     assert matcher.match(artist="Sophie Ellis-Bextor", album="Crying at the Discotheque", track="Crying at the Discotheque") == (None, "ambiguous")
+
+
+def _rating(image, value, rating_type):
+    return SimpleNamespace(image=image, value=value, type=rating_type)
+
+
+@pytest.mark.parametrize(
+    "ratings, expected_critic, expected_audience",
+    [
+        # Plex's own agents: ripe/rotten critic scores and upright/spilled audience scores.
+        ([_rating("rottentomatoes://image.rating.ripe", 9.1, "critic"), _rating("rottentomatoes://image.rating.upright", 8.4, "audience")], 9.1, 8.4),
+        ([_rating("rottentomatoes://image.rating.rotten", 3.2, "critic"), _rating("rottentomatoes://image.rating.spilled", 4.5, "audience")], 3.2, 4.5),
+        # Certified Fresh critic scores use the certified icon.
+        ([_rating("rottentomatoes://image.rating.certified", 9.6, "critic"), _rating("rottentomatoes://image.rating.upright", 8.8, "audience")], 9.6, 8.8),
+        ([_rating("rottentomatoes://image.rating.certified", 9.6, "critic")], 9.6, None),
+        # Without a type, the icon decides.
+        ([_rating("rottentomatoes://image.rating.certified", 9.6, None), _rating("rottentomatoes://image.rating.spilled", 5.0, None)], 9.6, 5.0),
+    ],
+)
+def test_get_ratings_sorts_rotten_tomatoes_critic_and_audience_scores(ratings, expected_critic, expected_audience):
+    item = SimpleNamespace(ratings=[_rating("imdb://image.rating", 8.7, "audience"), *ratings])
+    result = Plex.get_ratings(cast(Plex, None), item)
+    assert result["plex_imdb"] == 8.7
+    assert result["plex_tomatoes"] == expected_critic
+    assert result["plex_tomatoesaudience"] == expected_audience

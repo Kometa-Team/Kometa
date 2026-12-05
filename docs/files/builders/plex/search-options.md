@@ -175,7 +175,7 @@ These options are shared by `plex_search` and `smart_filter`.
     | `label` | label for top level collections; in Music, matches the selected artist, album, or track type | Movies, Shows, Music |
     | `season_label` | label for season collections | Shows |
     | `episode_label` | label for episode collections | Shows |
-    | `network` | network<br>**Only works with the New Plex TV Agent** | Shows |
+    | `network` | network<br>**Only works with the New Plex TV Agent or a custom metadata provider that supplies networks** | Shows |
     | `producer` | Producer tags | Movies |
     | `resolution` | resolution | Movies, Shows |
     | `subtitle_language` | subtitle language | Movies, Shows |
