@@ -312,6 +312,10 @@ class Convert:
             imdb_match = re.fullmatch(r"/imdb_(tt[0-9]+)", guid.path)
             if imdb_match:
                 return "imdb", imdb_match.group(1)
+        if guid.scheme.startswith("tv.plex.agents.custom."):
+            # Custom metadata providers (Plex 1.43+) use their own GUID scheme, like plex://,
+            # and list external ids (tvdb://, imdb://, tmdb://) in the item's Guid tags.
+            return "plex", guid.netloc
         return guid.scheme.split(".")[-1], guid.netloc
 
     @staticmethod
