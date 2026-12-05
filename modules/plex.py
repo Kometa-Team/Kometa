@@ -2901,7 +2901,13 @@ class Plex(Library):
             if rating.image.startswith("themoviedb://"):
                 ratings["plex_tmdb"] = rating.value
             if rating.image.startswith("rottentomatoes://"):
-                if rating.image.endswith("ripe") or rating.image.endswith("rotten"):
+                # Plex marks each Rotten Tomatoes rating as critic or audience. The icon alone isn't enough:
+                # Certified Fresh critic scores use rottentomatoes://image.rating.certified.
+                if rating.type in ("critic", "audience"):
+                    is_critic = rating.type == "critic"
+                else:
+                    is_critic = rating.image.endswith(("ripe", "rotten", "certified"))
+                if is_critic:
                     ratings["plex_tomatoes"] = rating.value
                 else:
                     ratings["plex_tomatoesaudience"] = rating.value
