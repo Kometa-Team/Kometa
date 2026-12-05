@@ -1661,6 +1661,14 @@ class MediaBrowser(Library):
                 values.append(len(sources) > 1)
         return values
 
+    def child_media_values(self, item, field):
+        found = []
+        for episode in self._filter_episode_children(item):
+            if "MediaSources" not in episode.data and "MediaStreams" not in episode.data:
+                episode.apply(self._item_detail(episode.ratingKey))
+            found.extend(search_values(self._search_metadata(episode), field))
+        return found
+
     def _filter_episode_children(self, item):
         parent_field = "SeasonId" if item.type == "season" else "SeriesId"
         indexes = vars(self).setdefault("_filter_episode_indexes", {})
