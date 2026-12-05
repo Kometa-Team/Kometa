@@ -70,6 +70,7 @@ TRAKT_KEYS = frozenset(
         "trakt_collected_yearly",
         "trakt_collected_all",
         "trakt_recommendations",
+        "trakt_recommended",  # former alias of trakt_recommended_weekly
         "trakt_recommended_personal",
         "trakt_recommended_daily",
         "trakt_recommended_weekly",
@@ -81,6 +82,8 @@ TRAKT_KEYS = frozenset(
         "trakt_watched_monthly",
         "trakt_watched_yearly",
         "trakt_watched_all",
+        "trakt_watched",  # former alias of trakt_watched_weekly
+        "trakt_collected",  # former alias of trakt_collected_weekly
         "sync_to_trakt_list",
         "sync_missing_to_trakt_list",
     }

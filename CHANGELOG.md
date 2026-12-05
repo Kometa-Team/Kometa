@@ -22,10 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Extend the multi-server validation harness with shared and selected-target overlay runs and local metadata backup operations, including artifact checks.
 - Share a library definition across named servers using `servers` with per-server overrides and independent target mapping names.
 - Add Alien & Predator, Babylon 5, Battlestar Galactica, Middle-Earth, Mobile Suit Gundam, Stargate, Sword Art Online, and The Walking Dead Universe playlists to the `playlist` default file.
+- Added the `mdblist_user_lists` dynamic collection type, which creates a collection for each MDBList list owned by the given users, without listing each one. `me` includes the API key owner's private lists. It replaces the `trakt_user_lists` dynamic collection type removed with Trakt support.
+- Added the `mdblist_userlist` builder, which collects movies or shows from your MDBList watchlist, watched history, collection, ratings, or dropped shows, sorted by date added, release, title, or rating. It replaces the removed `trakt_userlist` builder.
+- Added the `mdblist_list_details` builder, which works like `mdblist_list` and also uses the first list's MDBList description as the collection summary. It replaces the removed `trakt_list_details` builder.
 
 ### Changed
 
 - `network` dynamic collections, including the `network` default, now run on Plex libraries that use a custom metadata provider (Plex Media Server 1.43+), using the networks the provider supplies. Before, Kometa refused them with `network only works with the New Plex TV Agent`.
+- Sorting a Plex collection or playlist with a custom order now moves only the items that are out of place. Before, once one item was out of place, for example a new entry in a long chart, every item after it was moved one by one. A new entry in a 600-item list now takes one move instead of several hundred, which saved up to an hour per run on libraries with large chart collections. Items that are already in the right order relative to each other stay where they are, and the resulting order is the same as before.
 - `<<title>>` in a collection's `sort_title` now moves a leading `The`, `A` or `An` to the end, as intended: `The Lord of the Rings` sorts as `Lord of the Rings, The`. The check never matched before, so the article stayed at the front. Default collections whose names start with an article use `<<title>>` in their sort title, so they will be re-sorted on the next run. #3955
 - A Jellyfin, Emby, or Silo server that redirects a request to another host, port, or scheme no longer receives `token` on the redirected request. Kometa logs one warning with the address to use as `url`, without the path of the request that was redirected.
 - On Jellyfin and Emby, a newly created collection is added to the collection list Kometa already holds, instead of Kometa reloading every collection and its item count. On servers with many collections this saved up to a minute for each new collection, so runs that create many collections, such as a first run, finish much sooner.
@@ -34,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Rotten Tomatoes critic scores shown with Plex's Certified Fresh icon (`rottentomatoes://image.rating.certified`) are now read as critic scores (`plex_tomatoes`). Before, Kometa read them as audience scores, so `plex_tomatoes` was empty for Certified Fresh items. Kometa now uses the critic or audience type Plex stores with each rating, and falls back to the icon when there is none.
 - Items matched by a Plex custom metadata provider (Plex Media Server 1.43+, GUIDs starting with `tv.plex.agents.custom.`) now get their TVDb, TMDb and IMDb IDs from the item's external GUIDs, as items matched by the Plex agents do. Before, Kometa logged `Agent … not supported` and skipped them in every builder and operation that needs an ID.
+- Fix the `ratings` overlay default logging `Overlay Error: No builders were found` on every run when a rating slot uses `serializd` or `floppy`. Neither source has a "Top" badge, but the `Rating<n>Top` overlay was not skipped for them. It now is, as it already was for `tmdb`, `mal` and the other sources without a "Top" badge.
 - Silo collections shown on Home or a library page, for example through `visible_home`, `visible_shared` or `visible_library`, can now be deleted. Silo refuses to delete a collection that a section still shows, so `delete_not_scheduled` and other deletions failed, and the run reported the collection as not found. Kometa now removes those sections first. When a server refuses any deletion, the run logs the server's error and reports that the collection could not be deleted.
 - Silo libraries now pick up items added to or removed from the library since the last run. Kometa saved each library's item list for as long as `cache_expiration` (60 days by default) and reused it without asking the server, so new movies or shows were missing from collections and overlays until the cache expired. Kometa now lists the library on every run, rebuilds the saved list when it has changed, and fetches details only for new items.
 - Build the develop Docker image with dependencies from its own checkout instead of a potentially stale shared base image.
@@ -94,6 +99,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use lightweight pages for Jellyfin/Emby collection listings to avoid repeated expensive metadata timeouts, and stop collection creation when an existence lookup fails.
 - Skip `docker-bake.hcl` in Docker source integrity scans while continuing to verify it in source checkouts.
 - Fix the IMDb option of library operations, IMDb overlay ratings and IMDb rating filters on Jellyfin, Emby and Silo libraries, which stopped the library with `no attribute 'prefetch_imdb'`. #3925
+- Reject overlays that use the retired `<<trakt_rating>>` or `<<trakt_user_rating>>` text variables with the Trakt-removal message when the overlay file loads, instead of a "Trakt is not configured" or "No Trakt rating found" error for each item.
+- Report the Trakt-removal message for the retired `trakt_watched`, `trakt_collected`, and `trakt_recommended` builder aliases, like the other retired Trakt builders.
 
 ### Security
 
@@ -101,6 +108,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Docs
 
+- Say that `radarr_taglist` and `sonarr_taglist` select items with any of the supplied tags; the docs didn't say, and `lidarr_taglist` needs all of them.
 - Say in the builders overview that a playlist can only use one builder; it previously said every definition could use multiple builders.
 - Point contributors to the pyright baseline check instead of `mypy` in `.github/CONTRIBUTING.md`, `CLAUDE.md` and `AGENTS.md`, and note which checks run in pre-commit and which run in CI.
 

@@ -13,7 +13,7 @@ class MDBListLimitReached(LimitReached, ServiceError):
 
 
 # --- REQUIRED MODULE ATTRIBUTES ---
-builders = ["mdblist_list", "mdblist_watchlist", "mdblist_streaming"]
+builders = ["mdblist_list", "mdblist_list_details", "mdblist_watchlist", "mdblist_userlist", "mdblist_streaming"]
 sort_names = [
     "rank",
     "score",
@@ -69,6 +69,18 @@ streaming_countries = {
     "dede": "DE",
     "germany": "DE",
 }
+# userlist -> (sync endpoint, timestamp field); the watchlist has its own endpoint.
+userlists = {
+    "watchlist": (None, None),
+    "watched": ("watched", "last_watched_at"),
+    "collection": ("collection", "collected_at"),
+    "rated": ("ratings", "rated_at"),
+    "dropped": ("dropped", "dropped_at"),
+}
+userlist_sorts = ["added", "released", "title", "rating"]
+# Server-side watchlist sort for each userlist sort_by.
+watchlist_sorts = {"added": ("added", "desc"), "released": ("released", "desc"), "title": ("title", "asc")}
+
 streaming_periods = {"1": "daily", "1d": "daily", "daily": "daily", "7": "weekly", "7d": "weekly", "weekly": "weekly", "30": "monthly", "30d": "monthly", "monthly": "monthly"}
 streaming_providers = {
     "all": None,
@@ -291,6 +303,10 @@ class MDBList:
             logger.info(f"Patron Status: {self.patron}")
             logger.info(f"Daily API Requests: {self.api_requests}")
             logger.info(f"API Requests Used Today: {self.api_requests_count}")
+
+            # Skip get_item attempt below and force exception if API limit reached, otherwise may cause a startup stall
+            if self.api_requests_count >= self.api_requests:
+                raise LimitReached
 
             self.get_item(media_provider="imdb", media_type="movie", media_id="tt0080684", ignore_cache=True)
         except LimitReached:
@@ -604,10 +620,107 @@ class MDBList:
 
         return valid_lists
 
+    def get_user_lists(self, user, is_movie=None):
+        """Return ``{list_url: list_name}`` for a user's lists: all of them for ``me``, otherwise only public ones.
+
+        Lists holding only the other media type are skipped when ``is_movie`` is given.
+        """
+        user = str(user).strip()
+        url = f"{api_url}lists/user" if user.lower() == "me" else f"{api_url}lists/user/{quote(user, safe='')}"
+        response, _ = self._request(url)
+        lists = response.get("lists") if isinstance(response, dict) else response
+        if not isinstance(lists, list):
+            raise Failed(f"MDBList Error: lists response for {user} must be a list")
+        results = {}
+        for entry in lists:
+            if not isinstance(entry, dict) or not entry.get("slug") or not (entry.get("user_name") or entry.get("username")):
+                continue
+            if is_movie is not None and entry.get("mediatype") in ("movie", "show") and entry["mediatype"] != ("movie" if is_movie else "show"):
+                continue
+            list_url = f"{base_url}{quote(str(entry.get('user_name') or entry.get('username')), safe='')}/{quote(str(entry['slug']), safe='')}"
+            results[list_url] = entry.get("name") or entry["slug"]
+        return results
+
     def validate_mdblist_watchlist(self, error_type, watchlists):
         if watchlists is not True:
             raise Failed(f"{error_type} Error: mdblist_watchlist must be true")
         return True
+
+    @staticmethod
+    def validate_mdblist_userlist(error_type, data):
+        valid = []
+        for entry in util.get_list(data, split=False, return_none=False) or []:
+            if not isinstance(entry, dict):
+                entry = {"userlist": entry}
+            entry = {str(key).lower(): value for key, value in entry.items()}
+            invalid_attributes = set(entry) - {"userlist", "sort_by"}
+            if invalid_attributes:
+                raise Failed(f"{error_type} Error: mdblist_userlist has invalid attribute(s): {', '.join(sorted(invalid_attributes))}")
+            userlist = str(entry.get("userlist") or "").lower()
+            if userlist not in userlists:
+                raise Failed(f"{error_type} Error: mdblist_userlist userlist must be one of: {', '.join(userlists)}")
+            sort_by = str(entry.get("sort_by") or "added").lower()
+            if sort_by not in userlist_sorts:
+                raise Failed(f"{error_type} Error: mdblist_userlist sort_by must be one of: {', '.join(userlist_sorts)}")
+            if sort_by == "rating" and userlist != "rated":
+                raise Failed(f"{error_type} Error: mdblist_userlist sort_by: rating only works with userlist: rated")
+            valid.append({"userlist": userlist, "sort_by": sort_by})
+        if not valid:
+            raise Failed(f"{error_type} Error: mdblist_userlist requires a userlist")
+        return valid
+
+    def _get_userlist(self, userlist, sort_by, is_movie):
+        media_type = "movie" if is_movie else "show"
+        id_type = "tmdb" if is_movie else "tmdb_show"
+        endpoint, added_field = userlists[userlist]
+        if endpoint == "dropped" and is_movie:
+            raise Failed("MDBList Error: mdblist_userlist userlist: dropped only works with show libraries")
+
+        items = []
+        offset = 0
+        while True:
+            if endpoint is None:
+                sort, order = watchlist_sorts[sort_by]
+                response, headers = self._request(f"{api_url}watchlist/items/{media_type}", params={"limit": 1000, "offset": offset, "sort": sort, "order": order})
+            else:
+                response, headers = self._request(f"{api_url}sync/{endpoint}", params={"limit": 5000, "offset": offset})
+            if not isinstance(response, dict):
+                raise Failed(f"MDBList Error: {userlist} response must be an object")
+            page = response.get(f"{media_type}s")
+            if page is None and endpoint is None:
+                page = response.get("items")
+            page = page or []
+            if not isinstance(page, list):
+                raise Failed(f"MDBList Error: {userlist} response must contain a list of items")
+            items.extend(item for item in page if isinstance(item, dict))
+            pagination = response.get("pagination") or {}
+            has_more = pagination.get("has_more", str(headers.get("X-Has-More", "false")).lower() == "true")
+            if not page or not has_more:
+                break
+            offset += len(page)
+
+        if endpoint is None:
+            # The watchlist is sorted by MDBList and its items are flat.
+            entries = [(item, item.get("id") or item.get("tmdb_id") or item.get("tmdbid") or (item.get("ids") or {}).get("tmdb")) for item in items]
+        else:
+            # Sync items wrap the media in a movie/show object and are sorted here.
+            entries = [(item, ((item.get(media_type) or {}).get("ids") or {}).get("tmdb")) for item in items]
+            entries.sort(key=lambda entry: entry[0].get(added_field) or "", reverse=True)
+            if sort_by == "released":
+                entries.sort(key=lambda entry: util.check_num((entry[0].get(media_type) or {}).get("year")) or 0, reverse=True)
+            elif sort_by == "title":
+                entries.sort(key=lambda entry: str((entry[0].get(media_type) or {}).get("title") or "").lower())
+            elif sort_by == "rating":
+                entries.sort(key=lambda entry: util.check_num(entry[0].get("rating")) or 0, reverse=True)
+
+        results = []
+        seen = set()
+        for _, tmdb_id in entries:
+            tmdb_id = util.check_num(tmdb_id)
+            if tmdb_id and tmdb_id not in seen:
+                seen.add(tmdb_id)
+                results.append((tmdb_id, id_type))
+        return results
 
     @staticmethod
     def validate_mdblist_streaming(error_type, data):
@@ -639,6 +752,30 @@ class MDBList:
                     streaming[attribute] = value
         return streaming
 
+    @staticmethod
+    def _list_endpoints(data):
+        """Return ``(items_url, meta_url, external_id, official_type)`` for a validated list dict."""
+        list_id = data.get("id")
+        if list_id:
+            return f"{api_url}lists/{list_id}/items/", f"{api_url}lists/{list_id}", None, None
+        list_path = data["url"].split("/lists/")[-1].strip("/")
+        external_id = list_path.split("/external/")[-1] if "/external/" in list_path else None
+        parts = list_path.split("/")
+        if len(parts) == 3 and parts[0] == "official" and parts[1] in ("movies", "shows"):
+            return f"{api_url}lists/official/{parts[2]}/items", f"{api_url}lists/official/{parts[2]}", None, "movie" if parts[1] == "movies" else "show"
+        if external_id:
+            return f"{api_url}external/lists/{external_id}/items/", f"{api_url}external/lists/{external_id}", external_id, None
+        return f"{api_url}lists/{list_path}/items/", f"{api_url}lists/{list_path}", None, None
+
+    def list_description(self, data):
+        """Return the list's description, or None when it has none (external lists never do)."""
+        _, meta_url, _, _ = self._list_endpoints(data)
+        response, _ = self._request(meta_url)
+        if isinstance(response, list):
+            response = response[0] if response else {}
+        description = response.get("description") if isinstance(response, dict) else None
+        return (str(description).strip() or None) if description else None
+
     def get_tmdb_ids(self, method, data, is_movie=None, filters=None, is_episode=False):
         if method == "mdblist_watchlist":
             if is_movie is None:
@@ -658,6 +795,11 @@ class MDBList:
                 if tmdb_id:
                     results.append((tmdb_id, "tmdb" if is_movie else "tmdb_show"))
             return results
+
+        if method == "mdblist_userlist":
+            if is_movie is None:
+                raise Failed("MDBList Error: mdblist_userlist can only be used with movie or show libraries")
+            return self._get_userlist(data["userlist"], data["sort_by"], is_movie)
 
         if method == "mdblist_streaming":
             if is_movie is None:
@@ -679,23 +821,7 @@ class MDBList:
                     results.append((tmdb_id, "tmdb" if is_movie else "tmdb_show"))
             return results
 
-        list_id = data.get("id")
-        official_slug = None
-        if list_id:
-            external_id = None
-            items_url = f"{api_url}lists/{list_id}/items/"
-            meta_url = f"{api_url}lists/{list_id}"
-        else:
-            list_path = data["url"].split("/lists/")[-1].strip("/")
-            external_id = list_path.split("/external/")[-1] if "/external/" in list_path else None
-            official_parts = list_path.split("/")
-            official_slug = official_parts[-1] if len(official_parts) == 3 and official_parts[0] == "official" and official_parts[1] in ("movies", "shows") else None
-            if official_slug:
-                items_url = f"{api_url}lists/official/{official_slug}/items"
-                meta_url = f"{api_url}lists/official/{official_slug}"
-            else:
-                items_url = f"{api_url}external/lists/{external_id}/items/" if external_id else f"{api_url}lists/{list_path}/items/"
-                meta_url = f"{api_url}external/lists/{external_id}" if external_id else f"{api_url}lists/{list_path}"
+        items_url, meta_url, external_id, official_type = self._list_endpoints(data)
 
         sort, direction = data["sort_by"].split(".") if "sort_by" in data else (None, None)
         results = []
@@ -707,8 +833,8 @@ class MDBList:
             "limit": 1000,
         }
 
-        if official_slug:
-            params["mediatype"] = "movie" if official_parts[1] == "movies" else "show"
+        if official_type:
+            params["mediatype"] = official_type
         elif not external_id and is_episode:
             items_url = f"{items_url}episode"
         elif not external_id and is_movie is not None:

@@ -202,6 +202,27 @@ class TestMDBList:
         )
         assert result[0]["sort_by"] == "score"
 
+    @pytest.mark.parametrize(
+        "data, meta_url",
+        [
+            ({"id": 13}, "https://api.mdblist.com/lists/13"),
+            ({"url": "https://mdblist.com/lists/user/list"}, "https://api.mdblist.com/lists/user/list"),
+            ({"url": "https://mdblist.com/lists/official/movies/top"}, "https://api.mdblist.com/lists/official/top"),
+            ({"url": "https://mdblist.com/lists/user/external/2868"}, "https://api.mdblist.com/external/lists/2868"),
+        ],
+    )
+    def test_list_description_reads_list_metadata(self, adapter, data, meta_url):
+        adapter._request = MagicMock(return_value=([{"description": "  Score >= 60  "}], {}))
+
+        assert adapter.list_description(data) == "Score >= 60"
+        adapter._request.assert_called_once_with(meta_url)
+
+    @pytest.mark.parametrize("response", [{"description": ""}, {"description": "   "}, {"name": "No description"}, [], "unexpected"])
+    def test_list_description_returns_none_when_missing(self, adapter, response):
+        adapter._request = MagicMock(return_value=(response, {}))
+
+        assert adapter.list_description({"id": 13}) is None
+
     def test_validate_watchlist_requires_true(self, adapter):
         assert adapter.validate_mdblist_watchlist("Collection", True) is True
         with pytest.raises(Failed, match="must be true"):
@@ -214,6 +235,133 @@ class TestMDBList:
 
         assert result == [(101, "tmdb"), (202, "tmdb")]
         adapter._request.assert_called_once_with("https://api.mdblist.com/watchlist/items/movie", params={"limit": 1000})
+
+    def test_get_user_lists_returns_own_lists_matching_library_type(self, adapter):
+        adapter._request = MagicMock(
+            return_value=(
+                [
+                    {"user_name": "the owner", "slug": "private-picks", "name": "Private Picks", "mediatype": "movie", "private": True},
+                    {"user_name": "the owner", "slug": "shows", "name": "Shows", "mediatype": "show"},
+                    {"user_name": "the owner", "slug": "no-name", "mediatype": "movie"},
+                    {"name": "Missing slug", "mediatype": "movie"},
+                ],
+                {},
+            )
+        )
+
+        result = adapter.get_user_lists("Me", is_movie=True)
+
+        assert result == {
+            "https://mdblist.com/lists/the%20owner/private-picks": "Private Picks",
+            "https://mdblist.com/lists/the%20owner/no-name": "no-name",
+        }
+        adapter._request.assert_called_once_with("https://api.mdblist.com/lists/user")
+
+    def test_get_user_lists_for_another_user_keeps_all_types_without_library_type(self, adapter):
+        adapter._request = MagicMock(return_value=([{"user_name": "bob", "slug": "a", "name": "A", "mediatype": "movie"}, {"user_name": "bob", "slug": "b", "name": "B", "mediatype": "show"}], {}))
+
+        assert adapter.get_user_lists("bob") == {"https://mdblist.com/lists/bob/a": "A", "https://mdblist.com/lists/bob/b": "B"}
+        adapter._request.assert_called_once_with("https://api.mdblist.com/lists/user/bob")
+
+    def test_get_user_lists_rejects_unexpected_response(self, adapter):
+        adapter._request = MagicMock(return_value=({"error": "nope"}, {}))
+
+        with pytest.raises(Failed, match="must be a list"):
+            adapter.get_user_lists("bob")
+
+    def test_validate_userlist_accepts_names_dicts_and_lists(self, adapter):
+        assert adapter.validate_mdblist_userlist("Collection", "Watched") == [{"userlist": "watched", "sort_by": "added"}]
+        assert adapter.validate_mdblist_userlist("Collection", {"userlist": "rated", "Sort_By": "Rating"}) == [{"userlist": "rated", "sort_by": "rating"}]
+        assert adapter.validate_mdblist_userlist("Collection", ["watchlist", {"userlist": "collection", "sort_by": "title"}]) == [
+            {"userlist": "watchlist", "sort_by": "added"},
+            {"userlist": "collection", "sort_by": "title"},
+        ]
+
+    @pytest.mark.parametrize(
+        "data, message",
+        [
+            ({"userlist": "favorites"}, "userlist must be one of"),
+            ({"userlist": "watched", "sort_by": "rank"}, "sort_by must be one of"),
+            ({"userlist": "watched", "sort_by": "rating"}, "only works with userlist: rated"),
+            ({"userlist": "watched", "user": "me"}, "invalid attribute"),
+            ([], "requires a userlist"),
+        ],
+    )
+    def test_validate_userlist_rejects_invalid_values(self, adapter, data, message):
+        with pytest.raises(Failed, match=message):
+            adapter.validate_mdblist_userlist("Collection", data)
+
+    def test_userlist_watchlist_sorts_server_side_and_paginates(self, adapter):
+        adapter._request = MagicMock(
+            side_effect=[
+                ({"shows": [{"id": 1}, {"tmdb_id": 2}], "pagination": {"has_more": True}}, {}),
+                ({"shows": [{"ids": {"tmdb": 3}}, {"id": 1}], "pagination": {"has_more": False}}, {}),
+            ]
+        )
+
+        result = adapter.get_tmdb_ids("mdblist_userlist", {"userlist": "watchlist", "sort_by": "title"}, is_movie=False)
+
+        assert result == [(1, "tmdb_show"), (2, "tmdb_show"), (3, "tmdb_show")]
+        url = "https://api.mdblist.com/watchlist/items/show"
+        assert adapter._request.call_args_list[0].args == (url,)
+        assert adapter._request.call_args_list[0].kwargs == {"params": {"limit": 1000, "offset": 0, "sort": "title", "order": "asc"}}
+        assert adapter._request.call_args_list[1].kwargs["params"]["offset"] == 2
+
+    @pytest.mark.parametrize(
+        "sort_by, expected",
+        [
+            ("added", [20, 10, 30]),
+            ("released", [30, 20, 10]),
+            ("title", [10, 30, 20]),
+        ],
+    )
+    def test_userlist_sync_endpoint_sorts_locally(self, adapter, sort_by, expected):
+        movies = [
+            {"last_watched_at": "2025-01-01T00:00:00Z", "movie": {"title": "Alien", "year": 1979, "ids": {"tmdb": 10}}},
+            {"last_watched_at": "2025-03-01T00:00:00Z", "movie": {"title": "Heat", "year": 1995, "ids": {"tmdb": 20}}},
+            {"last_watched_at": "2024-06-01T00:00:00Z", "movie": {"title": "Dune", "year": 2021, "ids": {"tmdb": 30}}},
+            {"last_watched_at": "2024-01-01T00:00:00Z", "movie": {"title": "No TMDb", "ids": {"imdb": "tt1"}}},
+        ]
+        adapter._request = MagicMock(return_value=({"movies": movies, "shows": [{"show": {"ids": {"tmdb": 99}}}], "pagination": {"has_more": False}}, {}))
+
+        result = adapter.get_tmdb_ids("mdblist_userlist", {"userlist": "watched", "sort_by": sort_by}, is_movie=True)
+
+        assert result == [(tmdb_id, "tmdb") for tmdb_id in expected]
+        adapter._request.assert_called_once_with("https://api.mdblist.com/sync/watched", params={"limit": 5000, "offset": 0})
+
+    def test_userlist_rated_sorts_by_rating(self, adapter):
+        movies = [
+            {"rated_at": "2025-01-01T00:00:00Z", "rating": 7, "movie": {"ids": {"tmdb": 1}}},
+            {"rated_at": "2025-02-01T00:00:00Z", "rating": 10, "movie": {"ids": {"tmdb": 2}}},
+            {"rated_at": "2025-03-01T00:00:00Z", "rating": 7, "movie": {"ids": {"tmdb": 3}}},
+        ]
+        adapter._request = MagicMock(return_value=({"movies": movies, "pagination": {"has_more": False}}, {}))
+
+        result = adapter.get_tmdb_ids("mdblist_userlist", {"userlist": "rated", "sort_by": "rating"}, is_movie=True)
+
+        assert result == [(2, "tmdb"), (3, "tmdb"), (1, "tmdb")]
+        assert adapter._request.call_args.args[0] == "https://api.mdblist.com/sync/ratings"
+
+    def test_userlist_sync_endpoint_paginates(self, adapter):
+        adapter._request = MagicMock(
+            side_effect=[
+                ({"shows": [{"collected_at": "2025-02-01", "show": {"ids": {"tmdb": 1}}}], "pagination": {"has_more": True}}, {}),
+                ({"shows": [{"collected_at": "2025-03-01", "show": {"ids": {"tmdb": 2}}}], "pagination": {"has_more": False}}, {}),
+            ]
+        )
+
+        result = adapter.get_tmdb_ids("mdblist_userlist", {"userlist": "collection", "sort_by": "added"}, is_movie=False)
+
+        assert result == [(2, "tmdb_show"), (1, "tmdb_show")]
+        assert adapter._request.call_args_list[1].kwargs == {"params": {"limit": 5000, "offset": 1}}
+
+    def test_userlist_rejects_dropped_in_movie_library_and_playlists(self, adapter):
+        adapter._request = MagicMock()
+        with pytest.raises(Failed, match="only works with show libraries"):
+            adapter.get_tmdb_ids("mdblist_userlist", {"userlist": "dropped", "sort_by": "added"}, is_movie=True)
+        with pytest.raises(Failed, match="movie or show libraries"):
+            adapter.get_tmdb_ids("mdblist_userlist", {"userlist": "watched", "sort_by": "added"}, is_movie=None)
+        adapter._request.assert_not_called()
 
     def test_validate_streaming_normalizes_options(self, adapter):
         result = adapter.validate_mdblist_streaming(
@@ -711,3 +859,61 @@ def test_invalid_score_warning_identifies_movie(monkeypatch, data, identity):
     MDbObj({**data, "score": -2})
     assert len(logger.warning_messages) == 1
     assert f"Example Movie ({identity}): score rating value -2" in logger.warning_messages[0]
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# mdblist_list_details builder
+# ═══════════════════════════════════════════════════════════════════════
+
+
+def _details_builder(list_description):
+    from modules.mdblist import MDBList
+    from tests.factories import make_builder
+
+    mdblist = MDBList.__new__(MDBList)
+    mdblist.list_description = list_description
+    return make_builder(config=MagicMock(MDBList=mdblist), summaries={})
+
+
+def test_list_details_uses_first_list_description_and_builds_every_list():
+    list_description = MagicMock(return_value="First list description")
+    builder = _details_builder(list_description)
+
+    builder._mdblist("mdblist_list_details", ["https://mdblist.com/lists/u/first", "https://mdblist.com/lists/u/second"])
+
+    assert builder.builders == [
+        ("mdblist_list", {"url": "https://mdblist.com/lists/u/first", "limit": 0}),
+        ("mdblist_list", {"url": "https://mdblist.com/lists/u/second", "limit": 0}),
+    ]
+    assert builder.summaries == {"mdblist_list_details": "First list description"}
+    list_description.assert_called_once_with({"url": "https://mdblist.com/lists/u/first", "limit": 0})
+
+
+def test_list_details_without_description_leaves_summary_unset():
+    builder = _details_builder(MagicMock(return_value=None))
+
+    builder._mdblist("mdblist_list_details", "https://mdblist.com/lists/u/first")
+
+    assert builder.summaries == {}
+    assert len(builder.builders) == 1
+
+
+def test_list_details_logs_lookup_failure_and_still_builds(monkeypatch):
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.builder.logger", logger)
+    builder = _details_builder(MagicMock(side_effect=Failed("MDBList Error: 404 - not found")))
+
+    builder._mdblist("mdblist_list_details", "https://mdblist.com/lists/u/first")
+
+    assert builder.summaries == {}
+    assert len(builder.builders) == 1
+    assert any("List description not found" in message for message in logger.error_messages)
+
+
+def test_list_details_propagates_quota_errors():
+    from modules.mdblist import MDBListLimitReached
+
+    builder = _details_builder(MagicMock(side_effect=MDBListLimitReached("MDBList Error: Daily API limit exceeded")))
+
+    with pytest.raises(MDBListLimitReached):
+        builder._mdblist("mdblist_list_details", "https://mdblist.com/lists/u/first")

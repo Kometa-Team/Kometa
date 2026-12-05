@@ -14,6 +14,7 @@
 #   Custom mapping type   — custom
 #   External list types   — trakt_liked_lists, trakt_user_lists,
 #                           trakt_people_list, letterboxd_user_lists,
+#                           mdblist_user_lists,
 #                           tmdb_popular_people
 
 templates:
@@ -368,6 +369,19 @@ dynamic_collections:
       limit: 20
     title_format: "<<key_name>>"
     sync: true
+
+  # ---------------------------------------------------------------------------
+  # mdblist_user_lists — one collection per MDBList list from one or more
+  # users; me = the API key owner, including private lists.
+  # data = username or list of usernames (default: me).
+  # Demonstrates: type, data (string list), title_format.
+  # ---------------------------------------------------------------------------
+  MDBList User Lists:
+    type: mdblist_user_lists
+    data:
+      - me
+      - linaspurinis
+    title_format: "<<key_name>>"
 
   # ---------------------------------------------------------------------------
   # tmdb_popular_people — one collection per person from TMDb's popular people

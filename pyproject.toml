@@ -13,7 +13,7 @@ dependencies = [
     "jsonschema==4.26.0",
     "langcodes==3.5.1",
     "letterboxdpy==6.7.0",
-    "lxml==6.1.3",
+    "lxml==6.2.0",
     "num2words==0.5.14",
     "packaging==26.3",
     "pathvalidate==3.3.1",
@@ -121,7 +121,7 @@ kometa-docs-include = { path = "docs/docs-extension", editable = true }
 
 [dependency-groups]
 # uv itself, installed by docker/Dockerfile.base and CI via the hashed export in docker/uv-bootstrap.txt. Not a default group, so never synced.
-bootstrap = ["uv==0.13.8"]
+bootstrap = ["uv==0.13.10"]
 
 # Documentation builds only; excluded from application/runtime installs.
 docs = [
@@ -139,7 +139,7 @@ docs = [
     "pyyaml==6.0.4",
     "tomli==2.5.0",
     "wcmatch==12.0.4",
-    "zensical==0.1.3",
+    "zensical==0.1.5",
 ]
 
 dev = [
@@ -151,7 +151,7 @@ dev = [
     "gitpython==3.2.1",
     "isort==9.0.2",
     "letterboxdpy==6.7.0",
-    "lxml==6.1.3",
+    "lxml==6.2.0",
     "num2words==0.5.14",
     "packaging==26.3",
     "pathvalidate==3.3.1",

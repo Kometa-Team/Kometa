@@ -292,6 +292,54 @@ requirements of creating the collection.
               limit: 5
         ```
 
+??? blank "`mdblist_user_lists` - Collections based on the Lists of MDBList Users.<a class="headerlink" href="#mdblist-user-lists" title="Permanent link">¶</a>"
+
+    <div id="mdblist-user-lists" />Creates a collection for each of the MDBList lists that the specified users have
+    created. New lists are picked up on the next run without changing the configuration. Use `me` to reference the
+    owner of your MDBList API key; `me` includes your private lists, while any other username only returns that
+    user's public lists.
+
+    Lists that only contain the other media type are skipped, so a movie library only gets collections for movie
+    lists and a show library only gets collections for show lists.
+
+    ???+ warning
+
+        Requires [MDBList](../config/mdblist.md) to be configured within the Configuration File.
+
+    <hr style="margin: 0px;">
+
+    **`type` Value:** `mdblist_user_lists`
+
+    **`data` Value:** MDBList username or list :material-information-outline:{ data-tooltip data-tooltip-id="tippy-yaml-lists" } of MDBList usernames (Use `me` to reference the owner of your API key)
+
+    **Default `data`:** `me`
+
+    **Valid Library Types:** Movies and Shows
+
+    **Key Values:** MDBList List URL
+
+    **Key Name Value:** MDBList List Title
+
+    **Default `title_format`:** `<<key_name>>`
+
+    ??? tip "Default Template (Click to Expand)"
+
+        ```yaml
+        default_template:
+          mdblist_list: <<value>>
+        ```
+
+    ???+ example "Example"
+
+        ```yaml
+        dynamic_collections:
+          MDBList User Lists:          # This name is the mapping name
+            type: mdblist_user_lists
+            data:
+             - me
+             - linaspurinis
+        ```
+
 ??? blank "`actor` - Collections based on actor credits.<a class="headerlink" href="#actor" title="Permanent link">¶</a>"
 
     <div id="actor" />Creates collections for each actor found in the library based on given criteria.
