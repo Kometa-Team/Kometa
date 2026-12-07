@@ -83,7 +83,7 @@ num2words==0.5.14
     # via kometa
 oauthlib==4.0.1
     # via requests-oauthlib
-packaging==26.3
+packaging==26.4
     # via kometa
 pathvalidate==3.3.1
     # via kometa
