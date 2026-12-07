@@ -634,6 +634,45 @@ def test_geographic_other_collections_use_distinct_translation_keys(library_type
     assert len(set(keys)) == 3
 
 
+# Poster file names in Kometa-Team/Default-Images/playlist; add a new playlist's poster here (#3995).
+DEFAULT_IMAGES_PLAYLIST_POSTERS = {
+    "Alien & Predator (Timeline Order).jpg",
+    "Arrowverse (Timeline Order).jpg",
+    "Babylon 5 (Timeline Order).jpg",
+    "Battlestar Galactica (Proper Viewing Order).jpg",
+    "Battlestar Galactica (Timeline Order).jpg",
+    "DC Animated Universe (Timeline Order).jpg",
+    "Dragon Ball (Timeline Order).jpg",
+    "Marvel Cinematic Universe (Timeline Order).jpg",
+    "Middle-earth (Timeline Order).jpg",
+    "Mobile Suit Gundam (Timeline Order).jpg",
+    "Pok\u00e9mon (Timeline Order).jpg",
+    "Star Trek (Timeline Order).jpg",
+    "Star Wars (Timeline Order).jpg",
+    "Star Wars The Clone Wars (Timeline Order).jpg",
+    "Stargate (Timeline Order).jpg",
+    "Sword Art Online (Timeline Order).jpg",
+    "The Walking Dead Universe (Timeline Order).jpg",
+    "X-Men (Timeline Order).jpg",
+}
+
+
+def test_default_playlist_posters_are_files_in_default_images():
+    from urllib.parse import unquote
+
+    with (Path(__file__).resolve().parents[1] / "defaults" / "playlist.yml").open(encoding="utf-8") as handle:
+        data = YAML(typ="safe").load(handle)
+    df = make_datafile(data_type="Playlist", templates={"playlist": (data["templates"]["playlist"], {})})
+    missing = {}
+    for name, definition in data["playlists"].items():
+        call = {**definition["template"][0], **definition["variables"]}
+        result = df.apply_template(name, name, {}, [call], {})
+        poster = unquote(result["url_poster"].rsplit("/", 1)[1])
+        if poster not in DEFAULT_IMAGES_PLAYLIST_POSTERS:
+            missing[name] = poster
+    assert not missing
+
+
 @pytest.mark.parametrize("server_type", ["silo", "jellyfin", "emby", "plex"])
 @pytest.mark.parametrize("limit", [None, 25])
 def test_seasonal_template_uses_list_driven_collections_on_silo(server_type, limit, monkeypatch):

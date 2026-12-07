@@ -446,6 +446,15 @@ class TestAddTmdbExisting:
         radarr.add_tmdb([550])
         assert [(edit["quality_profile"], edit["monitored"]) for edit in api.sent("edit_multiple_movies")] == expected
 
+    # The total counts movies already in Radarr and movies skipped because the cache has them.
+    @pytest.mark.parametrize(("in_radarr", "cached"), [([550, 603], []), ([550], [603]), ([], [550, 603])])
+    def test_the_already_exist_total_is_plural_for_two_movies(self, make_radarr, logger, in_radarr, cached):
+        radarr, api = make_radarr(cache=FakeAddsCache(cached=cached))
+        api.movies = [movie(tmdb_id, f"Movie {tmdb_id}") for tmdb_id in in_radarr]
+        assert radarr.add_tmdb([550, 603]) == []
+        assert api.sent("get_movie") == []
+        assert "2 Movies already exist in Radarr" in logger.info_messages
+
     def test_movies_radarr_reports_as_existing_while_adding_are_handled_the_same(self, make_radarr):
         fight_club = movie(550, "Fight Club", monitored=False)
         radarr, api = make_radarr(monitor_existing=True)

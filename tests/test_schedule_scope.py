@@ -1,8 +1,11 @@
 from types import SimpleNamespace
 
+import pytest
+
 import modules.builder  # noqa: F401 - pre-import breaks the plex/meta circular import
 from modules.library import Library
 from modules.plex import Plex
+from modules.util import Failed
 
 
 def test_schedule_scope_includes_seasons_and_episodes_of_selected_show():
@@ -27,6 +30,22 @@ def test_scoped_plex_all_episodes_loads_only_selected_show_episodes(monkeypatch)
     )
 
     assert Plex.get_rating_keys(library, "plex_all", "episode") == [(101, "ratingKey"), (102, "ratingKey")]
+
+
+def test_plex_all_with_nothing_in_schedule_scope_returns_empty(monkeypatch):
+    # #3982: an empty scope (diff with nothing new) is expected, so it must not surface as a Plex error
+    monkeypatch.setitem(Plex.get_rating_keys.__globals__, "logger", SimpleNamespace(info=lambda *_: None))
+    library = SimpleNamespace(has_schedule_scope=True, schedule_mode="diff", is_show=False, get_all=lambda **_: [])
+
+    assert Plex.get_rating_keys(library, "plex_all", "movie") == []
+
+
+def test_plex_all_on_an_empty_unscoped_library_still_fails(monkeypatch):
+    monkeypatch.setitem(Plex.get_rating_keys.__globals__, "logger", SimpleNamespace(info=lambda *_: None))
+    library = SimpleNamespace(has_schedule_scope=False, is_show=False, get_all=lambda **_: [])
+
+    with pytest.raises(Failed, match="No Items found in Plex"):
+        Plex.get_rating_keys(library, "plex_all", "movie")
 
 
 def test_index_schedule_uses_sort_title():
