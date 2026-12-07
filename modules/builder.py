@@ -6706,16 +6706,16 @@ class CollectionBuilder:
         if self.music_playlist_smart:
             logger.info("Plex manages the order of smart playlist results")
             return
+        found_items = self.found_items
+        if not isinstance(self.custom_sort, list) and any(method in (*spotify_chart.builders, *apple_chart.builders) for method, _ in self.builders) and self.details.get("collection_order") in ("custom", "custom.desc"):
+            # Chart builders don't return items in rank order, so put them in chart order before any server sorts them.
+            found_items = sorted(found_items, key=lambda item: self.spotify_chart_order.get(item.ratingKey, float("inf")))
         native_sort = getattr(self.library, "sort_collection_items", None)
         if not self.playlist and callable(native_sort):
-            native_sort(self.obj, self.found_items, self.custom_sort)
+            native_sort(self.obj, found_items, self.custom_sort)
             return
         if not isinstance(self.custom_sort, list):
-            items = self.found_items
-            if any(method in (*spotify_chart.builders, *apple_chart.builders) for method, _ in self.builders) and self.details.get("collection_order") in ("custom", "custom.desc"):
-                items = sorted(items, key=lambda item: self.spotify_chart_order.get(item.ratingKey, float("inf")))
-            elif self.custom_sort == "custom.desc":
-                items = items[::-1]
+            items = found_items[::-1] if self.custom_sort == "custom.desc" else found_items
         else:
             plex_search = {"sort_by": self.custom_sort}
             if self.builder_level in ["season", "episode"]:
