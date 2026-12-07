@@ -1414,6 +1414,49 @@ class TestSortCollection:
 
         assert server_order == [*items, extra]
 
+    def _chart_builder(self, library, order, items):
+        # Found in the order the library returned them, ranked 3, 1, 2 on the chart.
+        return make_builder(
+            obj=MagicMock(),
+            library=library,
+            custom_sort=order,
+            details={"collection_order": order},
+            builders=[("spotify_chart", {})],
+            spotify_chart_order={items[0].ratingKey: 3, items[1].ratingKey: 1, items[2].ratingKey: 2},
+            found_items=items,
+            items=list(items),
+        )
+
+    @pytest.mark.parametrize("order", ["custom", "custom.desc"])
+    def test_chart_collections_reach_a_native_sort_in_chart_order(self, monkeypatch, order):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        items = self._items(3)
+        library = self._library()
+
+        self._chart_builder(library, order, items).sort_collection()
+
+        library.sort_collection_items.assert_called_once()
+        _obj, sorted_items, passed_order = library.sort_collection_items.call_args.args
+        assert [item.ratingKey for item in sorted_items] == [2, 3, 1]
+        assert passed_order == order, "the native sort applies custom.desc itself"
+
+    @pytest.mark.parametrize(("order", "expected"), [("custom", [2, 3, 1]), ("custom.desc", [1, 3, 2])])
+    def test_chart_collections_on_plex_are_moved_into_chart_order(self, monkeypatch, order, expected):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        items = self._items(3)
+        server_order = list(items)
+
+        def move(_obj, item, after):
+            server_order.remove(item)
+            server_order.insert(0 if after is None else server_order.index(after) + 1, item)
+
+        library = self._library(move_side_effect=move)
+        library.sort_collection_items = None
+
+        self._chart_builder(library, order, items).sort_collection()
+
+        assert [item.ratingKey for item in server_order] == expected
+
     def test_does_not_reload_a_collection(self, monkeypatch):
         monkeypatch.setattr(builder_module, "logger", FakeLogger())
         collection = MagicMock()
