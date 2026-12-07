@@ -724,8 +724,7 @@ def test_metadata_update_uses_server_item_read_route(kind):
     assert session.calls[1]["json"] == {"Id": "558", "Name": "Star Trek", "Overview": "New"}
 
 
-@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
-@pytest.mark.parametrize("custom_sort", ["custom", "custom.desc", ["title.asc", "year.asc"]])
+@pytest.mark.parametrize("kind,custom_sort", [("emby", "custom"), ("emby", "custom.desc"), ("emby", ["title.asc", "year.asc"]), ("jellyfin", ["title.asc", "year.asc"])])
 def test_builder_skips_unsupported_collection_ordering(monkeypatch, kind, custom_sort):
     from modules import builder as builder_module
     from tests.factories import make_builder
@@ -2190,6 +2189,54 @@ def test_episode_duplicate_uses_child_sources_and_reuses_details(kind):
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_show_and_season_media_fields_match_their_episodes(kind):
+    def detail(identifier, series, season, width, height, video_range, audio, subtitle=None):
+        streams = [{"Type": "Video", "Width": width, "Height": height, "VideoRangeType": video_range}, {"Type": "Audio", "Language": audio}]
+        streams += [{"Type": "Subtitle", "Language": subtitle}] if subtitle else []
+        return {"Id": identifier, "Type": "Episode", "SeriesId": series, "SeasonId": season, "MediaSources": [{"Id": identifier, "MediaStreams": streams}]}
+
+    session = FakeSession(
+        [
+            FakeResponse(detail("hd", "show", "season-one", 1920, 1080, "SDR", "eng", "fra")),
+            FakeResponse(detail("dolby", "show", "season-two", 1280, 720, "DOVIWithHDR10", "jpn")),
+            FakeResponse(detail("sd", "other", "other-season", 720, 480, "SDR", "deu")),
+        ]
+    )
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    episodes = [
+        MediaBrowserItem({"Id": "hd", "Type": "Episode", "SeriesId": "show", "SeasonId": "season-one"}, library),
+        MediaBrowserItem({"Id": "dolby", "Type": "Episode", "SeriesId": "show", "SeasonId": "season-two"}, library),
+        MediaBrowserItem({"Id": "sd", "Type": "Episode", "SeriesId": "other", "SeasonId": "other-season"}, library),
+    ]
+    library.get_all = MagicMock(return_value=episodes)
+
+    def matches(definition, item_type, key):
+        return browser_module.compile_selector(definition)(library._search_metadata(MediaBrowserItem({"Id": key, "Type": item_type}, library)))
+
+    assert matches({"resolution": "1080p"}, "Series", "show")
+    assert matches({"resolution": "720p"}, "Series", "show")
+    assert not matches({"resolution": "480p"}, "Series", "show")
+    assert matches({"hdr": True}, "Series", "show")
+    assert matches({"has_dolby_vision": True}, "Series", "show")
+    assert matches({"resolution": "1080p"}, "Season", "season-one")
+    assert not matches({"resolution": "720p"}, "Season", "season-one")
+    assert not matches({"hdr": True}, "Season", "season-one")
+    assert matches({"has_dolby_vision": True}, "Season", "season-two")
+    assert matches({"resolution.regex": "1080"}, "Series", "show")
+    assert matches({"audio_language": "eng"}, "Series", "show")
+    assert matches({"audio_language": "jpn"}, "Series", "show")
+    assert not matches({"audio_language": "deu"}, "Series", "show")
+    assert matches({"subtitle_language": "fra"}, "Series", "show")
+    assert not matches({"subtitle_language": "jpn"}, "Series", "show")
+    assert matches({"audio_language": "jpn"}, "Season", "season-two")
+    assert not matches({"audio_language": "jpn"}, "Season", "season-one")
+    assert matches({"resolution": "480p"}, "Series", "other")
+    assert not matches({"hdr": True}, "Series", "other")
+    assert not matches({"resolution": "1080p"}, "Series", "empty")
+    assert len(session.calls) == 3
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 def test_overlay_writes_preserve_episode_catalog_across_restart(tmp_path, monkeypatch, kind):
     library, session = _persistent_browser_library(tmp_path, monkeypatch, kind, [FakeResponse({}, status_code=204), FakeResponse({}, status_code=204)])
     cache, scope = library._persistent_catalog_cache()
@@ -2906,3 +2953,137 @@ def test_emby_collection_created_with_members_joins_the_loaded_catalog():
     assert library.get_collection("Star Trek Stuff").ratingKey == "col-2"
     assert len(session.calls) == 3
     assert session.responses == []
+
+
+class FakeOrderedCollectionClient:
+    """A Jellyfin collection as the server keeps it: added members go to the end and removal keeps the rest in place.
+
+    With ``keeps_order=False`` it behaves like a server that ignores DisplayOrder "Default" and always sorts by ID.
+    """
+
+    def __init__(self, members, display_order="PremiereDate", keeps_order=True, fail_add=False):
+        self.members = list(members)
+        self.display_order = display_order
+        self.keeps_order = keeps_order
+        self.fail_add = fail_add
+        self.calls = []
+
+    def update_item(self, item_id, fields, current=None):
+        self.calls.append(("update", dict(fields)))
+        self.display_order = fields.get("DisplayOrder", self.display_order)
+        return {"Id": item_id, "DisplayOrder": self.display_order}
+
+    def items(self, params, **kwargs):
+        self.calls.append(("items", params.get("parentId")))
+        members = self.members if self.keeps_order and self.display_order == "Default" else sorted(self.members)
+        return [{"Id": key} for key in members]
+
+    def remove_collection_items(self, collection_id, item_ids):
+        self.calls.append(("remove", list(item_ids)))
+        self.members = [key for key in self.members if key not in set(item_ids)]
+
+    def add_collection_items(self, collection_id, item_ids):
+        self.calls.append(("add", list(item_ids)))
+        if self.fail_add:
+            raise Failed("POST /Collections/col-1/Items failed: 500")
+        self.members.extend(key for key in item_ids if key not in self.members)
+
+
+def _ordered_collection(library, display_order="PremiereDate"):
+    return library._wrap_collection({"Id": "col-1", "Name": "Ordered", "Type": "BoxSet", "DisplayOrder": display_order})
+
+
+def _items(library, *keys):
+    return [MediaBrowserItem({"Id": key, "Name": key, "Type": "Movie"}, library) for key in keys]
+
+
+@pytest.mark.parametrize(
+    "current,desired,moved",
+    [
+        (["a", "b", "c"], ["a", "b", "c"], []),
+        (["c", "b", "a"], ["a", "b", "c"], ["b", "c"]),
+        (["b", "a", "c", "d"], ["a", "b", "c", "d"], ["b", "c", "d"]),
+        (["a", "b", "d", "c"], ["a", "b", "c", "d"], ["d"]),
+        (["d", "a", "b", "c"], ["a", "b", "c", "d"], ["d"]),
+        ([], [], []),
+    ],
+)
+def test_members_to_move_keeps_the_longest_ordered_leading_run(current, desired, moved):
+    assert browser_module._members_to_move(current, desired) == moved
+    # Removing the moved members and adding them back at the end gives the desired order.
+    assert [key for key in current if key not in moved] + moved == desired
+
+
+@pytest.mark.parametrize("order,expected,moved", [("custom", ["4", "1", "3", "2"], ["1", "3", "2"]), ("custom.asc", ["4", "1", "3", "2"], ["1", "3", "2"]), ("custom.desc", ["2", "3", "1", "4"], ["1", "4"])])
+def test_jellyfin_custom_order_reorders_by_remove_and_add(monkeypatch, order, expected, moved):
+    logger = FakeLogger()
+    monkeypatch.setattr(browser_module, "logger", logger)
+    client = FakeOrderedCollectionClient(["1", "2", "3", "4"])
+    library = _library(client)
+    collection = _ordered_collection(library)
+    library.sort_collection_items(collection, _items(library, "4", "1", "3", "2"), order)
+    assert client.members == expected
+    assert client.display_order == "Default"
+    assert collection.data["DisplayOrder"] == "Default"
+    assert collection.collectionSort == 2
+    assert [call for call in client.calls if call[0] in ("remove", "add")] == [("remove", moved), ("add", moved)]
+    assert logger.warning_messages == []
+
+
+def test_jellyfin_custom_order_makes_no_changes_when_already_ordered(monkeypatch):
+    monkeypatch.setattr(browser_module, "logger", FakeLogger())
+    client = FakeOrderedCollectionClient(["1", "2", "3"], display_order="Default")
+    library = _library(client)
+    library.sort_collection_items(_ordered_collection(library, "Default"), _items(library, "1", "2", "3"), "custom")
+    assert client.calls == [("items", "col-1")]
+
+
+def test_jellyfin_custom_order_keeps_members_the_run_did_not_return(monkeypatch):
+    monkeypatch.setattr(browser_module, "logger", FakeLogger())
+    # "x" stays from an earlier append-mode run; "z" was found this run but isn't in the collection, so it isn't added.
+    client = FakeOrderedCollectionClient(["x", "1", "2"], display_order="Default")
+    library = _library(client)
+    library.sort_collection_items(_ordered_collection(library, "Default"), _items(library, "2", "z", "1", "2"), "custom")
+    assert client.members == ["2", "1", "x"]
+
+
+def test_jellyfin_custom_order_warns_when_the_server_does_not_keep_it(monkeypatch):
+    logger = FakeLogger()
+    monkeypatch.setattr(browser_module, "logger", logger)
+    client = FakeOrderedCollectionClient(["1", "2", "3"], keeps_order=False)
+    library = _library(client)
+    library.sort_collection_items(_ordered_collection(library), _items(library, "3", "2", "1"), "custom")
+    assert len(logger.warning_messages) == 1
+    assert "needs Jellyfin 10.11.5 or later" in logger.warning_messages[0]
+
+
+def test_jellyfin_custom_order_reports_members_it_could_not_add_back(monkeypatch):
+    monkeypatch.setattr(browser_module, "logger", FakeLogger())
+    client = FakeOrderedCollectionClient(["1", "2", "3"], display_order="Default", fail_add=True)
+    library = _library(client)
+    with pytest.raises(Failed, match="2 items were removed from Ordered to reorder it and could not be added back"):
+        library.sort_collection_items(_ordered_collection(library, "Default"), _items(library, "3", "1", "2"), "custom")
+
+
+def test_jellyfin_custom_order_skips_during_a_metadata_batch(monkeypatch):
+    logger = FakeLogger()
+    monkeypatch.setattr(browser_module, "logger", logger)
+    client = FakeOrderedCollectionClient(["1", "2"])
+    client._metadata_write_queue = {}
+    library = _library(client)
+    library.sort_collection_items(_ordered_collection(library), _items(library, "2", "1"), "custom")
+    assert client.calls == []
+    assert "metadata update batch" in logger.warning_messages[0]
+
+
+def test_jellyfin_custom_order_runs_through_builder(monkeypatch):
+    from modules import builder as builder_module
+    from tests.factories import make_builder
+
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    monkeypatch.setattr(browser_module, "logger", FakeLogger())
+    client = FakeOrderedCollectionClient(["1", "2", "3"])
+    library = _library(client)
+    builder = make_builder(library=library, obj=_ordered_collection(library), custom_sort="custom", found_items=_items(library, "3", "1", "2"))
+    builder.sort_collection()
+    assert client.members == ["3", "1", "2"]

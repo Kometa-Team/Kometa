@@ -185,7 +185,7 @@ class Radarr:
             if len(skipped) > 0:
                 logger.info(f"Skipped In Cache: {skipped}")
             logger.info("")
-            logger.info(f"{len(exists) + len(skipped)} Movie{'s' if len(skipped) > 1 else ''} already exist in Radarr")
+            logger.info(f"{len(exists) + len(skipped)} Movie{'s' if len(exists) + len(skipped) > 1 else ''} already exist in Radarr")
 
         if len(mismatched) > 0:
             logger.info("")

@@ -545,3 +545,59 @@ def test_compile_large_overlay_does_not_scan_ordered_key_list(monkeypatch):
 
     assert list(properties["Large"].keys) == list(range(count))
     assert list(key_to_overlays) == list(range(count))
+
+
+class TestOverlayText:
+    """_overlay_text returns the text an overlay shows, which the render decision compares with the saved text."""
+
+    @pytest.fixture(autouse=True)
+    def _logger(self, monkeypatch):
+        monkeypatch.setattr("modules.overlays.logger", FakeLogger())
+
+    @staticmethod
+    def _overlays(rating=None, error=None):
+        library = MagicMock()
+        if error:
+            library.fetch_overlay_value.side_effect = error
+        else:
+            library.fetch_overlay_value.return_value = rating
+        return make_overlays(library=library)
+
+    @pytest.mark.parametrize("rating", [6.751, 6.758, 6.7])
+    def test_rating_changes_below_the_shown_precision_give_the_same_text(self, rating):
+        text_overlay = SimpleNamespace(name="text(<<tmdb_rating%>>%)", level="movie")
+        assert self._overlays(rating)._overlay_text(SimpleNamespace(), "Movie", text_overlay) == "67%"
+
+    def test_rating_change_that_shows_gives_new_text(self):
+        text_overlay = SimpleNamespace(name="text(<<imdb_rating>>)", level="movie")
+        assert self._overlays(7.3)._overlay_text(SimpleNamespace(), "Movie", text_overlay) == "7.3"
+        assert self._overlays(7.4)._overlay_text(SimpleNamespace(), "Movie", text_overlay) == "7.4"
+
+    def test_missing_rating_fails(self):
+        text_overlay = SimpleNamespace(name="text(<<mdb_tomatoes_rating%>>%)", level="movie")
+        with pytest.raises(Failed, match="No 'mdb_tomatoes_rating' found for 'Movie'"):
+            self._overlays(None)._overlay_text(SimpleNamespace(), "Movie", text_overlay)
+
+    def test_rating_lookup_error_fails(self):
+        text_overlay = SimpleNamespace(name="text(<<tmdb_rating>>)", level="movie")
+        with pytest.raises(Failed):
+            self._overlays(error=Failed("TMDb Error"))._overlay_text(SimpleNamespace(), "Movie", text_overlay)
+
+    def test_plex_attribute(self):
+        text_overlay = SimpleNamespace(name="text(<<user_rating>>/10)", level="movie")
+        assert self._overlays()._overlay_text(SimpleNamespace(userRating=6.4), "Movie", text_overlay) == "6.4/10"
+
+    def test_missing_plex_attribute_fails(self):
+        text_overlay = SimpleNamespace(name="text(<<user_rating>>)", level="movie")
+        with pytest.raises(Failed):
+            self._overlays()._overlay_text(SimpleNamespace(userRating=None), "Movie", text_overlay)
+
+    def test_static_text(self):
+        text_overlay = SimpleNamespace(name="text(EN)", level="movie")
+        assert self._overlays()._overlay_text(SimpleNamespace(), "Movie", text_overlay) == "EN"
+
+    def test_values_are_not_written_to_the_value_cache(self):
+        overlays = self._overlays(7.3)
+        text_overlay = SimpleNamespace(name="text(<<runtime>> min <<imdb_rating>>)", level="movie")
+        assert overlays._overlay_text(SimpleNamespace(duration=5_400_000), "Movie", text_overlay) == "90 min 7.3"
+        overlays.cache.update_overlay_value_cache.assert_not_called()

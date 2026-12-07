@@ -147,9 +147,13 @@ Emby collections are created with the builder's initial members. New blank colle
 
 Emby tags are read from `TagItems` when needed and tag edits include both `Tags` and `TagItems`. Overlay removal discovers items through the `Overlay` tag and local original-poster backups, so originals saved before tag tracking was fixed can still be restored. Keep the library's original-poster backup directory until removal completes.
 
+### Collection order
+
 `collection_order: release` and `alpha` apply the native `DisplayOrder` field on both Jellyfin and Emby. Ascending `release.asc` and `title.asc` expressions are also supported. Jellyfin additionally supports ascending `added`, `year`, `duration`, and `content_rating` expressions. Existing metadata is preserved, and matching display orders are not rewritten. Client browsing preferences may override this default.
 
-Exact external-list ordering (`custom`/`custom.desc`), descending sort defaults, and multiple sort fields are not currently applied by this adapter. Kometa warns and retains the server's display order; membership and item sort titles are not changed to approximate unsupported ordering. Collection metadata and artwork updates still apply.
+On Jellyfin 10.11.5 or later, `collection_order: custom` and `custom.desc` put a collection's items in the order the builders returned them. Kometa sets the collection's display order to `Default`, which shows items in the order they were added. Jellyfin can't move an item within a collection, so Kometa removes the items that are out of place and adds them back in order. While that runs, those items are briefly missing from the collection. A collection already in order is left alone. Items in the collection that this run didn't return, such as earlier `append` results or another library's items in a shared collection, go after the ordered items. If the server doesn't keep the order, Kometa logs a warning.
+
+Emby doesn't support `custom` or `custom.desc`. Descending sort defaults and multiple sort fields aren't supported on either server. In those cases Kometa warns and keeps the server's display order; it doesn't change membership or sort titles to imitate the order. Collection metadata and artwork updates still apply.
 
 Supported `plex_search` overlay expressions are evaluated locally against item and media-source metadata. Nested `all`/`any` groups support title, year, resolution, edition, filepath, HDR, Dolby Vision, genre, studio, and country selectors. String fields support regex and basic text comparisons. Resolution is derived from video-stream dimensions, including cropped 4K video; HDR/Dolby Vision use the available video-range and Dolby Vision profile fields. Details are reused within a run. Missing metadata does not match, including negative filters. Edition matching requires an explicit `EditionName`; it is not inferred from a version's display name. Unsupported fields, sort/limit/type options, and modifiers report errors. This adds selector matching, not blanket compatibility with every Plex overlay definition or rendering feature.
 
@@ -178,6 +182,8 @@ TV libraries accept `smart_filter` scopes `episodes` and `seasons` (and singular
 The compatibility builder `plex_all: true` selects all items at the configured movie, show, season, or episode level using the native catalog cache. Selecting all items does not itself load media details for every item; filters and overlays obtain details when needed. Silo supports the same builder levels.
 
 The `episode_duplicate` local search field checks whether episodes have multiple media sources. Show and season searches evaluate their child episodes, reusing the shared episode catalog and detail cache. Missing source data is loaded before checking; partial catalog records are not assumed to be single versions.
+
+The `resolution`, `hdr`, `has_dolby_vision`, `audio_language` and `subtitle_language` local search fields on show and season items match when any of their episodes does, so the default resolution and language overlays apply to shows and seasons. Episode details load once and are reused from the shared cache.
 
 Use `jellyfin_all: true`, `emby_all: true`, or `silo_all: true` for the corresponding server. These builders mirror `plex_all: true` at movie, show, season, and episode levels, including overlays. Each native name requires its matching server type; `plex_all` remains compatible across servers.
 
