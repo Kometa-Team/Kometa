@@ -28,7 +28,7 @@ pyyaml==6.0.4
     #   zensical
 tomli==2.5.0
     # via zensical
-wcmatch==12.0.4
+wcmatch==13.0
     # via kometa-docs-include
 zensical==0.1.5
     # via kometa-docs-include
