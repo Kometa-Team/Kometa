@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Radarr's add summary now pluralizes on the total it reports: `2 Movies already exist in Radarr`. Before, it went by the number of movies skipped because they were in the cache, so two movies already in Radarr logged `2 Movie already exist in Radarr`.
 - The `streaming` overlay default now finds Prime Video when `region` is not set. It used provider ID 119 instead of 9 for the default region `US`, so Prime Video found nothing.
 - `spotify_chart`, `apple_chart` and `itunes_chart` collections with `collection_order: custom` on Silo are now in chart-rank order. Before, Silo got the items in the order the library returned them. With `collection_order: custom.desc`, chart collections are now in reverse chart order on every server. Before, Plex ignored `custom.desc` for charts and used chart order.
 - Rotten Tomatoes critic scores shown with Plex's Certified Fresh icon (`rottentomatoes://image.rating.certified`) are now read as critic scores (`plex_tomatoes`). Before, Kometa read them as audience scores, so `plex_tomatoes` was empty for Certified Fresh items. Kometa now uses the critic or audience type Plex stores with each rating, and falls back to the icon when there is none.
