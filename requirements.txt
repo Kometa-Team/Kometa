@@ -53,7 +53,7 @@ httpcore==1.0.9
     # via httpx
 httpcore2==2.16.2 ; sys_platform != 'emscripten'
     # via httpx2
-httpx==0.28.1
+httpx==0.29.0
     # via serializd-py
 httpx2==2.16.2
     # via pylast
