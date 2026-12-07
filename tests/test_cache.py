@@ -96,6 +96,7 @@ class TestInit:
             "mal_data4",
             "tmdb_movie_data2",
             "tmdb_show_data4",
+            "tmdb_content_rating",
             "image_maps",
             "radarr_adds",
             "sonarr_adds",

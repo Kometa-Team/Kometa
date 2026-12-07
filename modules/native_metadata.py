@@ -31,6 +31,20 @@ IMAGE_OPERATIONS = ("mass_poster_update", "mass_background_update", "mass_logo_u
 SCALAR_OPERATIONS = ("mass_genre_update", "mass_content_rating_update", "mass_original_title_update", "mass_studio_update", "mass_originally_available_update", "mass_added_at_update")
 
 
+def browser_content_rating(rating):
+    """Returns a classification in the form Emby and Jellyfin store it: "gb/15" becomes "GB-15" and the German "de/16" becomes "FSK-16".
+
+    The reverse of mediabrowser.plex_content_rating(). US ratings such as "PG-13" and values without a country are returned unchanged.
+    """
+    if not isinstance(rating, str):
+        return rating
+    country, separator, value = rating.strip().partition("/")
+    if not separator or len(country) != 2 or not country.isalpha() or not value:
+        return rating
+    # Jellyfin's TMDb provider stores German ratings as "FSK-16", and Jellyfin only resolves "DE-16" when the library country is Germany
+    return f"FSK-{value}" if country.upper() == "DE" else f"{country.upper()}-{value}"
+
+
 def is_native(library):
     return getattr(getattr(library, "server", None), "type_name", None) in ("silo", "jellyfin", "emby")
 

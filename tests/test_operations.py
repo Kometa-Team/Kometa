@@ -10,7 +10,7 @@ Fix: use self.library.collection_names (pre-populated from YAML before the run_o
 
 from collections import Counter
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from plexapi.video import Episode, Season
@@ -1529,3 +1529,86 @@ def test_browser_operation_flush_combines_requests_across_attribute_groups(monke
     assert session.calls[0]["json"]["CriticRating"] == 75
     assert session.calls[0]["json"]["OfficialRating"] == "PG-13"
     assert session.calls[0]["json"]["Overview"] == "Keep"
+
+
+class TestTMDbContentRating:
+    def _run(self, config, is_movie=True, sources=("tmdb", "PG-13"), server_type="plex", content_rating=None):
+        item = make_mass_edit_item(1, "Movie A", content_rating=content_rating)
+        library = make_mass_edit_library([item], mass_content_rating_update=list(sources))
+        library.server = SimpleNamespace(type_name=server_type)
+        library.is_movie = is_movie
+        library.is_show = not is_movie
+        library.get_ids.return_value = (603, None, "tt0133093")
+        Operations(config=config, library=library).run_operations()
+        return library
+
+    def test_uses_the_tmdb_certification(self):
+        config = MagicMock()
+        config.TMDb.get_item.return_value = SimpleNamespace(tmdb_id=603)
+        config.TMDb.get_content_rating.return_value = "de/16"
+
+        library = self._run(config)
+
+        config.TMDb.get_content_rating.assert_called_once_with(603, True)
+        library.Plex.editField.assert_called_once_with("contentRating", "de/16")
+
+    def test_passes_the_library_type_for_shows(self):
+        config = MagicMock()
+        config.TMDb.get_item.return_value = SimpleNamespace(tmdb_id=1399)
+        config.TMDb.get_content_rating.return_value = "de/16"
+
+        self._run(config, is_movie=False)
+
+        config.TMDb.get_content_rating.assert_called_once_with(1399, False)
+
+    def test_falls_back_to_the_next_source_without_a_certification(self):
+        config = MagicMock()
+        config.TMDb.get_item.return_value = SimpleNamespace(tmdb_id=603)
+        config.TMDb.get_content_rating.return_value = None
+
+        library = self._run(config)
+
+        library.Plex.editField.assert_called_once_with("contentRating", "PG-13")
+
+    def test_falls_back_to_the_next_source_when_tmdb_fails(self):
+        ops_module.logger.reset_mock()
+        config = MagicMock()
+        config.TMDb.get_item.return_value = SimpleNamespace(tmdb_id=603)
+        config.TMDb.get_content_rating.side_effect = ops_module.Failed("TMDb Error: No Movie found for TMDb ID 603")
+
+        library = self._run(config)
+
+        library.Plex.editField.assert_called_once_with("contentRating", "PG-13")
+        ops_module.logger.error.assert_any_call("TMDb Error: No Movie found for TMDb ID 603")
+
+    def test_keeps_the_current_rating_when_tmdb_is_unavailable(self):
+        ops_module.logger.reset_mock()
+        config = MagicMock()
+        config.TMDb.get_item.return_value = SimpleNamespace(tmdb_id=603)
+        config.TMDb.get_content_rating.side_effect = ops_module.ServiceError("TMDb Error: Service unavailable after 6 attempts")
+
+        library = self._run(config)
+
+        library.Plex.editField.assert_not_called()
+        ops_module.logger.error.assert_any_call("TMDb Error: Service unavailable after 6 attempts")
+
+    @pytest.mark.parametrize("server_type, expected", [("plex", "de/16"), ("silo", "de/16"), ("jellyfin", "FSK-16"), ("emby", "FSK-16")])
+    def test_writes_the_country_form_the_server_uses(self, server_type, expected):
+        config = MagicMock()
+        config.TMDb.get_item.return_value = SimpleNamespace(tmdb_id=603)
+        config.TMDb.get_content_rating.return_value = "de/16"
+
+        with patch.object(ops_module, "is_native", return_value=False):
+            library = self._run(config, server_type=server_type)
+
+        library.Plex.editField.assert_called_once_with("contentRating", expected)
+
+    def test_unchanged_emby_rating_is_not_rewritten(self):
+        config = MagicMock()
+        config.TMDb.get_item.return_value = SimpleNamespace(tmdb_id=603)
+        config.TMDb.get_content_rating.return_value = "de/16"
+
+        with patch.object(ops_module, "is_native", return_value=False):
+            library = self._run(config, server_type="emby", content_rating="FSK-16")
+
+        library.Plex.editField.assert_not_called()

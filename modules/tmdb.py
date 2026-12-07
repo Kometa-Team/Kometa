@@ -165,6 +165,10 @@ discover_dates = ["primary_release_date", "release_date", "air_date", "first_air
 date_methods = [f"{f}{m}" for f in discover_dates for m in modifiers]
 discover_numbers = ["vote_average"]
 discover_special = ["region", "sort_by", "certification_country", "certification", "certification.lte", "certification.gte", "watch_region", "with_watch_monetization_types", "with_status", "limit", "with_type"]
+# TMDb release types (1 Premiere, 2 Theatrical (limited), 3 Theatrical, 4 Digital, 5 Physical, 6 TV),
+# in the order a movie certification is taken from: theatrical releases first, then the earliest release of a type.
+# Later physical releases are often rated higher because of their bonus material.
+certification_release_types = [3, 2, 1, 4, 5, 6]
 discover_all = discover_special + discover_strings + discover_years + discover_booleans + date_methods + [f"{f}{m}" for f in discover_ints for m in modifiers] + [f"{f}{m}" for f in discover_numbers for m in modifiers]
 discover_monetization_types = ["flatrate", "free", "ads", "rent", "buy"]
 discover_types = {"Documentary": "documentary", "News": "news", "Miniseries": "miniseries", "Reality": "reality", "Scripted": "scripted", "Talk Show": "talk_show", "Video": "video"}
@@ -190,6 +194,11 @@ class TMDbSeason:
 
     def __repr__(self):
         return f"{self.season_number}%:%{self.name}%:%{self.average}"
+
+
+def _certification_order(release):
+    rank = certification_release_types.index(release.type) if release.type in certification_release_types else len(certification_release_types)
+    return rank, release.release_date is None, str(release.release_date or "")
 
 
 def _is_transient_tmdb_exception(exception):
@@ -580,6 +589,50 @@ class TMDb:
         except TMDbException as e:
             _log_tmdb_exception(tmdb_id, e)
             raise TMDbException(f"TMDb Error: Unexpected Error with TMDb ID: {tmdb_id}: {e}")
+
+    @TMDB_RETRY
+    def get_show_content_ratings(self, tmdb_id):
+        """Returns the show's content ratings as ``(country, rating)`` pairs in TMDb's order.
+
+        A show can have several ratings for one country, which ``TVShow.content_ratings`` would collapse to the last one."""
+        try:
+            # tmdbapis has no public call that keeps every rating, so this uses its raw API wrapper (tmdbapis 1.3).
+            return [(r.get("iso_3166_1"), r.get("rating")) for r in self.TMDb._api.tv_get_content_ratings(tmdb_id).get("results", [])]
+        except TMDbNotFound as e:
+            raise Failed(f"TMDb Error: No Show found for TMDb ID {tmdb_id}: {e}")
+        except TMDbException as e:
+            _log_tmdb_exception(tmdb_id, e)
+            raise TMDbException(f"TMDb Error: Unexpected Error with TMDb ID: {tmdb_id}: {e}")
+
+    def _load_certification(self, tmdb_id, is_movie, region):
+        if is_movie:
+            certified = [r for r in self.get_movie_release_dates(tmdb_id).get(region, []) if r.certification and r.certification.strip()]
+            certified.sort(key=_certification_order)
+            return certified[0].certification.strip() if certified else None
+        # TMDb can list several ratings for one country without saying what each is for. The first is the one added first.
+        return next((rating.strip() for country, rating in self.get_show_content_ratings(tmdb_id) if country == region and rating and rating.strip()), None)
+
+    def get_content_rating(self, tmdb_id, is_movie):
+        """Return the certification for ``region`` (US if not set) as Plex stores it, or ``None``.
+
+        Plex stores US ratings as is (``PG-13``) and other countries with a country prefix (``de/12``).
+        Results, including "no certification", are cached for the TMDb cache expiration.
+        If TMDb is unavailable, an expired cached certification is used until it can be reloaded."""
+        region = self.region or "US"
+        certification, expired = self.cache.query_tmdb_content_rating(tmdb_id, is_movie, region, self.expiration) if self.cache else (None, None)
+        if certification is None or expired:
+            try:
+                loaded = self._load_certification(tmdb_id, is_movie, region)
+            except ServiceError:
+                if certification is None:
+                    raise
+            else:
+                certification = loaded
+                if self.cache:
+                    self.cache.update_tmdb_content_rating(expired, tmdb_id, is_movie, region, certification, self.expiration)
+        if not certification:
+            return None
+        return certification if region == "US" else f"{region.lower()}/{certification}"
 
     def get_show(self, tmdb_id, ignore_cache=False):
         return TMDbShow(self, tmdb_id, ignore_cache=ignore_cache)

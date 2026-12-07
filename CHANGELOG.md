@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add `tmdb` as a `mass_content_rating_update` source. It uses the TMDb certification for the TMDb `region` (`US` if not set), written as the media server stores it, for example `de/12` for Germany (`FSK-12` on Jellyfin and Emby). Combined with other sources, such as `[tmdb, mdb_commonsense]`, items without a TMDb certification keep using the next source. If TMDb is unavailable, the current rating is kept. Certifications are cached for the TMDb cache expiration.
 - Add Norwegian language ('no') to language overlay options, and clarification in tooltip about why it needs to be in quote marks
 - Honour `clean_bundles`, `empty_trash` and `optimize` on a `media_servers` entry with `type: plex`. They override the global `plex` block for libraries on that server; a library's own `plex` block still takes precedence. Before, they were silently ignored there.
 - Add a built-in People Poster renderer that recreates the BW, Diiivoy, Diiivoycolor, Rainier and Signature styles at 1000 × 1500 from a transparent person image, with bundled artwork and fonts, as groundwork for generating these posters locally instead of downloading them from the per-style People-Images repositories. Diiivoycolor and Rainier now always keep the subject's color. Adds the `fonttools` and `uharfbuzz` dependencies.
