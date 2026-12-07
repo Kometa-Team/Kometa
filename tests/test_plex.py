@@ -2458,3 +2458,17 @@ def test_get_ratings_sorts_rotten_tomatoes_critic_and_audience_scores(ratings, e
     assert result["plex_imdb"] == 8.7
     assert result["plex_tomatoes"] == expected_critic
     assert result["plex_tomatoesaudience"] == expected_audience
+
+
+class TestNoItemsFound:
+    def test_plex_builder_that_matches_nothing_raises_no_items_found(self, monkeypatch):
+        from modules.util import Failed, NoItemsFound
+
+        monkeypatch.setattr("modules.plex.logger", FakeLogger())
+        plex = Plex.__new__(Plex)
+        plex.get_all = MagicMock(return_value=[])
+
+        with pytest.raises(NoItemsFound, match="Plex Error: No Items found in Plex") as raised:
+            plex.get_rating_keys("plex_all", "movie")
+
+        assert isinstance(raised.value, Failed)

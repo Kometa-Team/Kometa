@@ -23,7 +23,7 @@ from modules.library import Library
 from modules.media_server import Capability, PlexMediaServer
 from modules.poster import ImageData
 from modules.request import parse_qs, quote_plus, urlparse
-from modules.util import Failed, LimitReached, MappingConvertError, OverlayError, PlexImageUploadError, ServiceError, filter_items
+from modules.util import Failed, LimitReached, MappingConvertError, NoItemsFound, OverlayError, PlexImageUploadError, ServiceError, filter_items
 
 logger = util.logger
 
@@ -2311,7 +2311,7 @@ class Plex(Library):
         else:
             raise Failed(f"Plex Error: Method {method} not supported")
         if not items and target_keys is None and not getattr(self, "has_schedule_scope", False):
-            raise Failed("Plex Error: No Items found in Plex")
+            raise NoItemsFound("Plex Error: No Items found in Plex")
         elif not items:
             logger.info("No target item matches search criteria" if target_keys is not None else f"No items in scope for schedule mode {self.schedule_mode}")
             return []
