@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added the `mdblist_user_lists` dynamic collection type, which creates a collection for each MDBList list owned by the given users, without listing each one. `me` includes the API key owner's private lists. It replaces the `trakt_user_lists` dynamic collection type removed with Trakt support.
 - Added the `mdblist_userlist` builder, which collects movies or shows from your MDBList watchlist, watched history, collection, ratings, or dropped shows, sorted by date added, release, title, or rating. It replaces the removed `trakt_userlist` builder.
 - Added the `mdblist_list_details` builder, which works like `mdblist_list` and also uses the first list's MDBList description as the collection summary. It replaces the removed `trakt_list_details` builder.
+- Jellyfin collections now support `collection_order: custom` and `custom.desc`, so a collection built from a list, such as a chart or an MDBList list, keeps the list's order. Before, Kometa warned that custom ordering wasn't supported and kept the release-date or alphabetical order Jellyfin was set to. This needs Jellyfin 10.11.5 or later. Emby still doesn't support it.
 
 ### Changed
 
@@ -37,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The cache now drops the old `mal_data3` and `overlay_special_text` tables on startup. A missing comma had joined their names, so neither was dropped.
+- The `streaming` overlay default now finds Prime Video when `region` is not set. It used provider ID 119 instead of 9 for the default region `US`, so Prime Video found nothing.
+- `spotify_chart`, `apple_chart` and `itunes_chart` collections with `collection_order: custom` on Silo are now in chart-rank order. Before, Silo got the items in the order the library returned them. With `collection_order: custom.desc`, chart collections are now in reverse chart order on every server. Before, Plex ignored `custom.desc` for charts and used chart order.
 - Rotten Tomatoes critic scores shown with Plex's Certified Fresh icon (`rottentomatoes://image.rating.certified`) are now read as critic scores (`plex_tomatoes`). Before, Kometa read them as audience scores, so `plex_tomatoes` was empty for Certified Fresh items. Kometa now uses the critic or audience type Plex stores with each rating, and falls back to the icon when there is none.
 - Items matched by a Plex custom metadata provider (Plex Media Server 1.43+, GUIDs starting with `tv.plex.agents.custom.`) now get their TVDb, TMDb and IMDb IDs from the item's external GUIDs, as items matched by the Plex agents do. Before, Kometa logged `Agent … not supported` and skipped them in every builder and operation that needs an ID.
 - Fix the `ratings` overlay default logging `Overlay Error: No builders were found` on every run when a rating slot uses `serializd` or `floppy`. Neither source has a "Top" badge, but the `Rating<n>Top` overlay was not skipped for them. It now is, as it already was for `tmdb`, `mal` and the other sources without a "Top" badge.

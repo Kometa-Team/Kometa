@@ -19,6 +19,7 @@ Use `jellyfin_all` for native all-item builders. Supported uses of `plex_all` an
 | Collection visibility and Plex collection modes | They have no native equivalent. Shared mass collection-mode settings warn and skip. |
 | Collection metadata providers | New collections are metadata-locked to prevent automatic franchise matches from replacing their names. Existing provider-renamed collections can be recovered only when the original boxset folder uniquely matches the requested name. |
 | Collection sort title | Uses the Jellyfin custom sort-name field. Client browsing preferences can override the configured display order. |
+| Custom collection order | On Jellyfin 10.11.5 or later, `collection_order: custom` and `custom.desc` are supported. Kometa reorders a collection by removing the items that are out of place and adding them back, so those items are briefly missing from the collection during a run. See [Collection order](jellyfin.md#collection-order). |
 | People, genre, country, and classification defaults | Discovery uses metadata populated on Jellyfin. Missing credits or classifications are not filled automatically by discovery. Enabling several classification-country defaults does not translate stored ratings. |
 | TV studio defaults | TV `studio` dynamic collections are skipped; use `network` for the values stored in show `Studios`. Movie studio defaults remain supported. |
 

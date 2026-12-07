@@ -44,6 +44,8 @@ ITEM_FIELDS = (
 )
 PAGE_SIZE = 200
 COLLECTION_BATCH_SIZE = 100
+# Jellyfin's DisplayOrder that leaves collection members in the order they were added (10.11.5 and later).
+CUSTOM_DISPLAY_ORDER = "Default"
 LOCAL_COLLECTION_SORTS = {"title": "SortName", "release": "PremiereDate", "added": "DateCreated", "year": "ProductionYear", "audience_rating": "CommunityRating", "critic_rating": "CriticRating"}
 IMAGE_TYPES = {"poster": "Primary", "background": "Backdrop", "backdrop": "Backdrop", "logo": "Logo", "banner": "Banner", "square_art": "Thumb"}
 CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
@@ -593,7 +595,7 @@ class MediaBrowserItem(NativeItemMetadata):
         self.childCount = self.data.get("ChildCount") or self.data.get("RecursiveItemCount") or 0
         self.smart = False
         self.collectionMode = -1
-        self.collectionSort = {"PremiereDate": 0, "SortName": 1}.get(self.data.get("DisplayOrder") or "", -1)
+        self.collectionSort = {"PremiereDate": 0, "SortName": 1, CUSTOM_DISPLAY_ORDER: 2}.get(self.data.get("DisplayOrder") or "", -1)
         self.locations = [source["Path"] for source in self.data.get("MediaSources") or [] if source.get("Path")] or ([self.data["Path"]] if self.data.get("Path") else [])
         self.posterUrl = self.library.find_poster_url(self)
         self.thumb = self.posterUrl
@@ -1761,7 +1763,42 @@ class MediaBrowser(Library):
             if self.collection_order_query(collection, order[0]):
                 logger.info(f"Collection display order updated: {order[0]}")
             return
+        if order in ("custom", "custom.asc", "custom.desc") and self.server.type_name == "jellyfin":
+            self._custom_order_collection(collection, items, reverse=order == "custom.desc")
+            return
         logger.warning(f"Collection Warning: Custom item ordering is not supported by {self.server.display_name}; keeping the server's display order")
+
+    def _collection_member_ids(self, collection):
+        rows = self.client.items({"parentId": collection.ratingKey, "recursive": "false", "fields": "ParentId", "enableUserData": "false"})
+        return list(dict.fromkeys(str(row["Id"]) for row in rows if row.get("Id")))
+
+    def _custom_order_collection(self, collection, items, reverse=False):
+        # Jellyfin keeps collection members in the order they were added and shows them that way when DisplayOrder is "Default".
+        # It has no endpoint to move a member, so members out of place are removed and added back, which appends them in order.
+        if getattr(self.client, "_metadata_write_queue", None) is not None:
+            logger.warning("Jellyfin Warning: Custom collection ordering can't run during a metadata update batch; keeping the server's display order")
+            return
+        if collection.data.get("DisplayOrder") != CUSTOM_DISPLAY_ORDER:
+            collection.apply(self.client.update_item(collection.ratingKey, {"DisplayOrder": CUSTOM_DISPLAY_ORDER}))
+            logger.info("Collection display order updated: custom")
+        current = self._collection_member_ids(collection)
+        members = set(current)
+        desired = [key for key in dict.fromkeys(str(item.ratingKey) for item in (list(reversed(items)) if reverse else items)) if key in members]
+        # Members this run didn't return (append mode, or another library's items in a shared collection) follow in their current order.
+        placed = set(desired)
+        desired.extend(key for key in current if key not in placed)
+        moved = _members_to_move(current, desired)
+        if not moved:
+            logger.info("Collection items are already in custom order")
+            return
+        logger.info(f"Moving {len(moved)} of {len(desired)} collection items to apply the custom order")
+        self.client.remove_collection_items(collection.ratingKey, moved)
+        try:
+            self.client.add_collection_items(collection.ratingKey, moved)
+        except Failed as error:
+            raise Failed(f"Jellyfin Error: {len(moved)} items were removed from {collection.title} to reorder it and could not be added back: {error}") from error
+        if self._collection_member_ids(collection) != desired:
+            logger.warning(f"Jellyfin Warning: The server didn't keep the custom order for {collection.title}; custom ordering needs Jellyfin 10.11.5 or later")
 
     def collection_visibility(self, collection):
         return {"library": True, "home": True, "shared": True}
@@ -1861,6 +1898,20 @@ def kometa_library_type(collection_type, product):
     if mapped is None:
         raise Failed(f"{product} Error: Library type '{collection_type}' is not movies or tvshows")
     return mapped
+
+
+def _members_to_move(current, desired):
+    """The members to remove and add back, in order, so a collection in ``current`` order ends up in ``desired`` order.
+
+    Added members go to the end, so only the longest leading run of ``desired`` that is already in order can stay; everything after it moves.
+    """
+    position = {key: index for index, key in enumerate(current)}
+    last = -1
+    for index, key in enumerate(desired):
+        if position[key] < last:
+            return desired[index:]
+        last = position[key]
+    return []
 
 
 def _path_id(value):
