@@ -2310,10 +2310,10 @@ class Plex(Library):
             logger.info(f"Processed {len(all_items)} {self.type}s")
         else:
             raise Failed(f"Plex Error: Method {method} not supported")
-        if not items and target_keys is None:
+        if not items and target_keys is None and not getattr(self, "has_schedule_scope", False):
             raise Failed("Plex Error: No Items found in Plex")
         elif not items:
-            logger.info("No target item matches search criteria")
+            logger.info("No target item matches search criteria" if target_keys is not None else f"No items in scope for schedule mode {self.schedule_mode}")
             return []
         return [(item.ratingKey, "ratingKey") for item in items]  # type: ignore[union-attr]
 
