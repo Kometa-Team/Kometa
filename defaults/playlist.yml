@@ -209,6 +209,7 @@ playlists:
       key: bsgto
     template:
       - name: playlist
+        url_poster_bsgto: https://raw.githubusercontent.com/Kometa-Team/Default-Images/master/playlist/Battlestar%20Galactica%20(Timeline%20Order).jpg
         summary_bsgto: The timeline order for Battlestar Galactica, this order is done so that the show can be watched in order of events and will not always make sense to new viewers. It is recommended to watch the proper viewing order first, then the timeline order for a more complete experience.
       - name: arr
 
