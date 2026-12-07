@@ -639,6 +639,7 @@ DEFAULT_IMAGES_PLAYLIST_POSTERS = {
     "Alien & Predator (Timeline Order).jpg",
     "Arrowverse (Timeline Order).jpg",
     "Babylon 5 (Timeline Order).jpg",
+    "Battlestar Galactica (Proper Viewing Order).jpg",
     "Battlestar Galactica (Timeline Order).jpg",
     "DC Animated Universe (Timeline Order).jpg",
     "Dragon Ball (Timeline Order).jpg",

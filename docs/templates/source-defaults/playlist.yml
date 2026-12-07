@@ -22,6 +22,8 @@ templates:
             value: https://www.imdb.com/list/ls539933811/
           - key: bsg
             value: https://www.imdb.com/list/ls4116764680/
+          - key: bsgto
+            value: https://www.imdb.com/list/ls4119546083/
           - key: clonewars
             value: https://www.imdb.com/list/ls544963772/
           - key: dcau
@@ -197,8 +199,17 @@ playlists:
       key: bsg
     template:
       - name: playlist
-        url_poster_bsg: https://raw.githubusercontent.com/Kometa-Team/Default-Images/master/playlist/Battlestar%20Galactica%20(Timeline%20Order).jpg
+        url_poster_bsg: https://raw.githubusercontent.com/Kometa-Team/Default-Images/master/playlist/Battlestar%20Galactica%20(Proper%20Viewing%20Order).jpg
         summary_bsg: The proper viewing order for Battlestar Galactica, while not set up in the traditional timeline order of other playlists, this order is done so that the show makes sense to new viewers. With so many off-shoots, extended episodes, webisodes, one-off movies and weird bits and pieces it's very hard for a new Battlestar Galactica fan to know exactly what order to watch everything in.
+      - name: arr
+
+  Battlestar Galactica (Reboot) (Timeline Order):
+    variables:
+      key: bsgto
+    template:
+      - name: playlist
+        url_poster_bsgto: https://raw.githubusercontent.com/Kometa-Team/Default-Images/master/playlist/Battlestar%20Galactica%20(Timeline%20Order).jpg
+        summary_bsgto: The timeline order for Battlestar Galactica, this order is done so that the show can be watched in order of events and will not always make sense to new viewers. It is recommended to watch the proper viewing order first, then the timeline order for a more complete experience.
       - name: arr
 
   Middle-Earth (Timeline Order):
