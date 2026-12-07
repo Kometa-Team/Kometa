@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `streaming` overlay default now finds Prime Video when `region` is not set. It used provider ID 119 instead of 9 for the default region `US`, so Prime Video found nothing.
 - Rotten Tomatoes critic scores shown with Plex's Certified Fresh icon (`rottentomatoes://image.rating.certified`) are now read as critic scores (`plex_tomatoes`). Before, Kometa read them as audience scores, so `plex_tomatoes` was empty for Certified Fresh items. Kometa now uses the critic or audience type Plex stores with each rating, and falls back to the icon when there is none.
 - Items matched by a Plex custom metadata provider (Plex Media Server 1.43+, GUIDs starting with `tv.plex.agents.custom.`) now get their TVDb, TMDb and IMDb IDs from the item's external GUIDs, as items matched by the Plex agents do. Before, Kometa logged `Agent … not supported` and skipped them in every builder and operation that needs an ID.
 - Fix the `ratings` overlay default logging `Overlay Error: No builders were found` on every run when a rating slot uses `serializd` or `floppy`. Neither source has a "Top" badge, but the `Rating<n>Top` overlay was not skipped for them. It now is, as it already was for `tmdb`, `mal` and the other sources without a "Top" badge.
