@@ -1920,6 +1920,9 @@ class Operations:
 
             unmanaged_collections = []
             unconfigured_collections = []
+            # On Jellyfin and Emby every library lists every collection. collection_belongs_to_other_libraries reads the collection's members,
+            # so it runs only when the answer changes what happens to the collection.
+            lists_used = self.library.show_unmanaged or self.library.show_unconfigured or self.library.assets_for_all_collections or self.library.mass_collection_mode
             browser_collections = getattr(getattr(self.library, "server", None), "type_name", None) in ("jellyfin", "emby")
             # Native listings include tags and counts. Refresh once after any
             # membership edits, rather than reloading every collection.
@@ -1938,15 +1941,22 @@ class Operations:
                 labels = [la.tag for la in self.library.item_labels(col)] if self.library.supports(Capability.GET_ITEM_LABELS) else []
 
                 if should_be_deleted(col, labels, configured, managed, None if col.smart and ignore_smart else less):
+                    if self.library.collection_belongs_to_other_libraries(col):
+                        continue
                     try:
-                        self.library.delete_collection(col)
-                        logger.info(f"{col.title} Deleted")
+                        # False: a Jellyfin or Emby collection kept for another library's items, which delete_collection logs.
+                        if self.library.delete_collection(col) is not False:
+                            logger.info(f"{col.title} Deleted")
                     except Failed as e:
                         logger.error(e)
                 else:
-                    if "PMM" not in labels and "Kometa" not in labels:
+                    unmanaged = "PMM" not in labels and "Kometa" not in labels
+                    unconfigured = col.title not in configured_names
+                    if (unmanaged or unconfigured) and lists_used and self.library.collection_belongs_to_other_libraries(col):
+                        continue
+                    if unmanaged:
                         unmanaged_collections.append(col)
-                    if col.title not in configured_names:
+                    if unconfigured:
                         unconfigured_collections.append(col)
 
             if self.library.show_unmanaged and len(unmanaged_collections) > 0:

@@ -505,6 +505,13 @@ class Library(ABC):
     def notify(self, text, collection=None, critical=True):
         pass
 
+    def collection_belongs_to_other_libraries(self, collection):
+        """Whether ``collection`` holds only other libraries' items, so this library's collection operations leave it alone.
+
+        Only Jellyfin and Emby share a collection between libraries (``collection_scope: shared``); elsewhere a collection belongs to one library.
+        """
+        return False
+
     @abstractmethod
     def notify_delete(self, message):
         pass
