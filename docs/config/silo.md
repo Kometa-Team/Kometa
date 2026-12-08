@@ -38,16 +38,16 @@ A Silo library does not need a `plex` block. Libraries that omit `server` contin
 
 ## Connection settings
 
-| Setting | What to enter | Required? |
-| :--- | :--- | :--- |
-| `type` | `silo` | Yes |
-| `url` | Your server address, for example `http://192.168.1.12:8090`. Kometa adds `/api/v2` if needed. | Yes |
-| `token` | A Silo session token or API key | Yes |
-| `profile_name` | The display name of the profile to use. Choose this or `profile_id`. | No |
-| `profile_id` | The ID of the profile to use. Choose this or `profile_name`. | No |
-| `pace_requests` | `true` to space requests and help reduce rate limiting. Default: `false`. | No |
-| `timeout` | How many seconds to wait for Silo. Default: `60`. | No |
-| `verify_ssl` | `true` or `false` to control SSL certificate verification for this server, or leave blank. | No |
+| Setting | What to enter | Required |
+| :--- | :--- | :---: |
+| `type` | `silo` | :fontawesome-solid-circle-check:{ .green } |
+| `url` | Your server address, for example `http://192.168.1.12:8090`. Kometa adds `/api/v2` if needed. | :fontawesome-solid-circle-check:{ .green } |
+| `token` | A Silo session token or API key | :fontawesome-solid-circle-check:{ .green } |
+| `profile_name` | The display name of the profile to use. Choose this or `profile_id`. | :fontawesome-solid-circle-xmark:{ .red } |
+| `profile_id` | The ID of the profile to use. Choose this or `profile_name`. | :fontawesome-solid-circle-xmark:{ .red } |
+| `pace_requests` | `true` to space requests and help reduce rate limiting. Default: `false`. | :fontawesome-solid-circle-xmark:{ .red } |
+| `timeout` | How many seconds to wait for Silo. Default: `60`. | :fontawesome-solid-circle-xmark:{ .red } |
+| `verify_ssl` | `true` or `false` to control SSL certificate verification for this server, or leave blank. | :fontawesome-solid-circle-xmark:{ .red } |
 
 ## Selecting a profile by name
 
