@@ -11,7 +11,7 @@ There is one required configuration file, `config.yml`, and several optional con
 
 ## `config.yml`
 
-[`config.yml`](../../config/overview.md) is the main [and only required] configuration file for Kometa. This is where you configure global settings like your Plex server details,
+[`config.yml`](../../config/overview.md) is the main [and only required] configuration file for Kometa. This is where you configure global settings like your media-server connection details,
 the libraries you want Kometa to act on, any external services you want to use, and other global settings.
 
 Collections, overlays, and metadata changes are **not** defined in `config.yml`. These are defined in separate files.

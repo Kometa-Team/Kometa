@@ -6,7 +6,7 @@ hide:
 ---
 # Library Attributes
 
-Within the [Configuration File](overview.md), the `libraries` attribute specifies the libraries that the user wants Kometa to act on. A library uses the `plex` server unless it sets [`server`](silo.md) to a named `media_servers` entry. Omit `plex` when every library selects another server.
+Within the [Configuration File](overview.md), the `libraries` attribute specifies the libraries that the user wants Kometa to act on. A library uses the `plex` server unless it sets [`server`](#server) to a named `media_servers` entry. Omit `plex` when every library selects another server. At least one [media server connection](media_servers.md) is required, along with TMDb.
 
 Attributes are used to instruct Kometa what actions to take, such as "load the following libraries" or "execute the following Collection Definition files".
 These attributes can be specified individually per library, or can be inherited from the global value if it has been set.
@@ -61,7 +61,7 @@ The available attributes for each library are as follows:
     Each library that the user wants Kometa to interact with must be documented with a library attribute.
 
     A library attribute is represented by the mapping name (i.e. `Movies` or `TV Shows`), this must have a unique name that correlates with a
-    library of the same name within the Plex Media Server.
+    library of the same name on the selected media server.
 
     In the situation that two servers are being connected to which both have libraries of the same name, the `library_name` attribute can be utilized to specify the real
     Library Name, whilst the library attribute's mapping name can be made into a placeholder. This is showcased below:
@@ -97,7 +97,7 @@ The available attributes for each library are as follows:
 
 ??? blank "`server` - Used to select a named media server.<a class="headerlink" href="#server" title="Permanent link">¶</a>"
 
-    <div id="server" />The `server` attribute selects an entry from [`media_servers`](silo.md). Leave it unset to use the `plex` server. Jellyfin and Emby entries are described in [Jellyfin and Emby](jellyfin.md).
+    <div id="server" />The `server` attribute selects an entry from [`media_servers`](media_servers.md). Leave it unset to use the `plex` server. Jellyfin and Emby entries are described in [Jellyfin and Emby](jellyfin.md).
 
     <hr style="margin: 0px;">
 
@@ -522,7 +522,7 @@ The available attributes for each library are as follows:
 
     <div id="plex" />Used to override global [`plex` attributes](plex.md) for this library only.
 
-    **`plex` Attribute is required either here or globally**
+    **Only libraries that use Plex need Plex connection settings.** Provide them here, in the root `plex` block, or in a selected [`media_servers`](media_servers.md) entry with `type: plex`. Libraries that select Jellyfin, Emby, or Silo do not need this attribute.
 
     <hr style="margin: 0px;">
 

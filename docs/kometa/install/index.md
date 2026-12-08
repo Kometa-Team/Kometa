@@ -1,8 +1,8 @@
 # Install Kometa
 
-Choose where you will run Kometa to see a complete installation walkthrough. You will install Kometa, connect it to Plex and TMDb, and verify your first run. Sample collections and overlays are optional next steps.
+Choose where you will run Kometa to see a complete installation walkthrough. You will install Kometa, connect it to a media server and TMDb, and verify your first run. Configure [at least one media server](../../config/media_servers.md): Plex, Jellyfin, Emby, or Silo. The configuration examples in this walkthrough use Plex; the linked server guides provide the settings for other servers. Sample collections and overlays are optional next steps.
 
-Kometa uses YAML configuration and has no graphical interface. You can run it on a different machine from Plex. Docker is recommended when you do not already have a reason to use local Python, because its image supplies Python and dependencies.
+Kometa uses YAML configuration and has no graphical interface. You can run it on a different machine from your media server. Docker is recommended when you do not already have a reason to use local Python, because its image supplies Python and dependencies.
 
 <form id="install-questionnaire" hidden aria-label="Choose your installation environment" markdown="1">
   <label for="install-env">Where will Kometa run?</label>

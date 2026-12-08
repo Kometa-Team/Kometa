@@ -182,11 +182,11 @@ Configuration = [
 ] },
     { "Service Connections" = [
     { "Required Services" = [
-    { Plex = "config/plex.md" },
+    { "At least one media server" = "config/media_servers.md" },
     { TMDb = "config/tmdb.md" },
 ] },
-    { "Optional Services" = [
     { "Media Servers" = [
+    { Plex = "config/plex.md" },
     { Silo = "config/silo.md" },
     { "Jellyfin and Emby" = "config/jellyfin.md" },
     { "Differences from Plex" = [
@@ -195,6 +195,7 @@ Configuration = [
     { Silo = "config/silo_differences.md" },
 ] },
 ] },
+    { "Optional Services" = [
     { "Metadata and Tracking" = [
     { FlickList = "config/flicklist.md" },
     { Floppy = "config/floppy.md" },

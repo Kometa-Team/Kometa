@@ -27,9 +27,9 @@
 
 ## Configure Kometa {#configuration}
 
-Kometa runs from the command line and reads YAML files. It can run on a different machine from Plex, as long as it can reach Plex over the network. It does not need access to your media files.
+Kometa runs from the command line and reads YAML files. It can run on a different machine from your media server, as long as it can reach that server over the network. It does not need access to your media files.
 
-Gather your Plex server URL, Plex token, and TMDb API key. Keep tokens in your own configuration file; this page does not collect them.
+Configure [at least one media server](../../config/media_servers.md) and a TMDb API key. The examples below use Plex, so gather a Plex URL and token if following them. For Jellyfin, Emby, or Silo, use the settings in your server’s connection guide instead of the `plex` block. Keep tokens in your own configuration file; this page does not collect them.
 
 #### Getting a TMDb API key
 
@@ -170,7 +170,7 @@ Use a fresh Job name when repeating this check.
 
 </div>
 
-Look for successful TMDb and Plex connections, your library being processed, and a completed run. Check Plex for the collections created by the `basic` default. If connections fail, check your credentials, the exact library name, and whether Plex is reachable from the selected environment. See [help and logs](../help.md#find-and-read-your-logs).
+Look for successful TMDb and media-server connections, your library being processed, and a completed run. Check your media server for the collections created by the `basic` default. If connections fail, check your credentials, the exact library name, and whether your media server is reachable from the selected environment. See [help and logs](../help.md#find-and-read-your-logs).
 
 <span id="local-creating-a-few-sample-collections"></span>
 <span id="local-adding-overlays-to-movies"></span>
