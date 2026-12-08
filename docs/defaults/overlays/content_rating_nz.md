@@ -11,7 +11,7 @@ hide:
     "DESCRIPTION": "an overlay based on the New Zealand Rating on each item within your library",
     "OVERLAY_LABEL": "NZ content rating"
 }'
-    replace-tags='{"rec-sub": "Requirements: Use the [Mass Content Rating Update Library Operation](../../../../config/operations.md#mass-metadata-update) with either `mdb` or `omdb` to update Plex to the New Zealand Rating."}'
+    replace-tags='{"rec-sub": "Requirements: Use the [Mass Content Rating Update Library Operation](../../../../config/operations.md#mass-metadata-update) with `mdb`, `omdb` or `tmdb` (with the [TMDb `region`](../../../../config/tmdb.md) set to `NZ`) to update Plex to the New Zealand Rating."}'
     end='<!--table-before-->'
 %}
 

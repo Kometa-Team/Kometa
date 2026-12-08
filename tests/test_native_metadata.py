@@ -499,3 +499,15 @@ def test_shared_collection_mode_is_preserved_for_plex_and_warned_elsewhere(kind)
     else:
         assert params["mass_collection_mode"] is None
         logger.warning.assert_called_once_with(f"Config Warning: Skipping mass_metadata_update.collections.mode for {kind}: Plex collection visibility modes have no native equivalent")
+
+
+@pytest.mark.parametrize(
+    "rating, expected",
+    [("de/16", "FSK-16"), ("gb/12A", "GB-12A"), ("au/MA15+", "AU-MA15+"), ("PG-13", "PG-13"), ("TV-MA", "TV-MA"), ("16", "16"), ("", ""), (None, None)],
+)
+def test_browser_content_rating_is_the_reverse_of_plex_content_rating(rating, expected):
+    from modules.mediabrowser import plex_content_rating
+    from modules.native_metadata import browser_content_rating
+
+    assert browser_content_rating(rating) == expected
+    assert plex_content_rating(expected) == rating

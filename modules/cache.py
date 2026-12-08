@@ -357,6 +357,14 @@ class Cache:
                     episode_number INTEGER,
                     synced_at TEXT,
                     UNIQUE(account, tmdb_id, season_number, episode_number))""")
+                cursor.execute("""CREATE TABLE IF NOT EXISTS tmdb_content_rating (
+                    key INTEGER PRIMARY KEY,
+                    tmdb_id INTEGER,
+                    is_movie INTEGER,
+                    region TEXT,
+                    certification TEXT,
+                    expiration_date TEXT,
+                    UNIQUE(tmdb_id, is_movie, region))""")
                 cursor.execute("""CREATE TABLE IF NOT EXISTS list_cache (
                     key INTEGER PRIMARY KEY,
                     list_type TEXT,
@@ -1514,6 +1522,27 @@ class Cache:
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute(f"INSERT OR IGNORE INTO {arr}_adds({id_type}, library) VALUES(?, ?)", (t_id, library))
+
+    def query_tmdb_content_rating(self, tmdb_id, is_movie, region, expiration):
+        """Returns ``(certification, expired)``. ``certification`` is ``""`` when TMDb has none for the region and ``None`` when nothing is cached."""
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.execute("SELECT certification, expiration_date FROM tmdb_content_rating WHERE tmdb_id = ? AND is_movie = ? AND region = ?", (tmdb_id, int(is_movie), region))
+                row = cursor.fetchone()
+                if not row:
+                    return None, None
+                expired = (datetime.now() - datetime.strptime(row["expiration_date"], "%Y-%m-%d")).days > expiration
+                return row["certification"] or "", expired
+
+    def update_tmdb_content_rating(self, expired, tmdb_id, is_movie, region, certification, expiration):
+        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.execute(
+                    """INSERT INTO tmdb_content_rating(tmdb_id, is_movie, region, certification, expiration_date) VALUES(?, ?, ?, ?, ?)
+                    ON CONFLICT(tmdb_id, is_movie, region) DO UPDATE SET certification = excluded.certification, expiration_date = excluded.expiration_date""",
+                    (tmdb_id, int(is_movie), region, certification or "", expiration_date.strftime("%Y-%m-%d")),
+                )
 
     def update_list_cache(self, list_type, list_data, expired, expiration):
         list_key = None

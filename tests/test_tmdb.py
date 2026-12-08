@@ -1,3 +1,4 @@
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -704,3 +705,155 @@ def test_movie_tvdb_id_never_uses_series_conversion():
     assert t.get_item(item, None, 34, "tt56", is_movie=True) is t.get_movie.return_value
     t.config.Convert.tvdb_to_tmdb.assert_not_called()
     t.get_movie.assert_called_once_with(56)
+
+
+def _release(release_type, certification, release_date=None):
+    return SimpleNamespace(type=release_type, certification=certification, release_date=datetime.fromisoformat(release_date) if release_date else None)
+
+
+@pytest.mark.parametrize(
+    "region, releases, expected",
+    [
+        # The theatrical certification wins over digital and premiere ones.
+        ("DE", {"DE": [_release(4, "16"), _release(1, "12"), _release(3, "12")]}, "de/12"),
+        # Without a theatrical certification the next release type in order is used.
+        ("DE", {"DE": [_release(6, "6"), _release(4, "16")]}, "de/16"),
+        # Blank certifications are skipped.
+        ("DE", {"DE": [_release(3, ""), _release(5, " 18 ")]}, "de/18"),
+        # A later physical release does not replace the theatrical certification.
+        ("DE", {"DE": [_release(5, "12", "2006-04-11"), _release(3, "18", "1960-10-07")]}, "de/18"),
+        # Within a release type the earliest release wins.
+        ("DE", {"DE": [_release(3, "16", "1974-07-05"), _release(3, "18", "1966-03-25"), _release(3, "16")]}, "de/18"),
+        # US ratings are stored without a country prefix.
+        ("US", {"US": [_release(3, "PG-13")], "DE": [_release(3, "12")]}, "PG-13"),
+        (None, {"US": [_release(3, "R")]}, "R"),
+        # No certification for the region.
+        ("DE", {"US": [_release(3, "R")]}, None),
+        ("DE", {"DE": [_release(3, "")]}, None),
+    ],
+)
+def test_get_content_rating_for_movies(monkeypatch, region, releases, expected):
+    t = _bare_tmdb(monkeypatch)
+    t.region = region
+    t.cache = None
+    t.TMDb = MagicMock()
+    t.TMDb.movie.return_value = SimpleNamespace(release_dates=releases)
+
+    assert t.get_content_rating(603, True) == expected
+    t.TMDb.movie.assert_called_once_with(603, partial="release_dates")
+
+
+def _ratings(*pairs):
+    return {"results": [{"descriptors": [], "iso_3166_1": country, "rating": rating} for country, rating in pairs]}
+
+
+@pytest.mark.parametrize(
+    "region, ratings, expected",
+    [
+        ("DE", [("US", "TV-MA"), ("DE", "16")], "de/16"),
+        ("US", [("DE", "16"), ("US", "TV-MA")], "TV-MA"),
+        ("GB", [("GB", "15")], "gb/15"),
+        ("DE", [("US", "TV-MA")], None),
+        ("DE", [("DE", "")], None),
+        # Several ratings for one country (Archer on TMDb): the first one is used, not the last.
+        ("DE", [("US", "TV-MA"), ("DE", "16"), ("GB", "18"), ("DE", "18")], "de/16"),
+        ("DE", [("DE", " "), ("DE", "12")], "de/12"),
+    ],
+)
+def test_get_content_rating_for_shows(monkeypatch, region, ratings, expected):
+    t = _bare_tmdb(monkeypatch)
+    t.region = region
+    t.cache = None
+    t.TMDb = MagicMock()
+    t.TMDb._api.tv_get_content_ratings.return_value = _ratings(*ratings)
+
+    assert t.get_content_rating(1399, False) == expected
+    t.TMDb._api.tv_get_content_ratings.assert_called_once_with(1399)
+
+
+def test_get_show_content_ratings_raises_failed_when_show_is_missing(monkeypatch):
+    t = _bare_tmdb(monkeypatch)
+    t.TMDb = MagicMock()
+    t.TMDb._api.tv_get_content_ratings.side_effect = TMDbApiNotFound("not found")
+
+    with pytest.raises(Failed, match="No Show found for TMDb ID 1399"):
+        t.get_show_content_ratings(1399)
+
+
+def _cached_tmdb(monkeypatch, tmp_path, region="DE"):
+    from modules.cache import Cache
+    from tests.conftest import FakeLogger
+
+    monkeypatch.setattr("modules.cache.logger", FakeLogger())
+    t = _bare_tmdb(monkeypatch)
+    t.region = region
+    t.expiration = 60
+    t.cache = Cache(str(tmp_path / "config.yml"), expiration=60)
+    t.TMDb = MagicMock()
+    return t
+
+
+def test_get_content_rating_is_cached(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.TMDb.movie.return_value = SimpleNamespace(release_dates={"DE": [_release(3, "16")]})
+
+    assert t.get_content_rating(603, True) == "de/16"
+    assert t.get_content_rating(603, True) == "de/16"
+    assert t.TMDb.movie.call_count == 1
+
+
+def test_get_content_rating_caches_a_missing_certification(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.TMDb._api.tv_get_content_ratings.return_value = _ratings(("US", "TV-MA"))
+
+    assert t.get_content_rating(1399, False) is None
+    assert t.get_content_rating(1399, False) is None
+    assert t.TMDb._api.tv_get_content_ratings.call_count == 1
+
+
+def test_get_content_rating_cache_is_per_region_and_type(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.TMDb.movie.return_value = SimpleNamespace(release_dates={"DE": [_release(3, "16")], "US": [_release(3, "R")]})
+    t.TMDb._api.tv_get_content_ratings.return_value = _ratings(("DE", "12"))
+
+    assert t.get_content_rating(603, True) == "de/16"
+    assert t.get_content_rating(603, False) == "de/12"
+    t.region = "US"
+    assert t.get_content_rating(603, True) == "R"
+    assert t.TMDb.movie.call_count == 2
+    assert t.TMDb._api.tv_get_content_ratings.call_count == 1
+
+
+def test_get_content_rating_reloads_an_expired_entry(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.cache.update_tmdb_content_rating(True, 603, True, "DE", "12", 60)
+    with t.cache.connection as connection:
+        connection.execute("UPDATE tmdb_content_rating SET expiration_date = '2000-01-01'")
+    t.TMDb.movie.return_value = SimpleNamespace(release_dates={"DE": [_release(3, "16")]})
+
+    assert t.get_content_rating(603, True) == "de/16"
+    assert t.TMDb.movie.call_count == 1
+    assert t.cache.query_tmdb_content_rating(603, True, "DE", 60) == ("16", False)
+
+
+def _unavailable(*args):
+    raise ServiceError("TMDb Error: Service unavailable after 6 attempts")
+
+
+def test_get_content_rating_keeps_an_expired_entry_while_tmdb_is_unavailable(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.cache.update_tmdb_content_rating(True, 603, True, "DE", "12", 60)
+    with t.cache.connection as connection:
+        connection.execute("UPDATE tmdb_content_rating SET expiration_date = '2000-01-01'")
+    monkeypatch.setattr(t, "_load_certification", _unavailable)
+
+    assert t.get_content_rating(603, True) == "de/12"
+    assert t.cache.query_tmdb_content_rating(603, True, "DE", 60) == ("12", True)
+
+
+def test_get_content_rating_raises_while_tmdb_is_unavailable_without_a_cached_entry(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    monkeypatch.setattr(t, "_load_certification", _unavailable)
+
+    with pytest.raises(ServiceError):
+        t.get_content_rating(603, True)

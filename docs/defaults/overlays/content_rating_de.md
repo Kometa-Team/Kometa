@@ -11,7 +11,7 @@ hide:
     "DESCRIPTION": "an overlay based on the FSK Rating on each item within your library",
     "OVERLAY_LABEL": "DE content rating"
 }'
-    replace-tags='{"rec-sub": "Requirements: Use the [Mass Content Rating Update Library Operation](../../../../config/operations.md#mass-metadata-update) with either `mdb` or `omdb` to update Plex to the FSK Rating."}'
+    replace-tags='{"rec-sub": "Requirements: Use the [Mass Content Rating Update Library Operation](../../../../config/operations.md#mass-metadata-update) with `mdb`, `omdb` or `tmdb` (with the [TMDb `region`](../../../../config/tmdb.md) set to `DE`) to update Plex to the FSK Rating."}'
     end='<!--table-before-->'
 %}
 
