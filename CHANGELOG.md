@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Docs
 
+- Clarify that Kometa requires TMDb and at least one media server (Plex, Jellyfin, Emby, or Silo). Add a connection-choice guide under Required Services, move Plex into Media Servers, and update configuration and installation text that implied Plex was mandatory.
 - Split the Silo documentation into a shorter setup guide and linked guides for collections, shelves and Home placement, filtering, overlays, ratings, and troubleshooting, with expandable technical details. Correct the caching notes to reflect library membership checks on each run.
 
 - Say that `radarr_taglist` and `sonarr_taglist` select items with any of the supplied tags; the docs didn't say, and `lidarr_taglist` needs all of them.

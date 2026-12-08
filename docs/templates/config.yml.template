@@ -2,9 +2,10 @@
 ## Do not remove the above line
 ## This file is a template remove the .template to use the file
 
-## Plex and TMDb are the two connections which are required for the script to run
+## TMDb and at least one media server (Plex, Jellyfin, Emby, or Silo) are required.
+## Plex is required only for libraries that use Plex; other servers use media_servers.
 
-plex:                              # Can be individually specified per library as well; REQUIRED for the script to run
+plex:                              # Optional Plex block; use this, a library-level plex block, or a named media_servers entry
   url: http://192.168.1.12:32400   # Enter Plex URL (REQUIRED); this needs to point to your server, not app.plex.tv
   token:                           # Enter Plex Token (REQUIRED)
   timeout: 60

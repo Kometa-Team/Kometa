@@ -4,8 +4,7 @@ hide:
 ---
 # Config File
 
-Kometa uses a YAML configuration file; this file contains settings that determine how Kometa behaves, and the required 
-connection details needed to connect to Plex Media Server, Radarr, Sonarr, and other third-party services via API.
+Kometa uses a YAML configuration file for its settings, libraries, and service connections. You must configure **at least one [media server](media_servers.md)** (Plex, Jellyfin, Emby, or Silo) and a **[TMDb API key](tmdb.md)**. Plex is required only for libraries that use Plex; connections such as Radarr and Sonarr are optional.
 
 By default, and unless otherwise stated, Kometa looks for the configuration file at `/config/config.yml`.
 
@@ -26,14 +25,15 @@ requirements for setup that can be found by clicking the links within the table 
 
 ???+ tip "Connectors"
 
-    Although most connectors are not required for core Kometa functionality, some (such as MDBList) are commonly used for third-party lists, so we would recommend configuring This connector.
+    At least one media server and TMDb are required. Other connectors are optional unless a feature you choose needs them; for example, MDBList builders need an MDBList connection.
 
     Hover over the numbered icons for additional information
 
 | Attribute                                                                                                                                                                                                             |                  Required                  |
 |:----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:------------------------------------------:|
+| At least one [media server connection](media_servers.md): Plex, Jellyfin, Emby, or Silo | :fontawesome-solid-circle-check:{ .green } |
 | [`plex`](plex.md):material-numeric-1-circle:{ .aqua title="Required for libraries that use Plex. A Silo, Jellyfin, or Emby library can omit it. It can be set at the root, per library, or as a media_servers entry." }          |  :fontawesome-solid-circle-xmark:{ .red }  |
-| [`media_servers`](silo.md)                                                                                                                                                                                            |  :fontawesome-solid-circle-xmark:{ .red }  |
+| [`media_servers`](media_servers.md)                                                                                                                                                                                            |  :fontawesome-solid-circle-xmark:{ .red }  |
 | [`tmdb`](tmdb.md)                                                                                                                                                                                                     | :fontawesome-solid-circle-check:{ .green } |
 | [`libraries`](libraries.md)                                                                                                                                                                                           | :fontawesome-solid-circle-check:{ .green } |
 | [`playlist_files`](playlists.md)                                                                                                                                                                                      |  :fontawesome-solid-circle-xmark:{ .red }  |
@@ -57,6 +57,8 @@ requirements for setup that can be found by clicking the links within the table 
 | [`listrr`](listrr.md)                                                                                                                                                                                                 |  :fontawesome-solid-circle-xmark:{ .red }  |
 | [`wetrakr`](wetrakr.md)                                                                                                                                                                                               |  :fontawesome-solid-circle-xmark:{ .red }  |
 | [`mal`](myanimelist.md)                                                                                                                                                                                               |  :fontawesome-solid-circle-xmark:{ .red }  |
+
+The `plex` and `media_servers` blocks are alternative ways to configure connections; neither block is individually required in every configuration. Use `media_servers` for named connections, or a root or library-level `plex` block for Plex. See [at least one media server](media_servers.md) for examples.
 
 ## Configuration template file example
 

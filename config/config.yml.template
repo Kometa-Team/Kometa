@@ -2,10 +2,10 @@
 ## Do not remove the above line
 ## This file is a template remove the .template to use the file
 
-## TMDb is required. Plex is required for libraries that use Plex.
-## A Silo, Jellyfin, or Emby library can omit plex and set server to a media_servers entry.
+## TMDb and at least one media server (Plex, Jellyfin, Emby, or Silo) are required.
+## A Jellyfin, Emby, or Silo library can omit plex and set server to a media_servers entry.
 
-plex:                              # Required for libraries that use Plex. Omit this block when every library selects another server
+plex:                              # Optional Plex block; use this, a library-level plex block, or a named media_servers entry
   url: http://192.168.1.12:32400   # Enter Plex URL (REQUIRED); this needs to point to your server, not app.plex.tv
   token:                           # Enter Plex Token (REQUIRED)
   timeout: 60
