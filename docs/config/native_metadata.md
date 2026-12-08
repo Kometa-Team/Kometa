@@ -12,7 +12,7 @@ For a broader comparison with Plex, see the [Jellyfin](jellyfin_differences.md),
 | `studio` | Supported | Supported |
 | `originally_available` | Movie release date, series first air date, or child air date | Premiere date |
 | `added_at` | Not supported: no writable added-date field | Supported |
-| `ratings` | Explicit named Silo targets and profile stars; see [Silo ratings](silo.md#mass-rating-updates) | Generic audience, critic, user, and episode ratings |
+| `ratings` | Explicit named Silo targets and profile stars; see [Silo ratings](silo_metadata.md#mass-rating-updates) | Generic audience, critic, user, and episode ratings |
 | `labels.severity` | Not supported: no item labels | Supported using tags; unrelated tags remain |
 | `poster`, `background`, `logo` | Supported | Supported |
 | `square_art` | Not supported: no corresponding artwork slot | Supported using the thumbnail slot |
@@ -33,7 +33,7 @@ Native artwork updates retain provider selection, local assets, source order, la
 
 The `plex` image provider and Plex per-image lock/unlock controls are not supported on native servers. YouTube Music image sources require the Plex music workflow and are reported as unsupported by these native adapters. Silo cannot honor `ignore_locked` for artwork with the available lock identifiers, so an image operation requesting that guarantee is skipped with an explicit message. Unsupported sources are removed from a source list; supported alternatives can still run.
 
-On Silo, local original-poster backups mark items as overlaid; the SQLite cache records applied overlay definitions and values. Preserve both when moving an installation. Metadata YAML backups do not include that state or the poster files. See [Tracking without labels](silo.md#tracking-without-labels) for removal, recovery, and collection-ownership limits.
+On Silo, local original-poster backups mark items as overlaid; the SQLite cache records applied overlay definitions and values. Preserve both when moving an installation. Metadata YAML backups do not include that state or the poster files. See [Tracking without labels](silo_overlays.md#tracking-without-labels) for removal, recovery, and collection-ownership limits.
 
 ## Native backups
 
