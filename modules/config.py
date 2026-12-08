@@ -124,6 +124,7 @@ mass_content_options = {
     "remove": "Remove and Lock Rating",
     "reset": "Remove and Unlock Rating",
     "omdb": "Use IMDb Rating through OMDb",
+    "tmdb": "Use TMDb Certification for the TMDb region",
     "mdb": "Use MDBList Rating",
     "mdb_commonsense": "Use Commonsense Rating through MDBList",
     "mdb_commonsense0": "Use Commonsense Rating with Zero Padding through MDBList",

@@ -2230,6 +2230,54 @@ def test_episode_duplicate_uses_child_sources_and_reuses_details(kind):
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_show_and_season_media_fields_match_their_episodes(kind):
+    def detail(identifier, series, season, width, height, video_range, audio, subtitle=None):
+        streams = [{"Type": "Video", "Width": width, "Height": height, "VideoRangeType": video_range}, {"Type": "Audio", "Language": audio}]
+        streams += [{"Type": "Subtitle", "Language": subtitle}] if subtitle else []
+        return {"Id": identifier, "Type": "Episode", "SeriesId": series, "SeasonId": season, "MediaSources": [{"Id": identifier, "MediaStreams": streams}]}
+
+    session = FakeSession(
+        [
+            FakeResponse(detail("hd", "show", "season-one", 1920, 1080, "SDR", "eng", "fra")),
+            FakeResponse(detail("dolby", "show", "season-two", 1280, 720, "DOVIWithHDR10", "jpn")),
+            FakeResponse(detail("sd", "other", "other-season", 720, 480, "SDR", "deu")),
+        ]
+    )
+    library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
+    episodes = [
+        MediaBrowserItem({"Id": "hd", "Type": "Episode", "SeriesId": "show", "SeasonId": "season-one"}, library),
+        MediaBrowserItem({"Id": "dolby", "Type": "Episode", "SeriesId": "show", "SeasonId": "season-two"}, library),
+        MediaBrowserItem({"Id": "sd", "Type": "Episode", "SeriesId": "other", "SeasonId": "other-season"}, library),
+    ]
+    library.get_all = MagicMock(return_value=episodes)
+
+    def matches(definition, item_type, key):
+        return browser_module.compile_selector(definition)(library._search_metadata(MediaBrowserItem({"Id": key, "Type": item_type}, library)))
+
+    assert matches({"resolution": "1080p"}, "Series", "show")
+    assert matches({"resolution": "720p"}, "Series", "show")
+    assert not matches({"resolution": "480p"}, "Series", "show")
+    assert matches({"hdr": True}, "Series", "show")
+    assert matches({"has_dolby_vision": True}, "Series", "show")
+    assert matches({"resolution": "1080p"}, "Season", "season-one")
+    assert not matches({"resolution": "720p"}, "Season", "season-one")
+    assert not matches({"hdr": True}, "Season", "season-one")
+    assert matches({"has_dolby_vision": True}, "Season", "season-two")
+    assert matches({"resolution.regex": "1080"}, "Series", "show")
+    assert matches({"audio_language": "eng"}, "Series", "show")
+    assert matches({"audio_language": "jpn"}, "Series", "show")
+    assert not matches({"audio_language": "deu"}, "Series", "show")
+    assert matches({"subtitle_language": "fra"}, "Series", "show")
+    assert not matches({"subtitle_language": "jpn"}, "Series", "show")
+    assert matches({"audio_language": "jpn"}, "Season", "season-two")
+    assert not matches({"audio_language": "jpn"}, "Season", "season-one")
+    assert matches({"resolution": "480p"}, "Series", "other")
+    assert not matches({"hdr": True}, "Series", "other")
+    assert not matches({"resolution": "1080p"}, "Series", "empty")
+    assert len(session.calls) == 3
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 def test_overlay_writes_preserve_episode_catalog_across_restart(tmp_path, monkeypatch, kind):
     library, session = _persistent_browser_library(tmp_path, monkeypatch, kind, [FakeResponse({}, status_code=204), FakeResponse({}, status_code=204)])
     cache, scope = library._persistent_catalog_cache()

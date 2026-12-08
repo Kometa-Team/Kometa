@@ -54,7 +54,7 @@ jobs:
 
       - name: Run Spellcheck on changed files
         id: spellcheck
-        uses: rojopolis/spellcheck-github-actions@889755ea86df2d6fdafc6cb169372029f8a5d6bb # 1
+        uses: rojopolis/spellcheck-github-actions@78be9dbb78217f6319c989414ffa21aae05abf37 # 1
         with:
           task_name: Markdown
           config_path: .github/.spellcheck.yml

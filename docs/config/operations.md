@@ -296,6 +296,7 @@ Several of these operations perform **mass** updates; these are just that, **mas
         | `mdb_age_rating` | Use MDBList age rating for content ratings. Requires [MDBList key](mdblist.md). |
         | `mdb_age_rating0` | Use MDBList age rating with zero padding for content ratings. Requires [MDBList key](mdblist.md). |
         | `omdb` | Use IMDb through OMDb for content ratings. Requires [OMDB key](omdb.md). |
+        | `tmdb` | Use the TMDb certification for the country set in the [TMDb `region`](tmdb.md) (`US` if not set). Other countries are written with their country, as the media server stores them: `gb/15` on Plex and `GB-15` on Jellyfin and Emby. German ratings are written as `de/12` and `FSK-12`. Movies use the earliest theatrical certification, then the other release types. If TMDb lists several ratings for a show in the country, the first is used. If TMDb is unavailable, the rating stays unchanged. Results are cached for the TMDb cache `expiration`. |
         | `mal` | Use MyAnimeList for content ratings. Requires [MyAnimeList authentication](myanimelist.md). |
         | `lock` | Lock the content rating field. |
         | `unlock` | Unlock the content rating field. |

@@ -32,12 +32,26 @@ def overlay_change_reason(cached_state, current_hashes, updated_names=(), has_ov
     return reason
 
 
-def write_overlay_state(cache, rating_key, state_table, current_hashes, resolved_values, unresolved):
-    """Replace saved state, leaving unresolved overlays eligible for retry."""
+def overlay_text_change(cached_state, current_texts):
+    """Return the render reason when a text overlay would now show different text than it was last rendered with.
+
+    current_texts maps each text overlay whose text is built from item values to the text it would show now, or None when a value it needs can't be found.
+    """
+    reason = ""
+    for name, text in current_texts.items():
+        if name in cached_state and cached_state[name][1] != text:
+            reason = f"Overlay Text Changed: {name} from {cached_state[name][1]} to {text}"
+    return reason
+
+
+def write_overlay_state(cache, rating_key, state_table, current_hashes, current_texts):
+    """Replace saved state with each overlay's definition and the text it shows.
+
+    A text overlay whose value couldn't be found is saved without text, so it's rendered again as soon as the value is found, and not on every run until then.
+    """
     cache.delete_overlay_state(rating_key, state_table)
     for name, definition_hash in current_hashes.items():
-        if name not in unresolved:
-            cache.update_overlay_state(rating_key, name, state_table, definition_hash, resolved_values.get(name))
+        cache.update_overlay_state(rating_key, name, state_table, definition_hash, current_texts.get(name))
 
 
 class Overlays:
@@ -46,6 +60,118 @@ class Overlays:
         self.cache = self.config.Cache
         self.library = library
         self.overlays = []
+
+    def _overlay_text(self, item, item_title, text_overlay):
+        """Return the text a text overlay shows for item. Raises Failed when a value it needs can't be found."""
+        full_text = text_overlay.name[5:-1]
+        for format_var in overlay.vars_by_type[text_overlay.level]:
+            if f"<<{format_var}" in full_text and format_var == "originally_available[":
+                mod = re.search("<<originally_available\\[(.+)]>>", full_text).group(1)  # type: ignore[union-attr]
+                format_var = "originally_available"
+            elif f"<<{format_var}>>" in full_text and format_var.endswith(tuple(m for m in overlay.double_mods)):
+                mod = format_var[-2:]
+                format_var = format_var[:-2]
+            elif f"<<{format_var}>>" in full_text and format_var.endswith(tuple(m for m in overlay.single_mods)):
+                mod = format_var[-1]
+                format_var = format_var[:-1]
+            elif f"<<{format_var}>>" in full_text:
+                mod = ""
+            else:
+                continue
+            if format_var == "show_title":
+                actual_attr = "parentTitle" if text_overlay.level == "season" else "grandparentTitle"
+            elif format_var in plex.attribute_translation:
+                actual_attr = plex.attribute_translation[format_var]
+            else:
+                actual_attr = format_var
+            if format_var == "bitrate":
+                actual_value = None
+                for media in item.media:  # type: ignore[union-attr]
+                    current = int(media.bitrate)
+                    if actual_value is None:
+                        actual_value = current
+                        if mod == "":
+                            break
+                    elif mod == "H" and current > actual_value:
+                        actual_value = current
+                    elif mod == "L" and current < actual_value:
+                        actual_value = current
+            elif format_var in overlay.rating_sources:
+                found_rating = None
+                try:
+                    found_rating = self.library.fetch_overlay_value(item, format_var)
+                except Failed as err:
+                    logger.error(err)
+                if found_rating is not None:
+                    actual_value = found_rating
+                    logger.trace(f"{format_var}: {actual_value}")
+                else:
+                    raise OverlayError(f"Overlay Warning: No '{format_var}' found for '{item_title}'")
+            elif format_var == "runtime" and text_overlay.level in ["show", "season", "artist", "album"]:
+                if hasattr(item, "duration") and item.duration:
+                    actual_value = item.duration
+                else:
+                    with timings.track("overlay_runtime_lookup", library=self.library.name):
+                        sub_items = self.library.cached_item_subitems(item, "episodes") if text_overlay.level in ["show", "season"] else self.library.cached_item_subitems(item, "tracks")
+                        sub_items = [ep.duration for ep in sub_items if hasattr(ep, "duration") and ep.duration]  # type: ignore[union-attr]
+                    actual_value = sum(sub_items) / len(sub_items)
+            elif format_var == "total_runtime":
+                with timings.track("overlay_runtime_lookup", library=self.library.name):
+                    sub_items = self.library.cached_item_subitems(item, "episodes") if text_overlay.level in ["show", "season"] else self.library.cached_item_subitems(item, "tracks")
+                    sub_items = [ep.duration for ep in sub_items if hasattr(ep, "duration") and ep.duration]  # type: ignore[union-attr]
+                actual_value = sum(sub_items)
+            else:
+                if not hasattr(item, actual_attr) or getattr(item, actual_attr) is None:
+                    raise OverlayError(f"Overlay Error: No '{full_text}' found")
+                actual_value = getattr(item, actual_attr)
+                if format_var == "versions":
+                    actual_value = len(actual_value)
+            sub_value = None
+            if format_var == "originally_available":
+                if mod:
+                    sub_value = "<<originally_available\\[(.+)]>>"
+                    final_value = actual_value.strftime(mod)  # type: ignore[union-attr]
+                else:
+                    final_value = actual_value.strftime("%Y-%m-%d")  # type: ignore[union-attr]
+            elif format_var in ["runtime", "total_runtime"]:
+                if mod == "H":
+                    final_value = int((actual_value / 60000) // 60)  # type: ignore[operator]
+                elif mod == "M":
+                    final_value = int((actual_value / 60000) % 60)  # type: ignore[operator]
+                else:
+                    final_value = int(actual_value / 60000)  # type: ignore[operator]
+            elif mod == "%":
+                final_value = int(float(actual_value) * 10)  # type: ignore[arg-type]
+            elif mod == "#":
+                actual_value = f"{float(actual_value):.1f}"  # type: ignore[arg-type]
+                final_value = actual_value[:-2] if actual_value.endswith(".0") else actual_value
+            elif mod == "/":
+                final_value = f"{float(actual_value) / 2:.1f}"  # type: ignore[arg-type]
+            elif mod == "W":
+                final_value = num2words(int(actual_value))  # type: ignore[arg-type]
+            elif mod == "WU":
+                final_value = num2words(int(actual_value)).upper()  # type: ignore[arg-type]
+            elif mod == "WL":
+                final_value = num2words(int(actual_value)).lower()  # type: ignore[arg-type]
+            elif mod == "0":
+                final_value = f"{int(actual_value):02}"  # type: ignore[arg-type]
+            elif mod == "00":
+                final_value = f"{int(actual_value):03}"  # type: ignore[arg-type]
+            elif mod == "U":
+                final_value = str(actual_value).upper()
+            elif mod == "L":
+                final_value = str(actual_value).lower()
+            elif mod == "P":
+                final_value = str(actual_value).title()
+            elif format_var in overlay.rating_sources:
+                final_value = f"{float(actual_value):.1f}"  # type: ignore[arg-type]
+            else:
+                final_value = actual_value
+            if sub_value:
+                full_text = re.sub(sub_value, str(final_value), full_text)
+            else:
+                full_text = full_text.replace(f"<<{format_var}{mod}>>", str(final_value))
+        return str(full_text)
 
     def _scan_overlay_backup_extensions(self):
         # Snapshots the backup folder once instead of up to 3 os.path.exists() calls per item in run_overlays - exact-case match, not lower()'d, to match os.path.exists()'s behavior on a case-sensitive filesystem.
@@ -200,35 +326,6 @@ class Overlays:
                     updated_names = {properties[name].mapping_name for name in over_names if properties[name].updated}
                     overlay_change = overlay_change_reason(cached_state, current_hashes, updated_names, has_overlay)
 
-                    if self.cache:
-                        for over_name in over_names:
-                            if properties[over_name].name.startswith("text"):
-                                for cache_key, cache_value in self.cache.query_overlay_value_cache_all(self.library.overlay_cache_key(item)).items():
-                                    actual = plex.attribute_translation[cache_key] if cache_key in plex.attribute_translation else cache_key
-                                    if cache_key in overlay.rating_sources:
-                                        try:
-                                            real_value = self.library.fetch_overlay_value(item, cache_key)
-                                        except Failed:
-                                            continue
-                                    elif actual == "total_runtime":
-                                        with timings.track("overlay_runtime_lookup", library=self.library.name):
-                                            sub_items = self.library.cached_item_subitems(item, "episodes") if current_overlay.level in ["show", "season"] else self.library.cached_item_subitems(item, "tracks")
-                                            sub_items = [ep.duration for ep in sub_items if hasattr(ep, "duration") and ep.duration]
-                                        real_value = sum(sub_items)
-                                    else:
-                                        if not hasattr(item, actual):
-                                            continue
-                                        real_value = getattr(item, actual)
-                                    if cache_value is None or real_value is None:
-                                        continue
-                                    if cache_key in overlay.float_vars:
-                                        cache_value = float(cache_value)
-                                    if cache_key in overlay.int_vars:
-                                        cache_value = int(cache_value)
-                                    if cache_key in overlay.date_vars:
-                                        real_value = real_value.strftime("%Y-%m-%d")  # type: ignore[union-attr] # noqa
-                                    if real_value != cache_value:
-                                        overlay_change = f"Special Text Changed from {cache_value} to {real_value}"
                     try:
                         poster, background, logo, square_art, item_dir, name = self.library.find_item_assets(item)
                         if not poster and self.library.assets_for_all:
@@ -284,6 +381,23 @@ class Overlays:
                         new_backup = item.posterUrl
                     logger.info("")
                     logger.info(f"({i}/{len(key_to_overlays)}) {item_title}")
+                    current_texts = {}
+                    variable_texts = {}
+                    for over_name in over_names:
+                        text_overlay = properties[over_name]
+                        if text_overlay.name.startswith("text"):
+                            try:
+                                text = self._overlay_text(item, item_title, text_overlay)
+                            except Failed as e:
+                                logger.warning(f"  {e}")
+                                text = None
+                            current_texts[text_overlay.mapping_name] = text
+                            # A fixed text is part of the overlay's definition, so the definition hash already catches a change to it.
+                            if "<<" in text_overlay.name:
+                                variable_texts[text_overlay.mapping_name] = text
+                    text_change = overlay_text_change(cached_state, variable_texts)
+                    if text_change and not overlay_change:
+                        overlay_change = text_change
                     if new_backup:
                         try:
                             with timings.track("overlay_fetch", library=self.library.name):
@@ -291,8 +405,6 @@ class Overlays:
                         except Failed as e:
                             raise Failed(f"  Overlay Error: {e}")
                     poster_compare = None
-                    resolved_values = {}
-                    unresolved = set()
                     if poster is None and has_original is None:
                         logger.error("  Overlay Error: No poster found")
                     elif self.library.reapply_overlays or new_backup or overlay_change or changed_image:
@@ -312,132 +424,14 @@ class Overlays:
                                     new_poster = new_poster.filter(ImageFilter.GaussianBlur(blur_num))
                                     rendered_names.extend(name for name in over_names if properties[name].name == f"blur({blur_num})")
 
-                                def get_text(text_overlay):
-                                    full_text = text_overlay.name[5:-1]
-                                    for format_var in overlay.vars_by_type[text_overlay.level]:
-                                        if f"<<{format_var}" in full_text and format_var == "originally_available[":
-                                            mod = re.search("<<originally_available\\[(.+)]>>", full_text).group(1)  # type: ignore[union-attr]
-                                            format_var = "originally_available"
-                                        elif f"<<{format_var}>>" in full_text and format_var.endswith(tuple(m for m in overlay.double_mods)):
-                                            mod = format_var[-2:]
-                                            format_var = format_var[:-2]
-                                        elif f"<<{format_var}>>" in full_text and format_var.endswith(tuple(m for m in overlay.single_mods)):
-                                            mod = format_var[-1]
-                                            format_var = format_var[:-1]
-                                        elif f"<<{format_var}>>" in full_text:
-                                            mod = ""
-                                        else:
-                                            continue
-                                        if format_var == "show_title":
-                                            actual_attr = "parentTitle" if text_overlay.level == "season" else "grandparentTitle"
-                                        elif format_var in plex.attribute_translation:
-                                            actual_attr = plex.attribute_translation[format_var]
-                                        else:
-                                            actual_attr = format_var
-                                        if format_var == "bitrate":
-                                            actual_value = None
-                                            for media in item.media:  # type: ignore[union-attr]
-                                                current = int(media.bitrate)
-                                                if actual_value is None:
-                                                    actual_value = current
-                                                    if mod == "":
-                                                        break
-                                                elif mod == "H" and current > actual_value:
-                                                    actual_value = current
-                                                elif mod == "L" and current < actual_value:
-                                                    actual_value = current
-                                        elif format_var in overlay.rating_sources:
-                                            found_rating = None
-                                            try:
-                                                found_rating = self.library.fetch_overlay_value(item, format_var)
-                                            except Failed as err:
-                                                logger.error(err)
-                                            if found_rating is not None:
-                                                actual_value = found_rating
-                                                logger.trace(f"{format_var}: {actual_value}")
-                                            else:
-                                                raise OverlayError(f"Overlay Warning: No '{format_var}' found for '{item_title}'")
-                                        elif format_var == "runtime" and text_overlay.level in ["show", "season", "artist", "album"]:
-                                            if hasattr(item, "duration") and item.duration:
-                                                actual_value = item.duration
-                                            else:
-                                                with timings.track("overlay_runtime_lookup", library=self.library.name):
-                                                    sub_items = self.library.cached_item_subitems(item, "episodes") if text_overlay.level in ["show", "season"] else self.library.cached_item_subitems(item, "tracks")
-                                                    sub_items = [ep.duration for ep in sub_items if hasattr(ep, "duration") and ep.duration]  # type: ignore[union-attr]
-                                                actual_value = sum(sub_items) / len(sub_items)
-                                        elif format_var == "total_runtime":
-                                            with timings.track("overlay_runtime_lookup", library=self.library.name):
-                                                sub_items = self.library.cached_item_subitems(item, "episodes") if text_overlay.level in ["show", "season"] else self.library.cached_item_subitems(item, "tracks")
-                                                sub_items = [ep.duration for ep in sub_items if hasattr(ep, "duration") and ep.duration]  # type: ignore[union-attr]
-                                            actual_value = sum(sub_items)
-                                        else:
-                                            if not hasattr(item, actual_attr) or getattr(item, actual_attr) is None:
-                                                raise OverlayError(f"Overlay Error: No '{full_text}' found")
-                                            actual_value = getattr(item, actual_attr)
-                                            if format_var == "versions":
-                                                actual_value = len(actual_value)
-                                        if self.cache and format_var not in overlay.rating_sources:
-                                            cache_store = actual_value.strftime("%Y-%m-%d") if format_var in overlay.date_vars else actual_value  # type: ignore[union-attr]
-                                            self.cache.update_overlay_value_cache(False, self.library.overlay_cache_key(item), format_var, cache_store)
-                                        sub_value = None
-                                        if format_var == "originally_available":
-                                            if mod:
-                                                sub_value = "<<originally_available\\[(.+)]>>"
-                                                final_value = actual_value.strftime(mod)  # type: ignore[union-attr]
-                                            else:
-                                                final_value = actual_value.strftime("%Y-%m-%d")  # type: ignore[union-attr]
-                                        elif format_var in ["runtime", "total_runtime"]:
-                                            if mod == "H":
-                                                final_value = int((actual_value / 60000) // 60)  # type: ignore[operator]
-                                            elif mod == "M":
-                                                final_value = int((actual_value / 60000) % 60)  # type: ignore[operator]
-                                            else:
-                                                final_value = int(actual_value / 60000)  # type: ignore[operator]
-                                        elif mod == "%":
-                                            final_value = int(float(actual_value) * 10)  # type: ignore[arg-type]
-                                        elif mod == "#":
-                                            actual_value = f"{float(actual_value):.1f}"  # type: ignore[arg-type]
-                                            final_value = actual_value[:-2] if actual_value.endswith(".0") else actual_value
-                                        elif mod == "/":
-                                            final_value = f"{float(actual_value) / 2:.1f}"  # type: ignore[arg-type]
-                                        elif mod == "W":
-                                            final_value = num2words(int(actual_value))  # type: ignore[arg-type]
-                                        elif mod == "WU":
-                                            final_value = num2words(int(actual_value)).upper()  # type: ignore[arg-type]
-                                        elif mod == "WL":
-                                            final_value = num2words(int(actual_value)).lower()  # type: ignore[arg-type]
-                                        elif mod == "0":
-                                            final_value = f"{int(actual_value):02}"  # type: ignore[arg-type]
-                                        elif mod == "00":
-                                            final_value = f"{int(actual_value):03}"  # type: ignore[arg-type]
-                                        elif mod == "U":
-                                            final_value = str(actual_value).upper()
-                                        elif mod == "L":
-                                            final_value = str(actual_value).lower()
-                                        elif mod == "P":
-                                            final_value = str(actual_value).title()
-                                        elif format_var in overlay.rating_sources:
-                                            final_value = f"{float(actual_value):.1f}"  # type: ignore[arg-type]
-                                        else:
-                                            final_value = actual_value
-                                        if sub_value:
-                                            full_text = re.sub(sub_value, str(final_value), full_text)
-                                        else:
-                                            full_text = full_text.replace(f"<<{format_var}{mod}>>", str(final_value))
-                                    return str(full_text)
-
                                 for over_name in applied_names:
                                     current_overlay = properties[over_name]
                                     if current_overlay.name.startswith("text"):
                                         if "<<" in current_overlay.name:
                                             image_box = current_overlay.image.size if current_overlay.image else None
-                                            try:
-                                                rendered_text = get_text(current_overlay)
-                                            except Failed as e:
-                                                logger.warning(f"  {e}")
-                                                unresolved.add(current_overlay.mapping_name)
+                                            rendered_text = current_texts.get(current_overlay.mapping_name)
+                                            if rendered_text is None:
                                                 continue
-                                            resolved_values[current_overlay.mapping_name] = rendered_text
                                             overlay_image, addon_box = current_overlay.get_backdrop((canvas_width, canvas_height), box=image_box, text=rendered_text)
                                             new_poster.paste(overlay_image, (0, 0), overlay_image)
                                         else:
@@ -471,13 +465,9 @@ class Overlays:
                                         current_overlay = properties[over_name]
                                         if current_overlay.name.startswith("text"):
                                             image_box = current_overlay.image.size if current_overlay.image else None
-                                            try:
-                                                rendered_text = get_text(current_overlay)
-                                            except Failed as e:
-                                                logger.warning(f"  {e}")
-                                                unresolved.add(current_overlay.mapping_name)
+                                            rendered_text = current_texts.get(current_overlay.mapping_name)
+                                            if rendered_text is None:
                                                 continue
-                                            resolved_values[current_overlay.mapping_name] = rendered_text
                                             overlay_image, addon_box = current_overlay.get_backdrop((canvas_width, canvas_height), box=image_box, text=rendered_text, new_cords=cord)
                                             new_poster.paste(overlay_image, (0, 0), overlay_image)
                                             if current_overlay.image:
@@ -516,7 +506,7 @@ class Overlays:
                     if self.cache and poster_compare:
                         self.cache.update_overlay_poster(item.ratingKey, f"{self.library.image_table_name}_overlays", item.thumb, poster_compare)
                         state_table = f"{self.library.image_table_name}_overlay_state"
-                        write_overlay_state(self.cache, item.ratingKey, state_table, current_hashes, resolved_values, unresolved)
+                        write_overlay_state(self.cache, item.ratingKey, state_table, current_hashes, current_texts)
                 except Failed as e:
                     logger.error(f"  {e}\n  Overlays Attempted on {item_title}: {', '.join(over_names)}")
                 except Exception as e:

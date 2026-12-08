@@ -51,11 +51,11 @@ h11==0.16.0
     #   httpcore2
 httpcore==1.0.9
     # via httpx
-httpcore2==2.16.2 ; sys_platform != 'emscripten'
+httpcore2==2.18.1 ; sys_platform != 'emscripten'
     # via httpx2
-httpx==0.28.1
+httpx==0.29.0
     # via serializd-py
-httpx2==2.16.2
+httpx2==2.18.1
     # via pylast
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
     # via httpx2
@@ -73,7 +73,7 @@ langcodes==3.5.1
     # via kometa
 letterboxdpy==6.7.0
     # via kometa
-lxml==6.2.0
+lxml==6.2.1
     # via
     #   kometa
     #   letterboxdpy
@@ -83,7 +83,7 @@ num2words==0.5.14
     # via kometa
 oauthlib==4.0.1
     # via requests-oauthlib
-packaging==26.3
+packaging==26.4
     # via kometa
 pathvalidate==3.3.1
     # via kometa

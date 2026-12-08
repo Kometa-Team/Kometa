@@ -13,10 +13,10 @@ from plexapi.video import Episode, Movie, Season, Show
 from modules import anidb, plex, timings, tvdb, util
 from modules.asset_audit import run_unused_assets_report
 from modules.media_server import Capability
-from modules.native_metadata import apply_edit, backup_metadata, current_value, is_native
+from modules.native_metadata import apply_edit, backup_metadata, browser_content_rating, current_value, is_native
 from modules.rating_operations import BROWSER_RATING_FIELDS, SILO_OPERATIONS, browser_rating_value, update_silo_ratings
 from modules.request import urlparse
-from modules.util import CollectionNotFound, Failed, LimitReached
+from modules.util import CollectionNotFound, Failed, LimitReached, ServiceError
 
 logger = util.logger
 
@@ -986,6 +986,20 @@ class Operations:
                             try:
                                 if option == "omdb":
                                     new_rating = omdb_obj().content_rating  # noqa
+                                elif option == "tmdb":
+                                    try:
+                                        new_rating = self.config.TMDb.get_content_rating(tmdb_obj().tmdb_id, self.library.is_movie)
+                                        if new_rating and getattr(getattr(self.library, "server", None), "type_name", None) in ("jellyfin", "emby"):
+                                            new_rating = browser_content_rating(new_rating)
+                                    except ServiceError as err:
+                                        # TMDb is down: keep the current rating rather than switching to the next source until it is back
+                                        logger.error(str(err))
+                                        new_rating = None
+                                        break
+                                    except Failed as err:
+                                        if str(err):
+                                            logger.error(str(err))
+                                        raise
                                 elif option == "mdb":
                                     _rating = mdb_obj().content_rating  # noqa
                                     new_rating = _rating if _rating else None

@@ -96,6 +96,7 @@ class TestInit:
             "mal_data4",
             "tmdb_movie_data2",
             "tmdb_show_data4",
+            "tmdb_content_rating",
             "image_maps",
             "radarr_adds",
             "sonarr_adds",
@@ -1674,3 +1675,15 @@ class TestQueryGuidMapMemoization:
         two, _, _, _ = cache.query_guid_map("plex://movie/two")
         assert one == [1]
         assert two == [2]
+
+
+@pytest.mark.parametrize("old_table", ["mal_data3", "overlay_special_text"])
+def test_init_drops_retired_tables(tmp_path, old_table):
+    # A missing comma once joined these two names into one, so neither table was dropped.
+    with sqlite3.connect(tmp_path / "config.cache") as conn:
+        conn.execute(f"CREATE TABLE {old_table} (key INTEGER PRIMARY KEY)")
+    conn.close()
+
+    cache = make_cache(tmp_path)
+
+    assert not table_exists(cache, old_table)

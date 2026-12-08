@@ -11,7 +11,7 @@ hide:
     "DESCRIPTION": "an overlay based on the Australia Rating on each item within your library",
     "OVERLAY_LABEL": "AU content rating"
 }'
-    replace-tags='{"rec-sub": "Requirements: Use the [Mass Content Rating Update Library Operation](../../../../config/operations.md#mass-metadata-update) with either `mdb` or `omdb` to update Plex to the Australia Rating."}'
+    replace-tags='{"rec-sub": "Requirements: Use the [Mass Content Rating Update Library Operation](../../../../config/operations.md#mass-metadata-update) with `mdb`, `omdb` or `tmdb` (with the [TMDb `region`](../../../../config/tmdb.md) set to `AU`) to update Plex to the Australia Rating."}'
     end='<!--table-before-->'
 %}
 
