@@ -188,7 +188,13 @@ Configuration = [
     { "Optional Services" = [
     { "Media Servers" = [
     { Silo = "config/silo.md" },
-    { "Jellyfin and Emby" = "config/jellyfin.md" },
+    { "Jellyfin and Emby" = [
+    { "Setup" = "config/jellyfin.md" },
+    { "Collections" = "config/jellyfin_collections.md" },
+    { "Search and Filtering" = "config/jellyfin_filtering.md" },
+    { "Artwork, Metadata, and Overlays" = "config/jellyfin_overlays.md" },
+    { "Caching and Troubleshooting" = "config/jellyfin_troubleshooting.md" },
+] },
     { "Differences from Plex" = [
     { Jellyfin = "config/jellyfin_differences.md" },
     { Emby = "config/emby_differences.md" },
