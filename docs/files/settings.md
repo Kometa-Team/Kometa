@@ -463,4 +463,4 @@ The mixed form produces
 
 Use `silo_shelf: Shelf Name` on a collection or in a collection template to create or reuse a shelf in the Silo library's Collections tab. The value must be a nonempty string. Explicit assignments work independently of the `silo_shelves` library setting, which enables automatic grouping from separator headings. Other servers skip this attribute with a warning. Existing members and shelf settings are preserved; an absent attribute leaves placement unchanged.
 
-See [Silo collection shelves](../config/silo.md#collection-shelves) for examples, automatic defaults grouping, and concurrent update behavior.
+See [Silo collection shelves](../config/silo_layout.md#collection-shelves) for examples, automatic defaults grouping, and concurrent update behavior.

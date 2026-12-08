@@ -187,7 +187,15 @@ Configuration = [
 ] },
     { "Optional Services" = [
     { "Media Servers" = [
-    { Silo = "config/silo.md" },
+    { Silo = [
+    { "Setup" = "config/silo.md" },
+    { "Collections" = "config/silo_collections.md" },
+    { "Shelves and Home Placement" = "config/silo_layout.md" },
+    { "Search and Filtering" = "config/silo_filtering.md" },
+    { "Artwork and Overlays" = "config/silo_overlays.md" },
+    { "Metadata and Ratings" = "config/silo_metadata.md" },
+    { "Caching and Troubleshooting" = "config/silo_troubleshooting.md" },
+] },
     { "Jellyfin and Emby" = [
     { "Setup" = "config/jellyfin.md" },
     { "Collections" = "config/jellyfin_collections.md" },

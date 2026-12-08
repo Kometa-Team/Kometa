@@ -121,6 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Docs
 
+- Split the Silo documentation into a shorter setup guide and linked guides for collections, shelves and Home placement, filtering, overlays, ratings, and troubleshooting, with expandable technical details. Correct the caching notes to reflect library membership checks on each run.
+
 - Say that `radarr_taglist` and `sonarr_taglist` select items with any of the supplied tags; the docs didn't say, and `lidarr_taglist` needs all of them.
 - Say in the builders overview that a playlist can only use one builder; it previously said every definition could use multiple builders.
 - Point contributors to the pyright baseline check instead of `mypy` in `.github/CONTRIBUTING.md`, `CLAUDE.md` and `AGENTS.md`, and note which checks run in pre-commit and which run in CI.

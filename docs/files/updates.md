@@ -117,7 +117,7 @@ respectively. The values can therefore be booleans or schedule strings.
 
 On Silo, these attributes manage library and Home section rows, including the
 acting profile's Home placement and shared defaults. See [Silo collection
-promotion](../config/silo.md) for the mapping and profile behavior. Emby and
+promotion](../config/silo_layout.md#collection-promotion) for the mapping and profile behavior. Emby and
 Jellyfin continue to skip these attributes with warnings.
 
 `file_theme` takes a local MP3 path; `url_theme` takes an MP3 URL. Both change the
