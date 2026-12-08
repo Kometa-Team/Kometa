@@ -59,7 +59,7 @@ httpx2==2.18.1
     # via pylast
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
     # via httpx2
-idna==3.20
+idna==3.21
     # via
     #   anyio
     #   httpx
