@@ -73,7 +73,7 @@ langcodes==3.5.1
     # via kometa
 letterboxdpy==6.7.0
     # via kometa
-lxml==6.2.0
+lxml==6.2.1
     # via
     #   kometa
     #   letterboxdpy
