@@ -16,14 +16,14 @@ Use `silo_all` for native all-item builders. Supported `plex_all` and `plex_sear
 | Plex smart-filter addresses | Not accepted. Use native query documents or supported metadata rules. |
 | Item labels | No equivalent is exposed by the adapter. Label-based selectors and writes are unavailable. |
 | Collection sort titles and labels | These options warn and skip; supported metadata and artwork continue. |
-| Collection visibility | `visible_library` manages a library section, `visible_home` manages the acting profile's Home row, and `visible_shared` manages the default Home row for other profiles. Personal overrides remain in effect. See [promotion settings](silo.md). |
+| Collection visibility | `visible_library` manages a library section, `visible_home` manages the acting profile's Home row, and `visible_shared` manages the default Home row for other profiles. Personal overrides remain in effect. See [promotion settings](silo_layout.md#collection-promotion). |
 | Configured collection tracking | Collection names are compared with the current configuration. This does not record who created a collection. |
 | Managed collection tracking | No `Kometa` or `PMM` ownership label is written. Silo collections are treated as unmanaged by the shared label-based checks. |
 | Playlists and item deletion | Unsupported by this adapter. Deleting a collection is a separate supported operation. |
 
 Discovery and filters read the selected library/profile's native metadata. Missing values are not manufactured, and unsupported fields report errors. Available genres, studios, networks, countries, keywords, and people are searchable metadata, not Kometa management labels. File paths and other technical fields require the acting account to have access to those details.
 
-Country, region, and continent defaults use native country facets. Network defaults use Silo's stored network metadata. See the [supported search fields](silo.md#search-and-filter-fields) when adapting Plex collection or overlay definitions.
+Country, region, and continent defaults use native country facets. Network defaults use Silo's stored network metadata. See the [supported search fields](silo_filtering.md#search-and-filter-fields) when adapting Plex collection or overlay definitions.
 
 ## Overlay tracking without server labels
 
@@ -38,13 +38,13 @@ Preserve both when moving Kometa. A metadata YAML backup does not contain the im
 
 `assets_for_all` and poster operations using `ignore_overlays` recognize local backups and protect those posters. Overlay removal restores a matching local asset or original backup, then deletes the backup and saved overlay state after success. Failed uploads keep the backup. Setting `remove_overlays: true` and running the overlay stage requests removal; merely disabling overlay definitions does not.
 
-Deleting only the cache can cause overlays to render again, but retained originals still identify overlaid items. Deleting the backups loses that marker and the saved originals; cache records alone do not identify Silo items for removal. See [tracking without labels](silo.md#tracking-without-labels) for recovery details and the consequences of `delete_collections.managed` filters.
+Deleting only the cache can cause overlays to render again, but retained originals still identify overlaid items. Deleting the backups loses that marker and the saved originals; cache records alone do not identify Silo items for removal. See [tracking without labels](silo_overlays.md#tracking-without-labels) for recovery details and the consequences of `delete_collections.managed` filters.
 
 ## Artwork delivery
 
 Silo receives artwork through URLs. Kometa publishes local posters, assets, and rendered overlays to [transfer.kometa.wiki](https://transfer.kometa.wiki), then asks Silo to download them. Unlike a direct Plex upload, this requires the transfer host and Silo to be able to reach the published image. Existing remote URLs, such as provider artwork, go directly to Silo.
 
-Publishing local images includes a short delay to respect the transfer host's rate limit. Optional `pace_requests: true` also spaces Silo API requests. These are separate controls; retries and other clients can still affect throughput. See the connection reference for timing details.
+Publishing local images includes a short delay to respect the transfer host's rate limit. Optional `pace_requests: true` also spaces Silo API requests. These are separate controls; retries and other clients can still affect throughput. See [request pacing](silo_troubleshooting.md#request-pacing) for timing details.
 
 ## Metadata, ratings, and maintenance
 
@@ -58,6 +58,6 @@ Plex maintenance operations do not run on Silo. Automatic `split_duplicates` is 
 
 ## Caching and external changes
 
-Catalogs, details, and resolved provider IDs persist when caching is enabled, scoped to the server, credentials, profile, and library. External additions and playback changes become visible after cache expiration or explicit refresh. Successful native writes invalidate persisted data for that scope. Unlike the Jellyfin/Emby catalog path, Silo does not perform the same fresh server-ID comparison before every saved catalog reuse.
+Catalogs, details, and resolved provider IDs persist when caching is enabled, scoped to the server, credentials, profile, and library. Before reusing a saved catalog, Kometa checks current server item IDs; additions and removals trigger a fresh listing. If membership is unchanged, saved metadata is reused, so external metadata and playback changes require cache expiration or an explicit refresh. Successful native writes invalidate persisted data for that scope. See [caching and troubleshooting](silo_troubleshooting.md) for details.
 
 See also [Jellyfin differences](jellyfin_differences.md) and [Emby differences](emby_differences.md).

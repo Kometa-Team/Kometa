@@ -187,8 +187,22 @@ Configuration = [
 ] },
     { "Media Servers" = [
     { Plex = "config/plex.md" },
-    { Silo = "config/silo.md" },
-    { "Jellyfin and Emby" = "config/jellyfin.md" },
+    { Silo = [
+    { "Setup" = "config/silo.md" },
+    { "Collections" = "config/silo_collections.md" },
+    { "Shelves and Home Placement" = "config/silo_layout.md" },
+    { "Search and Filtering" = "config/silo_filtering.md" },
+    { "Artwork and Overlays" = "config/silo_overlays.md" },
+    { "Metadata and Ratings" = "config/silo_metadata.md" },
+    { "Caching and Troubleshooting" = "config/silo_troubleshooting.md" },
+] },
+    { "Jellyfin and Emby" = [
+    { "Setup" = "config/jellyfin.md" },
+    { "Collections" = "config/jellyfin_collections.md" },
+    { "Search and Filtering" = "config/jellyfin_filtering.md" },
+    { "Artwork, Metadata, and Overlays" = "config/jellyfin_overlays.md" },
+    { "Caching and Troubleshooting" = "config/jellyfin_troubleshooting.md" },
+] },
     { "Differences from Plex" = [
     { Jellyfin = "config/jellyfin_differences.md" },
     { Emby = "config/emby_differences.md" },

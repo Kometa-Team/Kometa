@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Reorganize the Jellyfin and Emby documentation into a shorter setup guide and linked guides for collections, filtering, artwork and overlays, and troubleshooting, with advanced details in expandable sections.
+
 - `network` dynamic collections, including the `network` default, now run on Plex libraries that use a custom metadata provider (Plex Media Server 1.43+), using the networks the provider supplies. Before, Kometa refused them with `network only works with the New Plex TV Agent`.
 - Sorting a Plex collection or playlist with a custom order now moves only the items that are out of place. Before, once one item was out of place, for example a new entry in a long chart, every item after it was moved one by one. A new entry in a 600-item list now takes one move instead of several hundred, which saved up to an hour per run on libraries with large chart collections. Items that are already in the right order relative to each other stay where they are, and the resulting order is the same as before.
 - `<<title>>` in a collection's `sort_title` now moves a leading `The`, `A` or `An` to the end, as intended: `The Lord of the Rings` sorts as `Lord of the Rings, The`. The check never matched before, so the article stayed at the front. Default collections whose names start with an article use `<<title>>` in their sort title, so they will be re-sorted on the next run. #3955
@@ -120,6 +122,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Docs
 
 - Clarify that Kometa requires TMDb and at least one media server (Plex, Jellyfin, Emby, or Silo). Add a connection-choice guide under Required Services, move Plex into Media Servers, and update configuration and installation text that implied Plex was mandatory.
+- Split the Silo documentation into a shorter setup guide and linked guides for collections, shelves and Home placement, filtering, overlays, ratings, and troubleshooting, with expandable technical details. Correct the caching notes to reflect library membership checks on each run.
 
 - Say that `radarr_taglist` and `sonarr_taglist` select items with any of the supplied tags; the docs didn't say, and `lidarr_taglist` needs all of them.
 - Say in the builders overview that a playlist can only use one builder; it previously said every definition could use multiple builders.

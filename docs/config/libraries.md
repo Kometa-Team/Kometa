@@ -50,7 +50,7 @@ Each target runs against its own catalog and supports the features available thr
 
 ## Attributes
 
-The Silo-only `silo_shelves` library setting defaults to `false`. Enable it to group a collection file's collections under its separator heading instead of creating a separator. Explicit `silo_shelf` collection assignments work independently. See [Silo collection shelves](silo.md#collection-shelves) for configuration and preservation rules.
+The Silo-only `silo_shelves` library setting defaults to `false`. Enable it to group a collection file's collections under its separator heading instead of creating a separator. Explicit `silo_shelf` collection assignments work independently. See [Silo collection shelves](silo_layout.md#collection-shelves) for configuration and preservation rules.
 
 The available attributes for each library are as follows:
 
