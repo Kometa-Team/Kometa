@@ -55,15 +55,15 @@ A Jellyfin or Emby library does not need a `plex` block. Libraries that omit `se
 
 ## Connection settings
 
-| Setting | What to enter | Required? |
-| :--- | :--- | :--- |
-| `type` | `jellyfin` or `emby` | Yes |
-| `url` | Your server address, for example `http://192.168.1.12:8096` | Yes |
-| `token` | Your server's API key | Yes |
-| `user` | A user ID. If omitted, Kometa uses the first administrator. | No |
-| `timeout` | How many seconds to wait for the server. Default: `60`. | No |
-| `verify_ssl` | `true` or `false` to control SSL certificate verification for this server, or leave blank. | No |
-| `collection_scope` | `shared` (default) or `library`. See [sharing collections](jellyfin_collections.md#collections-shared-between-libraries). | No |
+| Setting | What to enter | Required |
+| :--- | :--- | :---: |
+| `type` | `jellyfin` or `emby` | :fontawesome-solid-circle-check:{ .green } |
+| `url` | Your server address, for example `http://192.168.1.12:8096` | :fontawesome-solid-circle-check:{ .green } |
+| `token` | Your server's API key | :fontawesome-solid-circle-check:{ .green } |
+| `user` | A user ID. If omitted, Kometa uses the first administrator. | :fontawesome-solid-circle-xmark:{ .red } |
+| `timeout` | How many seconds to wait for the server. Default: `60`. | :fontawesome-solid-circle-xmark:{ .red } |
+| `verify_ssl` | `true` or `false` to control SSL certificate verification for this server, or leave blank. | :fontawesome-solid-circle-xmark:{ .red } |
+| `collection_scope` | `shared` (default) or `library`. See [sharing collections](jellyfin_collections.md#collections-shared-between-libraries). | :fontawesome-solid-circle-xmark:{ .red } |
 
 If you leave out `user`, Kometa uses the first administrator it finds. Set a user ID to choose whose catalog and playlists Kometa uses.
 
