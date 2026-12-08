@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On Jellyfin and Emby, a show collection built from a `smart_filter` with `type: episodes` or `type: seasons`, such as the `New Episodes` collection of the `basic` default, now holds the shows of the matching episodes or seasons, each once, as on Plex. Before, Kometa rejected every match as not a show and the collection stayed empty (#3945).
 - The cache now drops the old `mal_data3` and `overlay_special_text` tables on startup. A missing comma had joined their names, so neither was dropped.
 - The `Battlestar Galactica (Reboot) (Proper Viewing Order)` playlist in the `playlist` default now gets its own poster. Before, it used the Timeline Order poster. (#3995)
 - Radarr's add summary now pluralizes on the total it reports: `2 Movies already exist in Radarr`. Before, it went by the number of movies skipped because they were in the cache, so two movies already in Radarr logged `2 Movie already exist in Radarr`.

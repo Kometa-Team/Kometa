@@ -1430,7 +1430,16 @@ class MediaBrowser(Library):
             known = [item for item in items if sort_value(item) is not None]
             missing = [item for item in items if sort_value(item) is None]
             known.sort(key=lambda item: float(cast("str | int | float", sort_value(item))) if FIELD_TYPES.get(field) == "number" else str(sort_value(item)).casefold(), reverse=order == "desc")
-            return (known + missing)[: definition.get("limit")]
+            ordered = known + missing
+            if uri_args.get("parent_level") == "show":
+                shows = {str(show.ratingKey): show for show in self.get_all()}
+                parents = {}
+                for item in ordered:
+                    show = shows.get(str(item.data.get("SeriesId")))
+                    if show is not None:
+                        parents.setdefault(show.ratingKey, show)
+                ordered = list(parents.values())
+            return ordered[: definition.get("limit")]
         if isinstance(uri_args, dict) and "local_metadata_search" in uri_args:
             predicate = compile_selector(uri_args["local_metadata_search"], self.server.type_label)
             return [

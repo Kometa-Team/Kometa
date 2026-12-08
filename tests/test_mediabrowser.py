@@ -2152,6 +2152,47 @@ def test_local_collection_search_selects_requested_tv_scope(kind, scope, level, 
     assert library.client.session.calls == []
 
 
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+@pytest.mark.parametrize("scope,level", [("episodes", "episode"), ("seasons", "season")])
+def test_show_collection_lists_the_shows_of_matching_episodes_once(kind, scope, level, monkeypatch):
+    from modules import builder as builder_module
+
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
+    library.is_movie = False
+    library.is_show = True
+    library.type = "Show"
+    shows = [MediaBrowserItem({"Id": key, "Name": key, "Type": "Series"}, library) for key in ("a", "b", "c")]
+    rows = [
+        MediaBrowserItem({"Id": "a1", "Name": "a1", "Type": level.title(), "SeriesId": "a", "PremiereDate": "2026-11-01T00:00:00Z"}, library),
+        MediaBrowserItem({"Id": "a2", "Name": "a2", "Type": level.title(), "SeriesId": "a", "PremiereDate": "2026-11-02T00:00:00Z"}, library),
+        MediaBrowserItem({"Id": "b1", "Name": "b1", "Type": level.title(), "SeriesId": "b", "PremiereDate": "2026-10-01T00:00:00Z"}, library),
+        MediaBrowserItem({"Id": "c1", "Name": "c1", "Type": level.title(), "SeriesId": "c", "PremiereDate": "2020-01-01T00:00:00Z"}, library),
+    ]
+    library.get_all = MagicMock(side_effect=lambda builder_level=None, **kwargs: rows if builder_level else shows)
+    data = {"smart_filter": {"type": scope, "any": {"release.after": "2025-01-01"}, "sort_by": "release.desc"}}
+    builder_module.CollectionBuilder._adapt_local_smart_filter(library, data, {"smart_filter": "smart_filter"})
+    search = library.build_local_search(data["plex_search"])
+    rolled = builder_module.CollectionBuilder._roll_up_local_search("show", search)
+    assert [item.ratingKey for item in library.fetchItems(rolled[2])] == ["a", "b"]
+    limited = {**rolled[2], "local_collection_search": {**rolled[2]["local_collection_search"], "limit": 1}}
+    assert [item.ratingKey for item in library.fetchItems(limited)] == ["a"]
+    assert builder_module.CollectionBuilder._roll_up_local_search(level, search) is search
+    assert [item.ratingKey for item in library.fetchItems(search[2])] == ["a2", "a1", "b1"]
+    assert library.client.session.calls == []
+
+
+def test_roll_up_local_search_leaves_other_searches_alone():
+    from modules.builder import CollectionBuilder
+
+    plain = (None, "label", {"local_collection_search": {"type": "shows", "any": {"title": "x"}}})
+    assert CollectionBuilder._roll_up_local_search("show", plain) is plain
+    metadata = (None, "label", {"local_metadata_search": {"title": "x"}})
+    assert CollectionBuilder._roll_up_local_search("show", metadata) is metadata
+    raw = {"any": {"title": "x"}}
+    assert CollectionBuilder._roll_up_local_search("show", raw) is raw
+
+
 @pytest.mark.parametrize("scope", ["episodes", "seasons"])
 def test_movie_collection_search_rejects_tv_child_scope(scope):
     library = _library(MediaBrowserClient(_server(), session=FakeSession([])))
