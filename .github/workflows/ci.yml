@@ -156,6 +156,16 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
+      # The bake file decides the image tags and which host files the build can read (bake secrets), and this job is logged in to
+      # Docker Hub, so it always comes from the base branch. A PR that changes docker-bake.hcl is built with the base branch's copy.
+      - name: Use the base branch's bake file
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "refs/heads/${BASE_REF}"
+          git show FETCH_HEAD:docker-bake.hcl > docker-bake.hcl
+
       - name: Compute build variables
         id: build-vars
         env:
@@ -170,6 +180,11 @@ jobs:
                 tag_name="${base_name}"
             else
                 tag_name="${branch_name}"
+            fi
+            # Release and base images are published only by their own workflows; a PR image must never replace one.
+            if [[ "${tag_name,,}" =~ ^(latest|develop|nightly|master|base|v?[0-9]+(\.[0-9]+)*(-build[0-9]+)?)$ ]]; then
+                echo "::error::Refusing to publish a PR image as kometateam/kometa:${tag_name}, a release tag. Rename the branch."
+                exit 1
             fi
             echo "tag-name=${tag_name}" >> $GITHUB_OUTPUT
 
@@ -287,7 +302,7 @@ jobs:
         with:
           script: |
             const marker = "<!-- kometa-docker-label-status -->";
-            const removed = "${{ github.event.action }}" === "unlabeled";
+            const removed = context.payload.action === "unlabeled";
 
             const headRef = context.payload.pull_request.head.ref;
             const headRepoFullName = context.payload.pull_request.head.repo.full_name;
