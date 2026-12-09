@@ -1483,7 +1483,7 @@ class MetadataFile(DataFile):
                             remove_suffix = util.parse("Config", "remove_suffix", self.temp_vars["remove_suffix"], parent="template_variables", datatype="commalist")
                         elif "remove_suffix" in methods:
                             remove_suffix = util.parse("Config", "remove_suffix", dynamic, parent=map_name, methods=methods, datatype="commalist")
-                        sync = {str(i.title).casefold(): i for i in self.library.get_all_collections(label=str(map_name))} if sync and not self.configured_names_only else {}
+                        sync = {str(i.title).casefold(): i for i in self.library.get_all_collections(label=str(map_name)) if not self.library.collection_belongs_to_other_libraries(i)} if sync and not self.configured_names_only else {}
                         other_name = None
                         if "other_name" in self.temp_vars and include:
                             other_name = util.parse("Config", "other_name", self.temp_vars["other_name"], parent="template_variables")
@@ -1644,8 +1644,9 @@ class MetadataFile(DataFile):
                             self.collections[other_name] = col
                         for _, col in sync.items():
                             try:
-                                self.library.delete_collection(col)
-                                logger.info(f"{map_name} Dynamic Collection: {col.title} Deleted")
+                                # False: a Jellyfin or Emby collection kept for another library's items, which delete_collection logs.
+                                if self.library.delete_collection(col) is not False:
+                                    logger.info(f"{map_name} Dynamic Collection: {col.title} Deleted")
                             except Failed as e:
                                 logger.error(e)
                     except Failed as e:

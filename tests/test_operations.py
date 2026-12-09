@@ -443,6 +443,77 @@ def test_delete_collections_counts_successful_deletions_in_run_stats():
     assert library.delete_collection.call_count == 2
 
 
+def _delete_collections_library(collections, delete_result=None, other_libraries=()):
+    library = make_title_test_library([])
+    library.name = "Movies"
+    library.items_library_operation = False
+    library.delete_collections = {"managed": True, "configured": None, "less": None, "ignore_empty_smart_collections": True}
+    library.collection_names = []
+    library.collection_files = []
+    library.assets_for_all_collections = False
+    library.show_unconfigured = True
+    library.stats = {"deleted": 0}
+    library.get_all_collections.return_value = collections
+    library.item_labels.return_value = [SimpleNamespace(tag="Kometa")]
+    library.delete_collection.return_value = delete_result
+    library.collection_belongs_to_other_libraries.side_effect = lambda col: col.title in other_libraries
+    return library
+
+
+def test_delete_collections_reports_a_collection_kept_for_other_libraries(monkeypatch):
+    """A Jellyfin or Emby collection shared with another library is kept, so it isn't logged as deleted (#3985)."""
+    logged = []
+    monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
+    library = _delete_collections_library([make_col("IMDb Popular")], delete_result=False)
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    library.delete_collection.assert_called_once()
+    # delete_collection logs that it kept the collection, so it isn't also reported as deleted.
+    assert "IMDb Popular Deleted" not in logged
+
+
+def test_delete_collections_skips_collections_holding_only_other_libraries_items(monkeypatch):
+    """A Movies library neither deletes nor lists a collection that holds only TV items (#3985)."""
+    logged = []
+    monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
+    library = _delete_collections_library([make_col("Reality"), make_col("Biopic Movies")], other_libraries={"Reality"})
+    library.delete_collections = {"managed": False, "configured": None, "less": None, "ignore_empty_smart_collections": True}
+    library.item_labels.return_value = []
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    assert [call.args[0].title for call in library.delete_collection.call_args_list] == ["Biopic Movies"]
+    assert "Reality Deleted" not in logged
+
+
+def test_unconfigured_listing_skips_collections_holding_only_other_libraries_items(monkeypatch):
+    logged = []
+    monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
+    library = _delete_collections_library([make_col("Reality"), make_col("Biopic Movies")], other_libraries={"Reality"})
+    library.delete_collections = None
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    library.delete_collection.assert_not_called()
+    assert "Biopic Movies" in logged
+    assert "Reality" not in logged
+    assert "1 Unconfigured Collection" in logged
+
+
+def test_collection_operations_check_other_libraries_only_when_it_matters(monkeypatch):
+    """The check reads each collection's members, so a delete_collections run that keeps everything doesn't make it."""
+    monkeypatch.setattr(ops_module, "logger", MagicMock())
+    library = _delete_collections_library([make_col("Biopic Movies")])
+    library.show_unconfigured = False
+    library.item_labels.return_value = []
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    library.delete_collection.assert_not_called()
+    library.collection_belongs_to_other_libraries.assert_not_called()
+
+
 # ---------------------------------------------------------------------------
 # remove_title_parentheses batching (run_operations / items_library_operation)
 # ---------------------------------------------------------------------------
@@ -518,6 +589,7 @@ def make_title_test_library(items):
     library.get_all.return_value = items
     library.reload.side_effect = lambda item, **_: item
     library.item_has_ignore_label.return_value = False
+    library.collection_belongs_to_other_libraries.return_value = False
     library.get_ids.return_value = (None, None, None)
     library.load_list_from_cache.side_effect = lambda keys: [items_by_key[k] for k in keys]
     return library
@@ -708,6 +780,7 @@ def make_mass_edit_library(items, **mass_update_overrides):
     is needed - operations.py falls through to using the option itself as the
     value when it doesn't match a known provider keyword."""
     library = MagicMock()
+    library.collection_belongs_to_other_libraries.return_value = False
     items_by_key = {item.ratingKey: item for item in items}
 
     library.items_library_operation = True

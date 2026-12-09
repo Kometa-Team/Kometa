@@ -1250,3 +1250,41 @@ def test_dynamic_mdblist_user_lists_requires_mdblist(monkeypatch):
 
     assert any("requires mdblist to be configured" in message for message in logger.error_messages)
     mdblist.get_user_lists.assert_not_called()
+
+
+@pytest.mark.parametrize("delete_result", [None, False])
+def test_dynamic_sync_leaves_collections_holding_only_other_libraries_items(monkeypatch, delete_result):
+    """On Jellyfin and Emby every library lists every collection, so sync: true removes only this library's stale collections (#3985)."""
+    from modules.plex import Plex
+
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.meta.logger", logger)
+    monkeypatch.setattr(DataFile, "load_file", lambda *args, **kwargs: {"dynamic_collections": {"Decades": {"type": "decade", "sync": True}}})
+    items = [SimpleNamespace(ratingKey=1, title="Item 1", year=1991)]
+    own_stale, other_library = SimpleNamespace(title="Best shows of the 1970s"), SimpleNamespace(title="Best movies of the 1980s")
+    library = SimpleNamespace(
+        original_mapping_name="Library",
+        type="Show",
+        is_movie=False,
+        is_show=True,
+        is_music=False,
+        agent="tv.plex.agents.series",
+        collections=[],
+        metadatas=[],
+        _all_items=items,
+        has_schedule_scope=False,
+        scheduled_item_keys=set(),
+        reload=lambda item: item,
+        get_ids=lambda item: (item.ratingKey, None, None),
+        get_all_collections=MagicMock(return_value=[own_stale, other_library]),
+        collection_belongs_to_other_libraries=lambda collection: collection is other_library,
+        delete_collection=MagicMock(return_value=delete_result),
+    )
+    library.get_all = lambda **kwargs: Plex.get_all(library, **kwargs)
+    config = SimpleNamespace(GitHub=SimpleNamespace(configs_url="", translation_keys=["en"]), requested_files=[], TMDb=MagicMock(), Cache=None)
+
+    MetadataFile(config, library, "File", "test.yml", {}, None, "collection")
+
+    library.delete_collection.assert_called_once_with(own_stale)
+    # False: the collection was kept for another library's items, which delete_collection logs.
+    assert ("Decades Dynamic Collection: Best shows of the 1970s Deleted" in logger.info_messages) is (delete_result is None)

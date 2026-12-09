@@ -1648,14 +1648,7 @@ class CollectionBuilder:
             logger.debug("")
             logger.debug("Validating Method: delete_collections_named")
             logger.debug(f"Value: {data[methods['delete_collections_named']]}")
-            for del_col in util.parse(self.Type, "delete_collections_named", self.data, datatype="strlist", methods=methods):
-                try:
-                    del_obj = self.library.get_collection(del_col, force_search=True)
-                    self.library.delete_collection(del_obj)
-                    logger.info(f"Collection: {del_obj.title} deleted")
-                except Failed as e:
-                    if str(e).startswith("Plex Error: Failed to delete"):
-                        logger.error(e)
+            self._delete_collections_named(util.parse(self.Type, "delete_collections_named", self.data, datatype="strlist", methods=methods))
 
         self.collectionless = "plex_collectionless" in methods and not self.playlist and not self.overlay
 
@@ -6903,6 +6896,17 @@ class CollectionBuilder:
             return " but could not be deleted"
         self.deleted = True
         return " and was deleted"
+
+    def _delete_collections_named(self, names):
+        for del_col in names:
+            try:
+                del_obj = self.library.get_collection(del_col, force_search=True)
+                # False: a Jellyfin or Emby collection kept for another library's items (collection_scope: shared), which delete_collection logs.
+                if self.library.delete_collection(del_obj) is not False:
+                    logger.info(f"Collection: {del_obj.title} deleted")
+            except Failed as e:
+                if str(e).startswith("Plex Error: Failed to delete"):
+                    logger.error(e)
 
     def delete(self):
         title = self.obj.title if self.obj is not None else self.name

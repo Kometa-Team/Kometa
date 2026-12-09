@@ -1189,6 +1189,26 @@ class MediaBrowser(Library):
     def _collection_member_rows(self, collection):
         return self.client.items({"parentId": collection.ratingKey, "recursive": "false"})
 
+    def collection_belongs_to_other_libraries(self, collection):
+        """With ``collection_scope: shared``, whether every member of ``collection`` is another library's item.
+
+        Library operations such as ``delete_collections``, ``show_unconfigured`` and ``assets_for_all_collections`` skip these collections, as do
+        dynamic collections with ``sync: true``: each library on the server lists every collection. An empty collection belongs to no library and
+        is not skipped. Reads the collection's members, one request per call. If they can't be read, the collection is treated as another
+        library's, so nothing is deleted or changed on a guess.
+        """
+        if self.collection_scope != "shared" or not isinstance(collection, MediaBrowserCollection) or not collection.ratingKey:
+            return False
+        try:
+            rows = self._collection_member_rows(collection)
+        except Failed as e:
+            logger.warning(f"{self._server().type_label} Warning: Skipping collection {collection.title}; its items could not be read. {e}")
+            return True
+        if rows and not self._library_member_ids(rows):
+            logger.debug(f"Skipping collection {collection.title}; it only holds items from other libraries")
+            return True
+        return False
+
     @staticmethod
     def _collection_owner(collection):
         # Emby stores provider ID keys case-insensitively and can return this one as "kometalibrary".
@@ -1798,12 +1818,20 @@ class MediaBrowser(Library):
         if collection.data.get("DisplayOrder") != CUSTOM_DISPLAY_ORDER:
             collection.apply(self.client.update_item(collection.ratingKey, {"DisplayOrder": CUSTOM_DISPLAY_ORDER}))
             logger.info("Collection display order updated: custom")
-        current = self._collection_member_ids(collection)
+        rows = self._collection_member_rows(collection)
+        current = list(dict.fromkeys(str(row["Id"]) for row in rows if row.get("Id")))
         members = set(current)
-        desired = [key for key in dict.fromkeys(str(item.ratingKey) for item in (list(reversed(items)) if reverse else items)) if key in members]
-        # Members this run didn't return (append mode, or another library's items in a shared collection) follow in their current order.
-        placed = set(desired)
-        desired.extend(key for key in current if key not in placed)
+        ordered = [key for key in dict.fromkeys(str(item.ratingKey) for item in (list(reversed(items)) if reverse else items)) if key in members]
+        placed = set(ordered)
+        # This library's members the run didn't return (append mode) follow in their current order.
+        others = set()
+        if self.collection_scope == "shared" and len(placed) < len(current):
+            others = {key for key in current if key not in placed} - self._library_member_ids(rows)
+        ordered.extend(key for key in current if key not in placed and key not in others)
+        # In a shared collection, other libraries' members keep their places and this library's members fill the rest in order,
+        # so libraries that order the same collection don't move each other's items on every run.
+        slots = iter(ordered)
+        desired = [key if key in others else next(slots) for key in current]
         moved = _members_to_move(current, desired)
         if not moved:
             logger.info("Collection items are already in custom order")

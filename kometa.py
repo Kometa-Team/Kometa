@@ -981,13 +981,16 @@ def run_libraries(config) -> tuple[LibraryRunStatus, bool]:
                 logger.separator(f"Deleting all Collections from the {library.name} Library", space=False, border=False)
                 logger.info("")
                 for collection in library.get_all_collections():
+                    if library.collection_belongs_to_other_libraries(collection):
+                        continue
                     if run_args["delete-collections-labels"]:
                         removed_count = library.remove_smart_label_for_collection(collection)
                         if removed_count:
                             logger.info(f"Label '{collection.title}' Removed from {removed_count} item{'s' if removed_count != 1 else ''}")
                     try:
-                        library.delete_collection(collection)
-                        logger.info(f"Collection {collection.title} Deleted")
+                        # False: a Jellyfin or Emby collection kept for another library's items, which delete_collection logs.
+                        if library.delete_collection(collection) is not False:
+                            logger.info(f"Collection {collection.title} Deleted")
                     except Failed as e:
                         logger.error(e)
                 library_status[library.original_mapping_name]["All Collections Deleted"] = str(datetime.now() - time_start).split(".")[0]
