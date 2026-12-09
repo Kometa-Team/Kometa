@@ -182,7 +182,7 @@ jobs:
                 tag_name="${branch_name}"
             fi
             # Release and base images are published only by their own workflows; a PR image must never replace one.
-            if [[ "${tag_name,,}" =~ ^(latest|develop|nightly|master|base|v?[0-9]+(\.[0-9]+)*(-build[0-9]+)?)$ ]]; then
+            if [[ "${tag_name,,}" =~ ^(latest|develop|nightly|master|base|v?[0-9]+(\.[0-9]+)*(-build[0-9]+)?|base-[0-9a-f]{7,40}|buildcache(-.*)?|(latest|develop|nightly|master)-(amd64|arm64|armv7))$ ]]; then
                 echo "::error::Refusing to publish a PR image as kometateam/kometa:${tag_name}, a release tag. Rename the branch."
                 exit 1
             fi
