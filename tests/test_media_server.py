@@ -116,6 +116,41 @@ def test_plex_server_reads_the_resolved_plex_block_without_connecting():
     assert minimal.db_cache is None
 
 
+@pytest.mark.parametrize(("configured", "applied"), [(None, None), (8, 8), (40, 40), (1024, 1024), (1025, 1024), (8192, 1024), (4, 8), (0, 8)])
+def test_plex_db_cache_is_kept_within_what_plex_accepts(monkeypatch, patch_util_logger, configured, applied):
+    """Plex accepts a DatabaseCacheSize from 8 to 1024 MB."""
+    from modules import media_server
+
+    monkeypatch.setattr(media_server, "_db_cache_warnings", set())
+    server = PlexMediaServer.from_config({"url": "http://plex", "token": "token", "db_cache": configured})
+    assert server.db_cache == applied
+    if configured == applied:
+        assert patch_util_logger.warning_messages == []
+    else:
+        assert patch_util_logger.warning_messages == [f"Config Warning: Plex accepts a db_cache from 8 to 1024 MB; using {applied} instead of {configured}"]
+
+
+def test_plex_db_cache_warning_is_logged_once_for_each_value(monkeypatch, patch_util_logger):
+    """The global plex block builds a server for every library, so the same value isn't reported again."""
+    from modules import media_server
+
+    monkeypatch.setattr(media_server, "_db_cache_warnings", set())
+    for _ in range(3):
+        assert PlexMediaServer.from_config({"url": "http://plex", "token": "token", "db_cache": 4096}).db_cache == 1024
+    assert len(patch_util_logger.warning_messages) == 1
+
+
+def test_media_servers_plex_entry_limits_and_checks_db_cache(monkeypatch):
+    from modules import media_server
+    from modules.media_server import build_media_server
+
+    monkeypatch.setattr(media_server, "_db_cache_warnings", set())
+    assert build_media_server("Home", {"type": "plex", "url": "http://plex", "token": "token", "db_cache": 8192}).db_cache == 1024
+    for value in ("4096", True, 40.5):
+        with pytest.raises(Failed, match="media_servers.Home db_cache must be an integer"):
+            build_media_server("Home", {"type": "plex", "url": "http://plex", "token": "token", "db_cache": value})
+
+
 def test_require_rejects_unsupported_capabilities_and_returns_partial_limits():
     class Shelf(MediaServer):
         type_name = "silo"

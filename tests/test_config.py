@@ -235,6 +235,22 @@ def test_per_library_plex_block_is_the_media_server(tmp_path, monkeypatch):
     assert seen[0]["plex"]["token"] == server.token
 
 
+def test_global_plex_db_cache_above_what_plex_accepts_becomes_1024(tmp_path, monkeypatch):
+    seen = []
+    original = config_module.Plex
+
+    def capture(*args, **kwargs):
+        seen.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(config_module, "Plex", capture)
+    config_yaml = BASE_CONFIG.replace("plex:\n", "plex:\n  db_cache: 8192\n", 1)
+    assert config_yaml != BASE_CONFIG
+    make_config(tmp_path, config_yaml=config_yaml)
+
+    assert seen[0]["server"].db_cache == 1024
+
+
 def _library_double(mapping_name):
     library = MagicMock()
     library.collections = []

@@ -15,7 +15,7 @@ plex:
   url: http://192.168.1.12:32400
   token: ####################
   timeout: 60
-  db_cache: 4096
+  db_cache: 1024
   clean_bundles: true
   empty_trash: true
   optimize: false
@@ -29,7 +29,7 @@ plex:
 | `url`           | Plex server URL.                                                                                                                      | Any valid URL(1)<br><strong>Example:</strong> `http://192.168.1.12:32400` | :fontawesome-solid-circle-check:{ .green } |
 | `token`         | Plex server authentication token                                                                                                      | Any valid token(2)                                                        | :fontawesome-solid-circle-check:{ .green } |
 | `timeout`       | Timeout value for Plex server communication (in seconds)                                                                              | Integer, e.g. **`60`**                                                    |  :fontawesome-solid-circle-xmark:{ .red }  |
-| `db_cache`      | Plex database cache size (in MB). Plex defaults to 40                                                                                 | Integer, e.g. **`40`**                                                    |  :fontawesome-solid-circle-xmark:{ .red }  |
+| `db_cache`      | Plex database cache size (in MB). Plex defaults to 40 and accepts 8 to 1024. Kometa uses 1024 for a larger value and 8 for a smaller one, and logs a warning. | Integer from `8` to `1024`, e.g. **`40`**                                 |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `clean_bundles` | Run [Clean Bundles](https://support.plex.tv/articles/226836308-help/) after all collection files have been processed.                 | `true`, **`false`**, or any [schedule option](schedule.md)                |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `empty_trash`   | Run [Empty Trash](https://support.plex.tv/articles/200289326-emptying-library-trash/) after all collection files have been processed. | `true`, **`false`**, or any [schedule option](schedule.md)                |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `optimize`      | Run [Optimize Database](https://support.plex.tv/articles/226836308-help/) after all collection files have been processed.             | `true`, **`false`**, or any [schedule option](schedule.md)                |  :fontawesome-solid-circle-xmark:{ .red }  | 
@@ -75,13 +75,13 @@ libraries:
       url: http://plex.boing.bong
       token: SOME_TOKEN
       timeout: 360
-      db_cache: 8192
+      db_cache: 1024
 ...
 plex:
   url: http://plex.bing.bang
   token: SOME_TOKEN
   timeout: 60
-  db_cache: 4096
+  db_cache: 1024
   clean_bundles: false
   empty_trash: false
   optimize: false

@@ -547,13 +547,13 @@ The available attributes for each library are as follows:
               url: http://plex.boing.bong
               token: SOME_TOKEN
               timeout: 360
-              db_cache: 8192
+              db_cache: 1024
         ...
         plex:
           url: http://plex.bing.bang
           token: SOME_TOKEN
           timeout: 60
-          db_cache: 4096
+          db_cache: 1024
           clean_bundles: false
           empty_trash: false
           optimize: false
