@@ -235,6 +235,45 @@ def test_per_library_plex_block_is_the_media_server(tmp_path, monkeypatch):
     assert seen[0]["plex"]["token"] == server.token
 
 
+def _capture_plex(monkeypatch):
+    seen = []
+    original = config_module.Plex
+
+    def capture(*args, **kwargs):
+        seen.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(config_module, "Plex", capture)
+    return seen
+
+
+def _db_cache_errors(logger):
+    messages = [str(message) for name in ("error_messages", "warning_messages") for message in getattr(logger, name, [])]
+    return [message for message in messages if "db_cache" in message and "greater than or equal to 0" in message]
+
+
+def test_negative_global_plex_db_cache_is_a_config_error(tmp_path, monkeypatch):
+    """A negative global db_cache is reported and ignored, so Plex's setting is left alone, as the schema and media_servers entries reject it too."""
+    seen = _capture_plex(monkeypatch)
+    make_config(tmp_path, config_yaml=BASE_CONFIG.replace("plex:\n", "plex:\n  db_cache: -1\n", 1))
+
+    assert seen[0]["server"].db_cache is None
+    assert _db_cache_errors(config_module.logger)
+
+
+def test_negative_library_plex_db_cache_is_a_config_error(tmp_path, monkeypatch):
+    """A negative library db_cache is reported and the global value is used."""
+    seen = _capture_plex(monkeypatch)
+    config_yaml = BASE_CONFIG.replace("plex:\n", "plex:\n  db_cache: 64\n", 1).replace(
+        "libraries:\n  Movies:\n    collection_files: []",
+        "libraries:\n  Movies:\n    collection_files: []\n    plex:\n      db_cache: -1",
+    )
+    make_config(tmp_path, config_yaml=config_yaml)
+
+    assert seen[0]["server"].db_cache == 64
+    assert _db_cache_errors(config_module.logger)
+
+
 def test_global_plex_db_cache_above_what_plex_accepts_becomes_1024(tmp_path, monkeypatch):
     seen = []
     original = config_module.Plex

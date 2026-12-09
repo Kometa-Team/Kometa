@@ -388,10 +388,12 @@ def plex_db_cache(value):
     """Returns ``db_cache`` within the 8 to 1024 MB that Plex accepts, warning once for each value Kometa changes.
 
     A larger value, such as the 4096 or 8192 that older examples suggested, becomes 1024; a smaller one becomes 8. ``0``, like no value,
-    leaves the server's setting alone.
+    leaves the server's setting alone. A negative value is a config error, as it is in the ``plex`` blocks and the schema.
     """
     if not value:
         return value
+    if value < 0:
+        raise Failed(f"Config Error: db_cache must be 0 or from {PLEX_DB_CACHE_MIN} to {PLEX_DB_CACHE_MAX} MB, not {value}")
     limited = min(max(value, PLEX_DB_CACHE_MIN), PLEX_DB_CACHE_MAX)
     if limited != value and value not in _db_cache_warnings:
         _db_cache_warnings.add(value)
@@ -468,6 +470,8 @@ def build_media_server(name, data):
     db_cache = data.get("db_cache")
     if db_cache is not None and (isinstance(db_cache, bool) or not isinstance(db_cache, int)):
         raise Failed(f"Config Error: media_servers.{name} db_cache must be an integer")
+    if db_cache is not None and db_cache < 0:
+        raise Failed(f"Config Error: media_servers.{name} db_cache must be 0 or a positive integer")
     payload = {
         "url": str(url).strip().rstrip("/"),
         "token": token,
