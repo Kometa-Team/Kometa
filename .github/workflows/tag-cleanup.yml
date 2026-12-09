@@ -4,11 +4,20 @@ on:
   pull_request_target:
     types: [closed, unlabeled]
 
+# This workflow only reads the event payload and calls Docker Hub; it needs no repository access.
+permissions: {}
+
 jobs:
 
   tag-cleanup:
     runs-on: ubuntu-latest
-    if: github.event.action == 'closed' || (contains(github.event.pull_request.labels.*.name, 'docker') == false && contains(github.event.pull_request.labels.*.name, 'tester') == false)
+    # Only same-repo PRs get a PR image (ci.yml's docker-build skips fork PRs, which are tested through automation/fork-pr-<N>),
+    # so a fork PR has no tag of its own to remove and must never pick which tag is deleted.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action == 'closed' ||
+       (contains(github.event.pull_request.labels.*.name, 'docker') == false &&
+        contains(github.event.pull_request.labels.*.name, 'tester') == false))
     steps:
 
       - name: Get Tag Name
@@ -25,12 +34,25 @@ jobs:
           else
               tag_name="${branch_name}"
           fi
+          # Never delete a tag that a release, base or cache build publishes; ci.yml refuses to publish PR images under these names.
+          if [[ "${tag_name,,}" =~ ^(latest|develop|nightly|master|base|v?[0-9]+(\.[0-9]+)*(-build[0-9]+)?|base-[0-9a-f]{7,40}|buildcache(-.*)?|(latest|develop|nightly|master)-(amd64|arm64|armv7))$ ]]; then
+              echo "::error::Refusing to delete kometateam/kometa:${tag_name}, a release, base or cache tag."
+              exit 1
+          fi
           echo "tag-name=${tag_name}" >> $GITHUB_OUTPUT
 
       - name: remove tag
+        env:
+          DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+          DOCKER_HUB_ACCESS_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+          DOCKER_TEAM: ${{ vars.DOCKER_TEAM }}
+          DOCKER_REPO: ${{ vars.DOCKER_REPO }}
+          TAG_NAME: ${{ steps.get-tag-name.outputs.tag-name }}
         run: |
-          HUB_TOKEN=$(curl -s -H "Content-Type: application/json" -X POST -d "{\"username\": \"${{ secrets.DOCKER_HUB_USERNAME }}\", \"password\": \"${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}\"}" https://hub.docker.com/v2/users/login/ | jq -r .token)
+          HUB_TOKEN=$(jq -n --arg u "${DOCKER_HUB_USERNAME}" --arg p "${DOCKER_HUB_ACCESS_TOKEN}" '{username: $u, password: $p}' \
+            | curl -s -H "Content-Type: application/json" -X POST -d @- https://hub.docker.com/v2/users/login/ | jq -r .token)
+          echo "::add-mask::${HUB_TOKEN}"
           curl -i -X DELETE \
           -H "Accept: application/json" \
-          -H "Authorization: JWT $HUB_TOKEN" \
-          https://hub.docker.com/v2/repositories/${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}/tags/${{ steps.get-tag-name.outputs.tag-name }}/
+          -H "Authorization: JWT ${HUB_TOKEN}" \
+          "https://hub.docker.com/v2/repositories/${DOCKER_TEAM}/${DOCKER_REPO}/tags/${TAG_NAME}/"
