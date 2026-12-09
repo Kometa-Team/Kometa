@@ -367,3 +367,20 @@ def test_server_session_scopes_a_header_added_after_construction() -> None:
     server, external = adapter.requests
     assert (server.headers["Authorization"], server.headers["Accept"]) == ('MediaBrowser Token="token"', "application/json")
     assert ("Authorization" not in external.headers, external.headers["Accept"]) == (True, "*/*")
+
+
+@pytest.mark.parametrize(("wanted", "updated"), [(1024, True), (40, False), (None, False), (0, False)])
+def test_plex_db_cache_change_warns_that_plex_needs_a_restart(wanted, updated):
+    """Plex applies a new DatabaseCacheSize only after it restarts."""
+    from unittest.mock import MagicMock
+
+    import modules.plex as plex_module
+
+    setting = SimpleNamespace(value=40, set=MagicMock())
+    plex = make_plex(PlexServer=SimpleNamespace(settings=MagicMock(get=MagicMock(return_value=setting))))
+    plex._apply_db_cache(wanted)
+    logger = plex_module.logger
+    assert setting.set.called is updated
+    assert plex.PlexServer.settings.save.called is updated
+    restart = [message for message in logger.warning_messages if "restarted" in message]
+    assert restart == (["Plex Warning: The new DB cache size of 1024 MB takes effect after Plex Media Server is restarted"] if updated else [])
