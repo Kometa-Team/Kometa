@@ -1,5 +1,10 @@
 name: Promote Fork PR
 
+# A fork PR is copied to an internal branch (automation/fork-pr-<N>) only when a maintainer applies the internal-test label, and only the commit
+# the PR had at that moment. A later push to the fork removes internal-test from the fork PR and docker/tester from the internal PR, and leaves
+# the internal branch on the reviewed commit, so every new commit needs a maintainer to review it and apply the labels again.
+# Commits that change the build or CI machinery are never promoted: the internal branch runs this repository's workflows with its secrets.
+
 on:
   pull_request_target:
     types:
@@ -9,83 +14,123 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
-
-concurrency:
-  group: promote-fork-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 
 jobs:
-  promote:
-    name: Create or update internal PR
+  revoke:
+    name: Revoke approval after a new commit
 
-    # Fork PRs only, gated on the approval label; this job never checks out or executes fork code, only git fetch/push of commit objects and GitHub API calls.
     if: >-
-      github.event.action != 'closed' &&
-      github.event.pull_request.head.repo.full_name != github.repository &&
-      contains(github.event.pull_request.labels.*.name, 'internal-test')
+      github.event.action == 'synchronize' &&
+      github.event.pull_request.head.repo.full_name != github.repository
 
     runs-on: ubuntu-latest
 
+    permissions:
+      issues: write
+      pull-requests: write
+
     steps:
-      # Do not use context.actor/sender here -- on synchronize that's the PR author, not the labeler -- so check the timeline for who last applied internal-test instead.
-      - name: Verify a maintainer applied the current internal-test label
-        id: permission
+      # GITHUB_TOKEN, not the App token: removing labels here must not trigger other workflows.
+      - name: Remove internal-test from the fork PR and docker/tester from the internal PR
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          INTERNAL_BRANCH: automation/fork-pr-${{ github.event.pull_request.number }}
         with:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            const issue_number = context.payload.pull_request.number;
+            const pr = context.payload.pull_request;
+            const sha = pr.head.sha;
 
-            const events = await github.paginate(
-              github.rest.issues.listEvents,
-              { owner, repo, issue_number, per_page: 100 }
-            );
+            async function removeLabel(issue_number, name) {
+              try {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
+                return true;
+              } catch (error) {
+                if (error.status === 404) return false;
+                throw error;
+              }
+            }
 
-            const labelEvents = events.filter(
-              e => e.event === 'labeled' && e.label && e.label.name === 'internal-test'
-            );
+            const revokedFork = await removeLabel(pr.number, "internal-test");
 
-            if (labelEvents.length === 0) {
-              core.setFailed('No "labeled: internal-test" event found in PR timeline.');
+            const { data: internal } = await github.rest.pulls.list({
+              owner, repo, state: "open", head: `${owner}:${process.env.INTERNAL_BRANCH}`
+            });
+            const revokedInternal = [];
+            for (const pull of internal) {
+              for (const name of ["docker", "tester"]) {
+                if (await removeLabel(pull.number, name)) revokedInternal.push(`#${pull.number} ${name}`);
+              }
+            }
+
+            if (!revokedFork && revokedInternal.length === 0) {
+              core.notice("No approval labels to revoke.");
               return;
             }
 
-            const lastLabelEvent = labelEvents[labelEvents.length - 1];
-            const labeler = lastLabelEvent.actor && lastLabelEvent.actor.login;
+            const body = [
+              `New commit \`${sha}\` was pushed, so it hasn't been reviewed yet.`,
+              ``,
+              revokedFork ? `- Removed \`internal-test\` from this PR.` : null,
+              revokedInternal.length ? `- Removed ${revokedInternal.map(l => `\`${l}\``).join(", ")} from the internal PR.` : null,
+              ``,
+              `The internal branch stays on the last reviewed commit. A maintainer can promote this commit by reviewing it and applying \`internal-test\` again.`
+            ].filter(line => line !== null).join("\n");
+            await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+            core.notice(`Revoked approval for ${sha}`);
 
-            if (!labeler) {
-              core.setFailed('Could not determine who applied the internal-test label.');
+  promote:
+    name: Create or update internal PR
+
+    # Fork PRs only, and only when a maintainer applies internal-test itself; any other label event leaves the internal branch alone.
+    # This job never checks out or executes fork code, only git fetch/push of commit objects and GitHub API calls.
+    if: >-
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'internal-test' &&
+      github.event.pull_request.head.repo.full_name != github.repository
+
+    runs-on: ubuntu-latest
+
+    concurrency:
+      group: promote-fork-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+
+    steps:
+      # On a labeled event the sender is the person who applied the label.
+      - name: Verify a maintainer applied internal-test
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const labeler = context.payload.sender && context.payload.sender.login;
+            if (!labeler || context.payload.sender.type !== "User") {
+              core.setFailed("internal-test must be applied by a maintainer.");
               return;
             }
 
             const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
-              owner,
-              repo,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
               username: labeler
             });
 
-            const allowed = ['admin', 'maintain', 'write'];
-
-            if (!allowed.includes(data.permission)) {
-              core.setFailed(
-                `Most recent internal-test label was applied by ${labeler}, ` +
-                `who has '${data.permission}' permission; write permission is ` +
-                `required to promote a fork PR.`
-              );
+            if (!["admin", "maintain", "write"].includes(data.permission)) {
+              core.setFailed(`internal-test was applied by ${labeler}, who has '${data.permission}' permission; write permission is required to promote a fork PR.`);
               return;
             }
 
-            core.notice(`internal-test label was applied by ${labeler} (${data.permission}) -- OK to promote.`);
+            core.notice(`internal-test was applied by ${labeler} (${data.permission}) to ${context.payload.pull_request.head.sha}.`);
 
       # Use the GitHub App token, not GITHUB_TOKEN, so the created PR/push actually triggers downstream workflows.
+      # Without the workflows permission, GitHub itself rejects a push of a commit that changes .github/workflows.
       - name: Create GitHub App token
         id: app-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_TOKEN }}
+          permission-contents: write
+          permission-pull-requests: write
 
       # This checks out only the trusted base repository/default branch.
       - name: Check out trusted base repository
@@ -95,10 +140,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Copy fork PR commit to internal branch
+      - name: Copy the reviewed fork PR commit to the internal branch
+        id: copy
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
           INTERNAL_BRANCH: automation/fork-pr-${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
@@ -109,12 +156,26 @@ jobs:
 
           FETCHED_SHA="$(git rev-parse "refs/remotes/origin/fork-pr-${PR_NUMBER}")"
 
-          # Guard against the PR changing mid-flight: fetched SHA must match the SHA that triggered this run.
+          # Promote only the commit the PR had when the label was applied; a later push needs its own review and label.
           if [[ "${FETCHED_SHA}" != "${PR_HEAD_SHA}" ]]; then
-            echo "::error::PR changed while the promotion workflow was running."
-            echo "::error::Expected ${PR_HEAD_SHA}, fetched ${FETCHED_SHA}."
+            echo "::error::The PR changed after internal-test was applied. Review ${FETCHED_SHA} and apply internal-test again."
             exit 1
           fi
+
+          # The internal branch runs this repository's workflows with its secrets, and docker-build uses the Docker build files.
+          # Changes to them are never promoted: a maintainer applies them on a branch of their own.
+          git fetch --no-tags origin "${PR_BASE_REF}"
+          MERGE_BASE="$(git merge-base FETCH_HEAD "${FETCHED_SHA}")"
+          # .github/.wordlist.txt is the spellcheck dictionary that contributors add words to; it is data, not code.
+          PROTECTED="$(git diff --name-only "${MERGE_BASE}" "${FETCHED_SHA}" | grep -E '^(\.github/|docker/|Dockerfile|docker-bake\.hcl$|\.dockerignore$)' | grep -vxF '.github/.wordlist.txt' || true)"
+          if [[ -n "${PROTECTED}" ]]; then
+            echo "::error::This PR changes CI or Docker build files, which are never promoted from a fork:"
+            while IFS= read -r path; do echo "::error::  ${path}"; done <<< "${PROTECTED}"
+            exit 1
+          fi
+
+          PREVIOUS_SHA="$(git ls-remote origin "refs/heads/${INTERNAL_BRANCH}" | cut -f1)"
+          echo "changed=$([[ "${PREVIOUS_SHA}" != "${FETCHED_SHA}" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
           # Copy the commit object only -- never checked out or executed.
           git push --force origin \
@@ -128,6 +189,8 @@ jobs:
           SOURCE_PR_TITLE: ${{ github.event.pull_request.title }}
           SOURCE_PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           SOURCE_PR_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELER: ${{ github.event.sender.login }}
+          CHANGED: ${{ steps.copy.outputs.changed }}
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: |
@@ -142,14 +205,13 @@ jobs:
               `Automated internal copy of #${sourceNumber}.`,
               ``,
               `Original author: @${process.env.SOURCE_PR_AUTHOR}`,
-              `Copied commit: \`${process.env.SOURCE_PR_SHA}\``,
+              `Copied commit: \`${process.env.SOURCE_PR_SHA}\`, promoted by @${process.env.LABELER}`,
               ``,
-              `This branch is force-updated when the original fork PR changes`,
-              `and a maintainer keeps the \`internal-test\` label applied.`,
+              `This branch changes only when a maintainer applies \`internal-test\` to #${sourceNumber}.`,
+              `A new commit on #${sourceNumber} removes \`internal-test\` there and \`docker\`/\`tester\` here,`,
+              `and this branch stays on the reviewed commit until \`internal-test\` is applied again.`,
               ``,
-              `The \`docker\`/\`tester\` label is NOT copied automatically --`,
-              `a maintainer must re-add it here after reviewing this exact`,
-              `commit before a build with secrets will run.`,
+              `Apply \`docker\` or \`tester\` here only after reviewing the copied commit.`,
               ``,
               `Do not merge this PR instead of the original contributor PR.`
             ].join("\n");
@@ -160,10 +222,20 @@ jobs:
             });
 
             if (existing.length > 0) {
-              await github.rest.pulls.update({
-                owner, repo, pull_number: existing[0].number, title, body
-              });
-              core.notice(`Updated internal PR #${existing[0].number}`);
+              const number = existing[0].number;
+              await github.rest.pulls.update({ owner, repo, pull_number: number, title, body });
+              // A newly promoted commit has not been approved for a Docker build yet.
+              if (process.env.CHANGED === "true") {
+                for (const name of ["docker", "tester"]) {
+                  try {
+                    await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name });
+                    core.notice(`Removed ${name} from #${number}`);
+                  } catch (error) {
+                    if (error.status !== 404) throw error;
+                  }
+                }
+              }
+              core.notice(`Updated internal PR #${number}`);
             } else {
               const { data: created } = await github.rest.pulls.create({
                 owner, repo, head, base: "nightly", title, body, draft: true
@@ -196,7 +268,7 @@ jobs:
               marker,
               `Internal testing PR: #${pulls[0].number}`,
               ``,
-              `This PR tracks commit \`${context.payload.pull_request.head.sha}\`.`
+              `This PR tracks commit \`${context.payload.pull_request.head.sha}\`. A new commit needs a maintainer to apply \`internal-test\` again.`
             ].join("\n");
 
             const comments = await github.paginate(
@@ -230,6 +302,7 @@ jobs:
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_TOKEN }}
+          permission-contents: write
 
       - name: Delete internal branch
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
