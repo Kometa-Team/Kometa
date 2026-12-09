@@ -116,7 +116,7 @@ def test_plex_server_reads_the_resolved_plex_block_without_connecting():
     assert minimal.db_cache is None
 
 
-@pytest.mark.parametrize(("configured", "applied"), [(None, None), (8, 8), (40, 40), (1024, 1024), (1025, 1024), (8192, 1024), (4, 8), (0, 8)])
+@pytest.mark.parametrize(("configured", "applied"), [(None, None), (8, 8), (40, 40), (1024, 1024), (1025, 1024), (8192, 1024), (4, 8), (-1, 8), (0, 0)])
 def test_plex_db_cache_is_kept_within_what_plex_accepts(monkeypatch, patch_util_logger, configured, applied):
     """Plex accepts a DatabaseCacheSize from 8 to 1024 MB."""
     from modules import media_server

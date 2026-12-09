@@ -364,12 +364,19 @@
           "minimum": 0
         },
         "db_cache": {
-          "description": "Sets DB Cache value for this Plex server in MB. Plex accepts 8 to 1024; Kometa uses 1024 for a larger value and 8 for a smaller one.",
+          "description": "Sets DB Cache value for this Plex server in MB. Plex accepts 8 to 1024; Kometa uses 1024 for a larger value and 8 for a smaller one. 0 leaves the server's setting alone.",
           "oneOf": [
             {
               "type": "integer",
-              "minimum": 8,
-              "maximum": 1024
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 8,
+                  "maximum": 1024
+                }
+              ]
             },
             {
               "type": "string",
@@ -448,12 +455,19 @@
           ]
         },
         "db_cache": {
-          "description": "Plex database cache size in MB. Used when type is plex. Plex accepts 8 to 1024; Kometa uses 1024 for a larger value and 8 for a smaller one.",
+          "description": "Plex database cache size in MB. Used when type is plex. Plex accepts 8 to 1024; Kometa uses 1024 for a larger value and 8 for a smaller one. 0 leaves the server's setting alone.",
           "oneOf": [
             {
               "type": "integer",
-              "minimum": 8,
-              "maximum": 1024
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 8,
+                  "maximum": 1024
+                }
+              ]
             },
             {
               "type": "string",
@@ -541,12 +555,19 @@
           "minimum": 0
         },
         "db_cache": {
-          "description": "Sets DB Cache value for this Plex server in MB. Plex accepts 8 to 1024; Kometa uses 1024 for a larger value and 8 for a smaller one.",
+          "description": "Sets DB Cache value for this Plex server in MB. Plex accepts 8 to 1024; Kometa uses 1024 for a larger value and 8 for a smaller one. 0 leaves the server's setting alone.",
           "oneOf": [
             {
               "type": "integer",
-              "minimum": 8,
-              "maximum": 1024
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 8,
+                  "maximum": 1024
+                }
+              ]
             },
             {
               "type": "string",
