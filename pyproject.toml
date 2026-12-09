@@ -145,7 +145,7 @@ docs = [
 dev = [
     "arrapi==1.5.1",
     "bandit==1.9.4",
-    "black==26.10.1",
+    "black==26.12.0",
     "cloudscraper==1.2.71",
     "flake8==7.5.0",
     "gitpython==3.2.1",
