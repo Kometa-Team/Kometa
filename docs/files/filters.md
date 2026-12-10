@@ -67,7 +67,7 @@ create a live Plex smart collection.
 !!! important "A builder is required"
 
     Filters do not select items on their own. Use at least one
-    [builder](definition-components.md#builders), such as `plex_all: true` to
+    [builder](definition-components.md#builders), such as `library_all: true` to
     start with your library, then apply filters to its results.
 
 ## Using filters
@@ -96,7 +96,7 @@ not entries under `filters`.
 !!! warning "Narrow candidates before filtering"
 
     Filters can be slow, especially on large libraries. Where possible, narrow
-    the source with [Plex Search](builders/plex/search.md), a
+    the source with [Library Search](builders/plex/search.md), a
     [smart label collection](settings.md#smart-label-definitions), or another
     [builder](definition-components.md#builders) before applying filters.
 
@@ -105,12 +105,12 @@ not entries under `filters`.
 === "AND within a set"
 
     Includes only items with both Action and Germany in their Plex metadata.
-    `plex_all` supplies candidates; the two string-valued tag filters must both pass.
+    `library_all` supplies candidates; the two string-valued tag filters must both pass.
 
     ```yaml
     collections:
       German Action Movies:
-        plex_all: true
+        library_all: true
         filters:
           genre: Action
           country: Germany
@@ -124,7 +124,7 @@ not entries under `filters`.
     ```yaml
     collections:
       European Action and Comedy:
-        plex_all: true
+        library_all: true
         filters:
           - genre: Action
             country: Germany
@@ -141,7 +141,7 @@ not entries under `filters`.
     ```yaml
     collections:
       My Highly Rated Action or Comedy:
-        plex_all: true
+        library_all: true
         filters:
           genre:
             - Action
@@ -158,7 +158,7 @@ not entries under `filters`.
     ```yaml
     collections:
       Summer 2020 Movies With Editions:
-        plex_all: true
+        library_all: true
         filters:
           has_edition: true
           release.after: 05/01/2020
@@ -174,7 +174,7 @@ not entries under `filters`.
     ```yaml
     collections:
       Movies With Commentary:
-        plex_all: true
+        library_all: true
         show_filtered: true
         filters:
           audio_track_title:
@@ -185,13 +185,13 @@ not entries under `filters`.
 === "Narrow before filtering"
 
     Starts with Romance movies featuring Adam Sandler, then keeps only those
-    also tagged Comedy and user-rated at least 7. Using Plex Search reduces the
+    also tagged Comedy and user-rated at least 7. Using Library Search reduces the
     candidate set before the Kometa filters run.
 
     ```yaml
     collections:
       My Highly Rated Adam Sandler Romantic Comedies:
-        plex_search:
+        library_search:
           all:
             genre: Romance
             actor: Adam Sandler
@@ -261,8 +261,8 @@ Use one number per attribute; multiple values are not supported. Rating values, 
 | `channels` | Audio channels<br>minimum: 0<br>[Child items](#child-item-filters): Shows, Seasons. | Movies, Shows, Seasons, Episodes |
 | `critic_rating` | Critic rating<br>0.0 - 10.0 | Movies, Shows, Episodes, Albums |
 | `duration` | Duration in minutes; minimum: `0` | Movies, Shows, Episodes, Tracks |
-| `dovi_level` | Matches the Dolby Vision level reported by a video stream. Values: 1–13.<br>Use `plex_search` with `dovi: true` to narrow candidates first.<br>[Child items](#child-item-filters): Shows, Seasons. | Movies, Shows, Seasons, Episodes |
-| `dovi_profile` | Matches the Dolby Vision profile reported by a video stream. Values: 5, 7, 8, 9, 10, 20.<br>Use `plex_search` with `dovi: true` to narrow candidates first.<br>[Child items](#child-item-filters): Shows, Seasons. | Movies, Shows, Seasons, Episodes |
+| `dovi_level` | Matches the Dolby Vision level reported by a video stream. Values: 1–13.<br>Use `library_search` with `dovi: true` to narrow candidates first.<br>[Child items](#child-item-filters): Shows, Seasons. | Movies, Shows, Seasons, Episodes |
+| `dovi_profile` | Matches the Dolby Vision profile reported by a video stream. Values: 5, 7, 8, 9, 10, 20.<br>Use `library_search` with `dovi: true` to narrow candidates first.<br>[Child items](#child-item-filters): Shows, Seasons. | Movies, Shows, Seasons, Episodes |
 | `height` | Height<br>minimum: 0<br>[Child items](#child-item-filters): Shows, Seasons. | Movies, Shows, Seasons, Episodes |
 | `plays` | Plays<br>minimum: 1 | Movies, Shows, Seasons, Episodes, Artists, Albums, Tracks |
 | `stinger_rating` | Signed integer MediaStinger rating; see [unrated behaviour](#mediastinger-ratings) | Movies |
@@ -352,7 +352,7 @@ Multiple values can be a YAML list or comma-separated string. Count modifiers co
     without setting `validate: false`.
 
     Missing names in positive `collection` filters still fail validation by
-    default. This behavior does not change collection searches under `plex_search`
+    default. This behavior does not change collection searches under `library_search`
     or Plex smart filters.
 
 ### Special filters {#special-filters}
@@ -396,7 +396,7 @@ excluding Specials / season 0. It **cannot** be combined with `percentage` or `c
     ```yaml
     collections:
       Consistently Highly Rated Shows:
-        plex_all: true
+        library_all: true
         filters:
           episodes:
             percentage: 75
@@ -411,7 +411,7 @@ excluding Specials / season 0. It **cannot** be combined with `percentage` or `c
     ```yaml
     collections:
       Highly Rated Latest Seasons:
-        plex_all: true
+        library_all: true
         filters:
           seasons:
             latest: true

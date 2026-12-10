@@ -579,7 +579,7 @@ by this dynamic collection.
         ```yaml
         templates: 
           Other:
-            plex_search:
+            library_search:
               any:
                 genre: <key>
             summary: Other Genres found in the library.

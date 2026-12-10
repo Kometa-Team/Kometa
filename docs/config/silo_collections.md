@@ -6,7 +6,7 @@ Build collections from lists or saved metadata, choose their item order, and und
 
 ## Manual and smart collections
 
-Silo supports manual collections and native smart collections. Use `silo_all: true` to select all items at the configured movie, show, season, or episode level. The compatibility name `plex_all: true` also works.
+Silo supports manual collections and native smart collections. Use `library_all: true` to select all items at the configured movie, show, season, or episode level. The older names `silo_all` and `plex_all` still work but are deprecated.
 
 Supported `smart_filter` rules become Silo queries. If a supported condition cannot run as a native query, Kometa builds an ordinary collection and updates it on each run. The log reports this fallback. Plex smart-filter URLs are unsupported.
 

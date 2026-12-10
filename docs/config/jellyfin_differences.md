@@ -6,7 +6,7 @@ This page describes how the Jellyfin adapter differs from the Plex adapter in Ko
 
 Define a `media_servers` entry with `type: jellyfin`, then select it with the library's `server` attribute. A Jellyfin-only configuration does not need a root `plex` block; `tmdb` is still required. Use an API key for `token`. The optional `user` selects the account used for catalog, playlist, and personal-rating calls; otherwise Kometa selects the first administrator.
 
-Use `jellyfin_all` for native all-item builders. Supported uses of `plex_all` and `plex_search` remain available for compatibility, but those names do not make a Jellyfin library accept arbitrary Plex filters or URLs.
+Use `library_all` to select every item and `library_search` to search the library. Both use the metadata in Jellyfin, but they don't accept every Plex field, filter or URL. The older names `jellyfin_all`, `plex_all` and `plex_search` still work but are deprecated.
 
 ## Collections, searches, and defaults
 

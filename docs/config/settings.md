@@ -317,7 +317,7 @@ The available setting attributes which can be set at each level are outlined bel
       <tr><td>`release`</td><td>Order Collection by Release Dates.</td></tr>
       <tr><td>`alpha`</td><td>Order Collection Alphabetically.</td></tr>
       <tr><td>`custom`</td><td>Order Collection Via the Builder Order.</td></tr>
-      <tr><td colspan="2">[Any `plex_search` sort option](../files/builders/plex/sort-options.md).</td></tr>
+      <tr><td colspan="2">[Any `library_search` sort option](../files/builders/plex/sort-options.md).</td></tr>
     </table>
 
     **Default Value:** `None`
@@ -1008,7 +1008,7 @@ The available setting attributes which can be set at each level are outlined bel
 
 ??? blank "`show_options` - Used to show attribute options from plex.<a class="headerlink" href="#show-options" title="Permanent link">¶</a>"
 
-    <div id="show-options" />While `show_options` is true the available options for an attribute when using `plex_search`, `smart_filter` or `filters` will be shown.
+    <div id="show-options" />While `show_options` is true the available options for an attribute when using `library_search`, `smart_filter` or `filters` will be shown.
 
     i.e. a `smart_filter` on the `genre` attribute will return all of the attributes within the specified library.
 

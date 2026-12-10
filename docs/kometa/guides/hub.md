@@ -29,7 +29,7 @@ Here is an example Collection definition setting all three `visible_*` attribute
 ```yaml
 collections:
   Test:
-    plex_all: true
+    library_all: true
     visible_home: true
     visible_shared: true
     visible_library: true

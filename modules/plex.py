@@ -161,7 +161,7 @@ def _plex_timeout_before_sleep(retry_state):
         logger.info(f"Plex Error: retrying {label} in {int(retry_state.next_action.sleep)} seconds.")
 
 
-builders = ["plex_all", "plex_id", "plex_rating_key", "plex_watchlist", "plex_pilots", "plex_collectionless", "plex_search"]
+builders = ["plex_id", "plex_rating_key", "plex_watchlist", "plex_pilots", "plex_collectionless"]
 library_types = ["movie", "show", "artist"]
 asset_image_extensions = (".jpg", ".jpeg", ".png", ".webp", ".tbn")
 search_translation = {
@@ -1640,7 +1640,7 @@ class Plex(Library):
             return choices, names
         except NotFound:
             logger.debug(f"Search Attribute: {final_search}")
-            raise Failed(f"Plex Error: plex_search attribute: {search_name} not supported")
+            raise Failed(f"Plex Error: library_search attribute: {search_name} not supported")
 
     def get_language_search_values(self, search_name, code):
         """Every Plex audioLanguage/subtitleLanguage filter value in this library that matches `code`:
@@ -2248,7 +2248,7 @@ class Plex(Library):
             return [(rating_key, "ratingKey") for rating_key in data]
         elif method == "plex_id":
             return [(plex_id, "plex") for plex_id in data]
-        elif method == "plex_all":
+        elif method == "library_all":
             if getattr(self, "has_schedule_scope", False) and self.is_show and data in ["season", "episode"]:
                 logger.info(f"Processing Plex {data.capitalize()}s from Scheduled Shows")
                 method_name = f"{data}s"
@@ -2273,7 +2273,7 @@ class Plex(Library):
                     items.append(item.episode(season=1, episode=1))
                 except NotFound:
                     logger.warning(f"Plex Warning: {item.title} has no Season 1 Episode 1 ")
-        elif method == "plex_search":
+        elif method == "library_search":
             if display:
                 logger.info(f"Processing {data[1]}")
             logger.trace(data[2])

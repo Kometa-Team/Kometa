@@ -23,8 +23,8 @@ exception to this simple distinction.
 | Builder | Selects | Supports | Playlists / custom sort |
 |:--------|:--------|:---------|:-----------------------|
 | [`smart_filter`](smart-filter.md) | A live Plex filter | Movies, shows, music | Custom sort; music smart playlists only |
-| [`plex_search`](search.md) | Search results when Kometa runs | See search attributes for library support | Yes |
-| [`plex_all`](#plex-all) | Every library item | Movies, shows | No |
+| [`library_search`](search.md) | Search results when Kometa runs | See search attributes for library support | Yes |
+| [`library_all`](#library-all) | Every library item | Movies, shows | No |
 | [`plex_id`](#plex-id) | Plex metadata IDs or GUIDs | Movies, shows | No |
 | [`plex_rating_key`](#plex-rating-key) | Server-local rating keys | Movies, shows | No |
 | [`plex_watchlist`](#plex-watchlist) | Watchlist items | Movies, shows | Yes |
@@ -52,10 +52,17 @@ have their own input forms.
     start="<!--shared-content-start-->"
 %}
 
-## All library items {#plex-all}
+## All library items {#library-all}
 
-`plex_all` accepts a boolean. Use `true` to select the library, optionally narrowing
+<span id="plex-all"></span>
+
+`library_all` accepts a boolean. Use `true` to select the library, optionally narrowing
 it with Kometa [filters](../../filters.md).
+
+`library_all` works with every media server. It was called `plex_all`, and
+Jellyfin, Emby and Silo had `jellyfin_all`, `emby_all` and `silo_all`. Those
+names still work but are deprecated: Kometa logs a warning the first time each
+file uses one.
 
 <span id="example-plex-all-builders"></span>
 
@@ -66,7 +73,7 @@ live Plex smart filter.
 ```yaml
 collections:
   My 9.0 Movies:
-    plex_all: true
+    library_all: true
     filters:
       user_rating.gte: 9
 ```

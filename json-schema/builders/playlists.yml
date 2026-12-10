@@ -56,7 +56,7 @@ playlists:
     ignore_ids: 1234, 5678
     ignore_imdb_ids: tt0111161,tt0068646
     # Builder
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # ignore_ids as integer (single) and ignore_imdb_ids as array
@@ -66,7 +66,7 @@ playlists:
     ignore_imdb_ids:
       - tt0068646
       - tt0071562
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # sync_to_users as null (owner only) and exclude_users as null
@@ -74,7 +74,7 @@ playlists:
   Owner Only Playlist:
     sync_to_users: ~
     exclude_users: ~
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # SUMMARY FIELDS — every description/summary source
@@ -89,7 +89,7 @@ playlists:
     tvdb_summary: 81189
     letterboxd_description: https://letterboxd.com/dave/list/official-top-250/
     libraries: Movies
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # POSTER / BACKGROUND FIELDS — all image source types
@@ -110,7 +110,7 @@ playlists:
     libraries:
       - Movies
       - TV Shows
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # TEMPLATE call (single and array)
@@ -132,12 +132,12 @@ playlists:
     libraries:
       - Movies
       - TV Shows
-    plex_all: true
+    library_all: true
     sync_mode: sync
 
   Plex Search Playlist:
     libraries: Movies
-    plex_search:
+    library_search:
       all:
         genre: Action
         year.gte: 2010

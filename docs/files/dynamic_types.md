@@ -70,7 +70,7 @@ requirements of creating the collection.
         ```yaml
         default_template:
           tmdb_person: <<value>>
-          plex_search:
+          library_search:
             all:
               actor: tmdb
         ```
@@ -109,7 +109,7 @@ requirements of creating the collection.
 
         ```yaml
         default_template:
-          plex_all: true
+          library_all: true
           filters:
             original_language: <<value>>
         ```
@@ -145,7 +145,7 @@ requirements of creating the collection.
 
         ```yaml
         default_template:
-          plex_all: true
+          library_all: true
           filters:
             origin_country: <<value>>
         ```
@@ -392,7 +392,7 @@ requirements of creating the collection.
 
         ```yaml
         default_template:
-          plex_search:
+          library_search:
             any:
               actor: <<value>>
         ```
@@ -475,7 +475,7 @@ requirements of creating the collection.
 
         ```yaml
         default_template:
-          plex_search:
+          library_search:
             any:
               director: <<value>>
         ```
@@ -558,7 +558,7 @@ requirements of creating the collection.
 
         ```yaml
         default_template:
-          plex_search:
+          library_search:
             any:
               writer: <<value>>
         ```
@@ -641,7 +641,7 @@ requirements of creating the collection.
 
         ```yaml
         default_template:
-          plex_search:
+          library_search:
             any:
               producer: <<value>>
         ```

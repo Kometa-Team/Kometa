@@ -5,7 +5,7 @@
 
 Use `attribute.modifier: value`, such as `title.not: "Harry Potter"`.
 The attribute and value are required; modifiers depend on the filter type below.
-These options are shared by `plex_search` and `smart_filter`.
+These options are shared by `library_search` and `smart_filter`.
 
 === "Boolean filters"
 

@@ -2,7 +2,7 @@
 
 Use `smart_filter` to create a collection whose rules Plex reevaluates as library
 data changes. New matching items do not need another Kometa run to join.
-Use [Plex Search](search.md) for a manual collection updated on Kometa runs.
+Use [Library Search](search.md) for a manual collection updated on Kometa runs.
 
 !!! important "Music smart playlists"
 

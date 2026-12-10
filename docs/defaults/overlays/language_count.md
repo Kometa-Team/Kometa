@@ -58,4 +58,4 @@ hide:
 {% include-markdown "./../../templates/defaults/base/values.md" rewrite-relative-urls=false %}
 
 
-    The Audio/Subtitle Language Count overlays use the [`plex_search` Builder](../../files/builders/plex/search.md) for items with any number or <3 audio tracks.
+    The Audio/Subtitle Language Count overlays use the [`library_search` Builder](../../files/builders/plex/search.md) for items with any number or <3 audio tracks.

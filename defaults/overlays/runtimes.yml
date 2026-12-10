@@ -37,6 +37,6 @@ external_templates:
 
 overlays:
   runtime_info:
-    plex_all: true
+    library_all: true
     template:
       name: standard
