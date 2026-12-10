@@ -378,13 +378,36 @@ class MediaServer(ABC):
 
 PLEX_MAINTENANCE = ("clean_bundles", "empty_trash", "optimize")
 
+# Plex accepts a database cache size (DatabaseCacheSize) from 8 to 1024 MB.
+PLEX_DB_CACHE_MIN = 8
+PLEX_DB_CACHE_MAX = 1024
+_db_cache_warnings = set()
+
+
+def plex_db_cache(value):
+    """Returns ``db_cache`` within the 8 to 1024 MB that Plex accepts, warning once for each value Kometa changes.
+
+    A larger value, such as the 4096 or 8192 that older examples suggested, becomes 1024; a smaller one becomes 8. ``0``, like no value,
+    leaves the server's setting alone. A negative value is a config error, as it is in the ``plex`` blocks and the schema.
+    """
+    if not value:
+        return value
+    if value < 0:
+        raise Failed(f"Config Error: db_cache must be 0 or from {PLEX_DB_CACHE_MIN} to {PLEX_DB_CACHE_MAX} MB, not {value}")
+    limited = min(max(value, PLEX_DB_CACHE_MIN), PLEX_DB_CACHE_MAX)
+    if limited != value and value not in _db_cache_warnings:
+        _db_cache_warnings.add(value)
+        if util.logger:
+            util.logger.warning(f"Config Warning: Plex accepts a db_cache from {PLEX_DB_CACHE_MIN} to {PLEX_DB_CACHE_MAX} MB; using {limited} instead of {value}")
+    return limited
+
 
 class PlexMediaServer(MediaServer):
     type_name = "plex"
     type_label = "Plex"
 
     def __init__(self, url, token, timeout=60, verify_ssl=None, db_cache=None, name=None, clean_bundles=None, empty_trash=None, optimize=None):
-        super().__init__(url=url, token=token, timeout=timeout, verify_ssl=verify_ssl, db_cache=db_cache, name=name)
+        super().__init__(url=url, token=token, timeout=timeout, verify_ssl=verify_ssl, db_cache=plex_db_cache(db_cache), name=name)
         # Like the plex block: true, false or a schedule option. None leaves the library's plex block or the global plex block in charge.
         for attr, value in (("clean_bundles", clean_bundles), ("empty_trash", empty_trash), ("optimize", optimize)):
             if value is not None and not isinstance(value, bool) and not (isinstance(value, str) and value.strip()):
@@ -444,12 +467,17 @@ def build_media_server(name, data):
     timeout = 60 if data.get("timeout") is None else data.get("timeout")
     if isinstance(timeout, bool) or not isinstance(timeout, int):
         raise Failed(f"Config Error: media_servers.{name} timeout must be an integer")
+    db_cache = data.get("db_cache")
+    if db_cache is not None and (isinstance(db_cache, bool) or not isinstance(db_cache, int)):
+        raise Failed(f"Config Error: media_servers.{name} db_cache must be an integer")
+    if db_cache is not None and db_cache < 0:
+        raise Failed(f"Config Error: media_servers.{name} db_cache must be 0 or a positive integer")
     payload = {
         "url": str(url).strip().rstrip("/"),
         "token": token,
         "timeout": timeout,
         "verify_ssl": data.get("verify_ssl"),
-        "db_cache": data.get("db_cache"),
+        "db_cache": db_cache,
     }
     if server_type == "silo":
         from modules.silo import SiloMediaServer

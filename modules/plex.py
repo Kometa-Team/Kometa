@@ -993,15 +993,7 @@ class Plex(Library):
             logger.info(f"Connected to server {self.PlexServer.friendlyName} version {self.PlexServer.version}")
             logger.info(f"Running on {self.PlexServer.platform} version {self.PlexServer.platformVersion}")
             srv_settings = self.PlexServer.settings
-            try:
-                db_cache = srv_settings.get("DatabaseCacheSize")
-                logger.info(f"Plex DB cache setting: {db_cache.value} MB")
-                if server.db_cache and server.db_cache != db_cache.value:
-                    db_cache.set(server.db_cache)
-                    self.PlexServer.settings.save()
-                    logger.info(f"Plex DB Cache updated to {server.db_cache} MB")
-            except NotFound:
-                logger.info("Plex DB cache setting: Unknown")
+            self._apply_db_cache(server.db_cache)
             try:
                 chl_num = srv_settings.get("butlerUpdateChannel").value
                 if chl_num == "16":
@@ -1258,6 +1250,20 @@ class Plex(Library):
         result = self.delete(obj, notify=notify, delete_message=delete_message)
         self.stats["deleted"] += 1
         return result
+
+    def _apply_db_cache(self, wanted):
+        """Sets the server's DatabaseCacheSize to ``db_cache`` when it differs. No value or 0 leaves the setting alone."""
+        try:
+            db_cache = self.PlexServer.settings.get("DatabaseCacheSize")
+        except NotFound:
+            logger.info("Plex DB cache setting: Unknown")
+            return
+        logger.info(f"Plex DB cache setting: {db_cache.value} MB")
+        if wanted and wanted != db_cache.value:
+            db_cache.set(wanted)
+            self.PlexServer.settings.save()
+            logger.info(f"Plex DB Cache updated to {wanted} MB")
+            logger.warning(f"Plex Warning: The new DB cache size of {wanted} MB takes effect after Plex Media Server is restarted")
 
     @PLEX_RETRY
     def query_data(self, method, data):
