@@ -1,6 +1,6 @@
 collections:
   Kometa Multi-Server Visibility Library:
-    plex_all: true
+    library_all: true
     limit: 3
     minimum_items: 1
     sync_mode: sync
@@ -8,7 +8,7 @@ collections:
     visible_home: false
     visible_shared: false
   Kometa Multi-Server Visibility Home:
-    plex_all: true
+    library_all: true
     limit: 3
     minimum_items: 1
     sync_mode: sync
@@ -16,7 +16,7 @@ collections:
     visible_home: false
     visible_shared: false
   Kometa Multi-Server Visibility Shared:
-    plex_all: true
+    library_all: true
     limit: 3
     minimum_items: 1
     sync_mode: sync

@@ -185,8 +185,8 @@ def test_silo_technical_smart_filter_rebuilds_locally_and_preserves_sorted_order
     library.get_all = lambda **kwargs: [
         SiloItem({"content_id": f"movie-{i}", "type": "movie", "title": str(i), "rating_imdb": rating, "versions": [{"codec_audio": "truehd", "video_tracks": [{"aspect_ratio": "4:3"}]}]}, library) for i, rating in enumerate((7, 9))
     ]
-    search = library.build_local_search(data["plex_search"])
-    assert library.get_rating_keys("plex_search", search) == [("movie-1", "ratingKey")]
+    search = library.build_local_search(data["library_search"])
+    assert library.get_rating_keys("library_search", search) == [("movie-1", "ratingKey")]
 
 
 @pytest.mark.parametrize(
@@ -214,8 +214,8 @@ def test_silo_local_search_upgrades_catalog_cache_when_details_are_needed(monkey
     assert len(list(library._local_search_items(require_details=False))) == 1
     assert client.session.calls == []
     search = library.build_local_search({"aspect.gt": 1.3})
-    assert library.get_rating_keys("plex_search", search) == [("movie-1", "ratingKey")]
-    assert library.get_rating_keys("plex_search", search) == [("movie-1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("movie-1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("movie-1", "ratingKey")]
     assert len(client.session.calls) == 1
     logger.ghost.assert_called_with("Scanning: 1/1 Movie")
     logger.info.assert_any_call("Scanned: 1/1")
@@ -229,7 +229,7 @@ def test_silo_nested_smart_filter_uses_local_fallback(monkeypatch):
     library = _library(SiloClient(_server(), session=FakeSession([])))
     data = {"smart_filter": {"all": [{"genre": "Drama"}, {"any": {"aspect.gt": 2, "hdr10plus": True}}]}}
     CollectionBuilder._adapt_local_smart_filter(library, data, {"smart_filter": "smart_filter"})
-    assert "plex_search" in data
+    assert "library_search" in data
     assert data["collection_order"] == "custom"
 
 
@@ -248,7 +248,7 @@ def test_silo_csv_content_ratings_flow_through_overlay_local_search():
     library = _library(SiloClient(_server(), session=FakeSession([])))
     library.get_all = lambda **kwargs: [SiloItem({"content_id": str(i), "title": str(i), "type": "movie", "content_rating": rating}, library) for i, rating in enumerate(("R", "PG-13", "PG"))]
     search = library.build_local_search({"validate": False, "any": {"content_rating": "R, PG-13"}})
-    assert library.get_rating_keys("plex_search", search) == [("0", "ratingKey"), ("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("0", "ratingKey"), ("1", "ratingKey")]
     assert library.client.session.calls == []
 
 
@@ -959,7 +959,7 @@ def test_silo_person_smart_filter_resolves_tmdb_names(role):
     assert definition["any"][role] == "tmdb"
 
 
-@pytest.mark.parametrize("method,data", [("plex_collectionless", {}), ("plex_all", "artist")])
+@pytest.mark.parametrize("method,data", [("plex_collectionless", {}), ("library_all", "artist")])
 def test_unsupported_builders_raise_validation_errors_without_api_requests(method, data):
     session = FakeSession([])
     library = _library(SiloClient(_server(), session=session))
@@ -1146,7 +1146,7 @@ def test_overlay_plex_search_reports_unsupported_translation(monkeypatch):
     library = _library(SiloClient(_server(), session=session))
     builder = make_builder(library=library, Type="Overlay", overlay=True)
     with pytest.raises(Failed, match="Unsupported local search field"):
-        builder._plex("plex_search", {"all": {"unsupported_field.regex": "Director.*Cut"}})
+        builder._plex("library_search", {"all": {"unsupported_field.regex": "Director.*Cut"}})
     assert session.calls == []
 
 
@@ -1170,13 +1170,13 @@ def test_overlay_resolution_search_executes_locally_and_reuses_details(monkeypat
     library.get_all = lambda **kwargs: [SiloItem({"content_id": "movie-tmdb-152", "type": "movie", "title": "Example"}, library)]
     builder = make_builder(library=library, Type="Overlay", overlay=True, current_time=None, check_value_filter=lambda item: True, filters=[[("filepath.regex", [r"(?i)\bdv.HDR10(\+|P(lus)?\b)"]), ("has_dolby_vision", True)]])
     del builder.check_filters
-    search = builder.build_filter("plex_search", {"all": {"any": {"resolution.regex": "(?i)2160|4k"}, "hdr": True}})
-    ids = library.get_rating_keys("plex_search", search)
+    search = builder.build_filter("library_search", {"all": {"any": {"resolution.regex": "(?i)2160|4k"}, "hdr": True}})
+    ids = library.get_rating_keys("library_search", search)
     assert ids == [("movie-tmdb-152", "ratingKey")]
     builder.filter_and_save_items(ids)
     assert [item.ratingKey for item in builder.found_items] == ["movie-tmdb-152"]
-    assert library.get_rating_keys("plex_search", search) == ids
-    assert library.get_rating_keys("plex_all", "movie") == ids
+    assert library.get_rating_keys("library_search", search) == ids
+    assert library.get_rating_keys("library_all", "movie") == ids
     assert len(session.calls) == 1
 
 
@@ -1999,12 +1999,12 @@ def test_episode_search_scope_is_rejected_for_movie_library():
 
 
 @pytest.mark.parametrize("level", ["item", "show", "season", "episode"])
-def test_plex_all_uses_silo_catalog_for_each_tv_level(level):
+def test_library_all_uses_silo_catalog_for_each_tv_level(level):
     library = _library(SiloClient(_server(), session=FakeSession([])))
     library.is_show = True
     library.is_movie = False
     library.get_all = MagicMock(return_value=[SimpleNamespace(ratingKey="one"), SimpleNamespace(ratingKey="two")])
-    assert library.get_rating_keys("plex_all", level) == [("one", "ratingKey"), ("two", "ratingKey")]
+    assert library.get_rating_keys("library_all", level) == [("one", "ratingKey"), ("two", "ratingKey")]
     library.get_all.assert_called_once_with(**({"builder_level": level} if level in ("season", "episode") else {}))
     assert library.client.session.calls == []
 

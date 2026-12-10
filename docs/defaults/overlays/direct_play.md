@@ -53,4 +53,4 @@ hide:
 {% include-markdown "./../../templates/defaults/base/values.md" rewrite-relative-urls=false %}
 
 
-    The Direct Play overlays use the [`plex_search` Builder](../../files/builders/plex/search.md) for 4K items.
+    The Direct Play overlays use the [`library_search` Builder](../../files/builders/plex/search.md) for 4K items.

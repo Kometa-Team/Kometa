@@ -6,7 +6,7 @@ This page describes how Kometa's Emby adapter differs from its Plex adapter. It 
 
 Define a `media_servers` entry with `type: emby`, then select it with the library's `server` attribute. An Emby-only configuration does not require a root `plex` block; `tmdb` remains required. `token` is an API key. The optional `user` selects the account used for catalog, playlist, and personal-rating requests; without it, Kometa selects the first administrator.
 
-Use `emby_all` for native all-item builders. Supported uses of `plex_all` and `plex_search` are compatibility names: they do not imply support for arbitrary Plex filters or URLs.
+Use `library_all` to select every item and `library_search` to search the library. Both use the metadata in Emby, but they don't accept every Plex field, filter or URL. The older names `emby_all`, `plex_all` and `plex_search` still work but are deprecated.
 
 ## Collections, searches, and defaults
 

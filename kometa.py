@@ -297,7 +297,7 @@ from modules import timings  # noqa: E402
 timings.ENABLED = run_args["timings"]
 timings.registry.enabled = run_args["timings"]
 
-from modules.builder import CollectionBuilder, prefetch_gather_ids  # noqa: E402
+from modules.builder import CollectionBuilder, is_library_method, prefetch_gather_ids  # noqa: E402
 from modules.config import ConfigFile  # noqa: E402
 from modules.overlay import rating_sources  # noqa: E402
 from modules.request import Requests  # noqa: E402
@@ -1427,14 +1427,14 @@ def gather_playlist_ids(builder):
     logger.info("")
     if method == "plex_watchlist":
         return builder.libraries[0].get_rating_keys(method, value, True)
-    if "plex" in method:
+    if is_library_method(method):
         ids = []
         logged_plex_search = False
         for pl_library in builder.libraries:
             try:
-                if method == "plex_search":
+                if method == "library_search":
                     builder.library = pl_library
-                    plex_search = builder.build_filter("plex_search", value)
+                    plex_search = builder.build_filter("library_search", value)
                     if not logged_plex_search:
                         search_details = "\n".join(plex_search[1].splitlines()[1:])
                         logger.info(f"Processing Plex Search{f'{chr(10)}{search_details}' if search_details else ''}")

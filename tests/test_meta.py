@@ -1177,7 +1177,7 @@ def test_silo_personal_rating_badges_have_an_all_items_builder(image_level):
     name = f"Rating1{image_level}"
     variables = {**ratings["overlays"][name]["template"], "rating1": "silo_user"}
     result = df.apply_template(name, name, {}, [variables], {})
-    assert result["plex_all"] is True
+    assert result["library_all"] is True
     assert any(key.startswith("silo_user_rating.") for key in result["value_filter"])
 
 

@@ -270,7 +270,7 @@ templates:
       all:
         label: <<smart_label>>
     sync_mode: <<sync_mode_<<key>>>>
-    plex_all: true
+    library_all: true
     filters:
       <<filter_term>>: <<filter_value>>
       <<filter_term2>>: <<filter_value2>>

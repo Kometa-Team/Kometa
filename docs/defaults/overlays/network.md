@@ -69,5 +69,5 @@ hide:
 {% include-markdown "./../../templates/defaults/base/values.md" rewrite-relative-urls=false %}
 
 
-    The Network overlays use the [`plex_search` Builder](../../files/builders/plex/search.md) on network name.
+    The Network overlays use the [`library_search` Builder](../../files/builders/plex/search.md) on network name.
     The list of networks is not exposed for customization using Template Variables.

@@ -1,6 +1,6 @@
 collections:
   Kometa Multi-Server Validation:
-    plex_all: true
+    library_all: true
     limit: 3
     minimum_items: 1
     sync_mode: sync

@@ -99,7 +99,7 @@ Use `silo_shelf` for a named shelf or `silo_shelves` to group defaults automatic
 
 ### Search and filter fields
 
-Supported `plex_search` definitions can use Silo metadata without a Plex connection. See [supported fields and filtering rules](silo_filtering.md#search-and-filter-fields).
+Supported `library_search` definitions can use Silo metadata without a Plex connection. See [supported fields and filtering rules](silo_filtering.md#search-and-filter-fields).
 
 ### Mass rating updates
 

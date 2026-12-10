@@ -2469,6 +2469,6 @@ class TestNoItemsFound:
         plex.get_all = MagicMock(return_value=[])
 
         with pytest.raises(NoItemsFound, match="Plex Error: No Items found in Plex") as raised:
-            plex.get_rating_keys("plex_all", "movie")
+            plex.get_rating_keys("library_all", "movie")
 
         assert isinstance(raised.value, Failed)

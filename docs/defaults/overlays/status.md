@@ -61,4 +61,4 @@ hide:
 {% include-markdown "./../../templates/defaults/base/values.md" rewrite-relative-urls=false %}
 
 
-    The Status overlays use the [`plex_all` Builder](../../files/builders/plex/builders.md#plex-all) with [filters](../../../files/filters) on `tmdb_status`.
+    The Status overlays use the [`library_all` Builder](../../files/builders/plex/builders.md#library-all) with [filters](../../../files/filters) on `tmdb_status`.

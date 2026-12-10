@@ -117,11 +117,13 @@
                 },
                 "tmdb_person_offset": { "type": "integer", "minimum": 0 },
 
-                "plex_all": { "type": "boolean" },
-                "jellyfin_all": { "type": "boolean" },
-                "emby_all": { "type": "boolean" },
-                "silo_all": { "type": "boolean" },
-                "plex_search": { "$ref": "#/definitions/plex-filter-block" },
+                "library_all": { "type": "boolean", "description": "Get every item in the library." },
+                "plex_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "jellyfin_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "emby_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "silo_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "library_search": { "$ref": "#/definitions/plex-filter-block", "description": "Select items in the playlist's libraries with all/any conditions, sort_by and limit." },
+                "plex_search": { "$ref": "#/definitions/plex-filter-block", "deprecated": true, "description": "Deprecated: use library_search." },
                 "plex_watchlist": {
                     "type": "string",
                     "enum": ["title.asc","title.desc","release.asc","release.desc","critic_rating.asc","critic_rating.desc","added.asc","added.desc"]

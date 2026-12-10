@@ -60,12 +60,12 @@ auto_type_translation = {
     "episode_year": "episode.year",
 }
 default_templates = {
-    "original_language": {"plex_all": True, "filters": {"original_language": "<<value>>"}},
-    "origin_country": {"plex_all": True, "filters": {"origin_country": "<<value>>"}},
+    "original_language": {"library_all": True, "filters": {"original_language": "<<value>>"}},
+    "origin_country": {"library_all": True, "filters": {"origin_country": "<<value>>"}},
     "tmdb_collection": {"tmdb_collection_details": "<<value>>", "minimum_items": 2},
     "letterboxd_user_lists": {"letterboxd_list_details": "<<value>>"},
     "mdblist_user_lists": {"mdblist_list": "<<value>>"},
-    "tmdb_popular_people": {"tmdb_person": "<<value>>", "plex_search": {"all": {"actor": "tmdb"}}},
+    "tmdb_popular_people": {"tmdb_person": "<<value>>", "library_search": {"all": {"actor": "tmdb"}}},
 }
 
 
@@ -1212,7 +1212,7 @@ class MetadataFile(DataFile):
                                     auto_list[role["name"]] = role["name"]
                                     all_keys[role["name"]] = role["name"]
                                     person_count += 1
-                            default_template = {"plex_search": {"any": {auto_type: "<<value>>"}}}
+                            default_template = {"library_search": {"any": {auto_type: "<<value>>"}}}
                         elif auto_type == "imdb_awards":
                             dynamic_data = util.parse("Config", "data", dynamic, parent=map_name, methods=methods, datatype="dict")
                             if "data" in self.temp_vars:

@@ -24,7 +24,7 @@ Use `silo_shelf` on each collection that should share a shelf:
 collections:
   Family Favorites:
     silo_shelf: Family Movie Night
-    plex_search:
+    library_search:
       all:
         genre: Family
   Weekend Adventures:
@@ -100,7 +100,7 @@ Use these settings to feature collections outside the Collections tab. Each acce
 ```yaml
 collections:
   Featured Movies:
-    silo_all: true
+    library_all: true
     limit: 10
     visible_library: true
     visible_home: true

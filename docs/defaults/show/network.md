@@ -12,7 +12,7 @@ hide:
 
     This default requires that the library be set to use the \"Plex TV Series\" scanner and the \"Plex Series\" agent.
 
-    The error in this case will be `Plex Error: plex_search attribute: network not supported`",
+    The error in this case will be `Plex Error: library_search attribute: network not supported`",
         "LIBRARY_TYPE": "Show",
         "SECTION_NUMBER": "050"
     }'

@@ -324,6 +324,8 @@ class ConfigFile:
         self.requested_servers = [name.strip() for name in attrs["servers"].split("|")] if attrs.get("servers") is not None else None
         self.requested_server_types = attrs.get("server_types") or None
         self.requested_files = None
+        # (file path, builder name) pairs already warned about this run, so each file reports a deprecated builder name once.
+        self.deprecated_builder_warnings = set()
         if "files" in attrs and attrs["files"]:
             self.requested_files = []
             for s in attrs["files"].split("|"):

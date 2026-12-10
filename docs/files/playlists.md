@@ -123,7 +123,7 @@ A playlist can still:
 
 * use several libraries, such as `libraries: Movies, TV Shows`; the one builder is matched against each of them
 * use [filters](filters.md) alongside its builder
-* use one builder that combines several conditions, such as a single `plex_search` with `any` or `all`
+* use one builder that combines several conditions, such as a single `library_search` with `any` or `all`
 
 To combine several lists, combine them into one list on the list's site, such as MDBList or Trakt, or make one playlist for each list.
 
@@ -131,14 +131,14 @@ To combine several lists, combine them into one list on the list's site, such as
 
 Smart playlists, which Plex updates from a filter without waiting for Kometa, are only available for Music libraries, under [`music_playlists`](#music-playlists). A playlist under `playlists` can't use `smart_filter`, `smart_label` or `smart_url`; Kometa skips it with `'smart_filter' is only supported for music_playlists`.
 
-For a playlist of movies and shows that follows a search, use `plex_search` with `sync_mode: sync`. Kometa rebuilds it each time it runs, adding items that now match and removing ones that no longer do.
+For a playlist of movies and shows that follows a search, use `library_search` with `sync_mode: sync`. Kometa rebuilds it each time it runs, adding items that now match and removing ones that no longer do.
 
 ```yaml
 playlists:
   Holiday Favorites:
     libraries: Movies, TV Shows
     sync_mode: sync
-    plex_search:
+    library_search:
       any:
         genre: Holiday
 ```

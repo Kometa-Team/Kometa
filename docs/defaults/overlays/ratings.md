@@ -134,4 +134,4 @@ For example, replace `rating3: plex_imdb` with `rating3: silo_imdb`. Provider ic
 {% include-markdown "./../../templates/defaults/base/values.md" rewrite-relative-urls=false %}
 
 
-    The Ratings overlays use the [`plex_search` Builder](../../files/builders/plex/search.md) on ratings as set on items in Plex.
+    The Ratings overlays use the [`library_search` Builder](../../files/builders/plex/search.md) on ratings as set on items in Plex.
