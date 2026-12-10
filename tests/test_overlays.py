@@ -78,6 +78,45 @@ class TestGetOverlayItems:
 
 
 class TestCompileOverlays:
+    @pytest.mark.parametrize(
+        ("error", "expected_warnings"),
+        [
+            pytest.param("no_items", ["No Items found for Blank"], id="no-items-is-info"),
+            pytest.param("failed", ["TMDb Error: Request failed", "No Items found for Blank"], id="other-failure-still-warns"),
+        ],
+    )
+    def test_blank_results_allowed_logs_empty_plex_builder_as_info(self, monkeypatch, error, expected_warnings):
+        from modules.util import NoItemsFound
+
+        test_logger = FakeLogger()
+        test_logger.separating_character = "="
+        monkeypatch.setattr("modules.overlays.logger", test_logger)
+        monkeypatch.setattr("modules.overlays.prefetch_gather_ids", lambda _config, builder: [None] * len(builder.builders))
+        exception = NoItemsFound("Plex Error: No Items found in Plex") if error == "no_items" else Failed("TMDb Error: Request failed")
+
+        def builder_factory(_config, _overlay_file, name, _data, library, overlay):
+            return SimpleNamespace(
+                overlay=SimpleNamespace(mapping_name=name, keys=[], suppress=[], group=None, weight=0),
+                builders=[("plex_search", {})],
+                gather_ids=MagicMock(side_effect=exception),
+                filter_and_save_items=MagicMock(),
+                ignore_blank_results=True,
+                found_items=[],
+                limit=None,
+                display_filters=lambda: None,
+            )
+
+        monkeypatch.setattr("modules.overlays.CollectionBuilder", builder_factory)
+        library = MagicMock(overlay_files=[SimpleNamespace(overlays={"Blank": {}})])
+        overlays = make_overlays(library=library)
+
+        overlays.compile_overlays()
+
+        assert test_logger.warning_messages == expected_warnings
+        if error == "no_items":
+            assert "No items in Plex match this search" in test_logger.info_messages
+        assert not any("Plex Error: No Items found in Plex" in message for message in test_logger.info_messages + test_logger.warning_messages)
+
     def test_suppress_rules_are_not_skipped_after_an_earlier_removal(self, monkeypatch):
         test_logger = FakeLogger()
         test_logger.separating_character = "="

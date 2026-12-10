@@ -44,6 +44,7 @@ def _load_plex(monkeypatch):
     fake_util.Failed = Exception
     fake_util.LimitReached = Exception
     fake_util.MappingConvertError = Exception
+    fake_util.NoItemsFound = Exception
     fake_util.OverlayError = Exception
     fake_util.PlexImageUploadError = Exception
     fake_util.ServiceError = Exception

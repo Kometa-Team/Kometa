@@ -199,6 +199,10 @@ class NoValueFound(Failed):
     pass
 
 
+class NoItemsFound(Failed):
+    """A Plex builder matched no items."""
+
+
 class MappingConvertError(Failed):
     pass
 

@@ -9,7 +9,7 @@ from plexapi.video import Episode, Season
 
 from modules import overlay, plex, timings, util
 from modules.builder import CollectionBuilder, prefetch_gather_ids
-from modules.util import Failed, FilterFailed, NotScheduled, OverlayError
+from modules.util import Failed, FilterFailed, NoItemsFound, NotScheduled, OverlayError
 
 logger = util.logger
 
@@ -561,7 +561,11 @@ class Overlays:
                             except Failed as e:
                                 if builder.ignore_blank_results:
                                     logger.info("")
-                                    logger.warning(e)
+                                    # Blank results are allowed here, so matching nothing isn't an error. "No Items found for" below still reports an empty overlay.
+                                    if isinstance(e, NoItemsFound):
+                                        logger.info("No items in Plex match this search")
+                                    else:
+                                        logger.warning(e)
                                 else:
                                     raise Failed(e)
 

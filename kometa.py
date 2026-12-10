@@ -303,7 +303,7 @@ from modules.overlay import rating_sources  # noqa: E402
 from modules.request import Requests  # noqa: E402
 from modules.schedule_mode import cached_item_key  # noqa: E402
 from modules.tmdb import NotFound as TMDbNotFound  # noqa: E402
-from modules.util import BuilderValidationError, Deleted, Failed, FilterFailed, MappingConvertError, NonExisting, NotScheduled, OverlayError, ServiceError  # noqa: E402
+from modules.util import BuilderValidationError, Deleted, Failed, FilterFailed, MappingConvertError, NoItemsFound, NonExisting, NotScheduled, OverlayError, ServiceError  # noqa: E402
 
 plex_maintenance_error = "Plex Critical Error: Response 503 (service_unavailable) received. Plex may be running startup or maintenance tasks. Kometa cannot proceed until this is complete"
 
@@ -1257,7 +1257,11 @@ def run_collection(config, library, metadata, requested_collections, music_playl
                     except Failed as e:
                         list_export_ready = False
                         if builder.ignore_blank_results and not builder.obj:
-                            logger.warning(e)
+                            # Blank results are allowed here, so matching nothing isn't an error.
+                            if isinstance(e, NoItemsFound):
+                                logger.info("No items in Plex match this search")
+                            else:
+                                logger.warning(e)
                         else:
                             raise Failed(e)
 

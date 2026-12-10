@@ -147,6 +147,34 @@ def test_failed_builder_aborts_existing_collection_before_sync(ignore_blank_resu
     assert namespace["list_export_ready"] is False
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param("no_items", id="no-items-is-info"),
+        pytest.param("failed", id="other-failure-still-warns"),
+    ],
+)
+def test_blank_results_allowed_logs_empty_plex_builder_as_info(error):
+    from modules import util
+
+    exception = util.NoItemsFound("Plex Error: No Items found in Plex") if error == "no_items" else util.Failed("IP or VPN Blocked")
+    builder = SimpleNamespace(builders=[("plex_search", {})], obj=None, ignore_blank_results=True, gather_ids=MagicMock(side_effect=exception), filter_and_save_items=MagicMock())
+    logger = MagicMock()
+    namespace = {"builder": builder, "prefetched": [None], "logger": logger, "list_export_ready": True}
+    for name in ["Failed", "BuilderValidationError", "OverlayError", "MappingConvertError", "ServiceError", "NoItemsFound"]:
+        namespace[name] = getattr(util, name)
+    loop = next(node for node in ast.walk(_module_ast()) if isinstance(node, ast.For) and ast.unparse(node.iter) == "enumerate(builder.builders)")
+
+    exec(compile(ast.Module(body=[loop], type_ignores=[]), str(KOMETA_PY), "exec"), namespace)
+
+    logged = {name: [call.args[0] for call in getattr(logger, name).call_args_list if call.args] for name in ("info", "warning")}
+    if error == "no_items":
+        assert "No items in Plex match this search" in logged["info"]
+        assert exception not in logged["info"] + logged["warning"]
+    else:
+        assert exception in logged["warning"]
+
+
 def test_successful_empty_builder_result_still_reaches_filtering():
     from modules import util
 
