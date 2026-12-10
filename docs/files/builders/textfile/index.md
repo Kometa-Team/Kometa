@@ -46,10 +46,6 @@ or remove leading zeroes.
 `text` accepts a single string or integer, a literal multiline string, or a YAML
 list of strings and integers. Entries are processed in their declared order.
 
-<span id="single-value"></span>
-<span id="multiline-string"></span>
-<span id="yaml-list"></span>
-
 === "Single value"
 
     Selects Star Trek: The Motion Picture by IMDb ID. For a movie library,

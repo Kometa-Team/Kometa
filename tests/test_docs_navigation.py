@@ -1,5 +1,6 @@
 """Regression checks for the authored navigation and documentation redirects."""
 
+import re
 import tomllib
 import unittest
 from pathlib import Path
@@ -32,6 +33,21 @@ class DocumentationNavigationTests(unittest.TestCase):
         cls.project = tomllib.loads((ROOT / "zensical.toml").read_text(encoding="utf-8"))["project"]
         cls.pages = list(nav_pages(cls.project["nav"]))
         cls.redirects = cls.project["plugins"]["redirects"]["redirect_maps"]
+
+    def test_content_tab_ids_are_not_reused_by_page_anchors(self):
+        # Each tab is a radio input whose id is its slugified title. A label points at the
+        # first element with that id, so an earlier anchor with the same id stops the tab
+        # from opening in browsers such as Safari.
+        def tab_id(title):
+            title = re.sub(r"<[^>]+>", "", title).lower()
+            return re.sub(r"[^\w\- ]", "", title).strip().replace(" ", "-")
+
+        for page in sorted(SOURCE.rglob("*.md")):
+            text = page.read_text(encoding="utf-8")
+            tabs = {tab_id(title) for title in re.findall(r'^\s*===[!+]* "([^"]*)"', text, re.M)}
+            anchors = set(re.findall(r'\bid="([^"]+)"', text)) | set(re.findall(r"\{[^}\n]*#([\w-]+)[^}\n]*\}", text))
+            with self.subTest(page=str(page.relative_to(SOURCE))):
+                self.assertFalse(tabs & anchors, "A content tab's id is also used by an anchor on the same page")
 
     def test_every_navigation_target_exists_and_has_one_location(self):
         self.assertEqual(len(self.pages), len(set(self.pages)), "A page is listed in multiple sidebar locations")
