@@ -128,6 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Say that `radarr_taglist` and `sonarr_taglist` select items with any of the supplied tags; the docs didn't say, and `lidarr_taglist` needs all of them.
 - Say in the builders overview that a playlist can only use one builder; it previously said every definition could use multiple builders.
 - Explain on the Playlist Files page that a playlist can only use one builder, including that one builder with several lists counts as several, and that smart playlists are only available under `music_playlists`, with a `plex_search` alternative for movies and shows.
+- Show on the text file builder page that a `text` or `text_file` playlist can mix movies with episodes and seasons, without `builder_level`.
 - Point contributors to the pyright baseline check instead of `mypy` in `.github/CONTRIBUTING.md`, `CLAUDE.md` and `AGENTS.md`, and note which checks run in pre-commit and which run in CI.
 
 ## [v2.5.5] - 2026-11-11
