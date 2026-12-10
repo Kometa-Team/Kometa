@@ -319,7 +319,7 @@
     ],
     "Plex": [
         {
-            "builder": "plex_all",
+            "builder": "library_all",
             "hyperlink": "https://wiki.kometa.team/files/builders/plex/all/",
             "description": "Gets every movie/show in your library. Useful with [Filters](../../filters.md)",
             "works_with_movies": "Yes",
@@ -359,7 +359,7 @@
             "works_with_playlists_and_custom_sort": "No"
         },
         {
-            "builder": "plex_search",
+            "builder": "library_search",
             "hyperlink": "https://wiki.kometa.team/files/builders/plex/search/",
             "description": "Gets every movie/show based on the search parameters provided",
             "works_with_movies": "Yes",

@@ -18,7 +18,7 @@ templates can either be defined in the same file as the other definitions or fro
     ```yaml
     templates:
       Actor:
-        plex_search:
+        library_search:
           all:
             actor: tmdb
         tmdb_person: <<person>>
@@ -65,7 +65,7 @@ In addition, templates also have a few special attributes that they can use:
           Actor:
             default:
               my_sync_mode: sync #(1)!
-            plex_search:
+            library_search:
               all:
                 actor: tmdb
             tmdb_person: <<person>>
@@ -108,7 +108,7 @@ In addition, templates also have a few special attributes that they can use:
           Actor:
             optional:
               - my_sync_mode #(1)!
-            plex_search:
+            library_search:
               all:
                 actor: tmdb
             tmdb_person: <<person>>
@@ -273,7 +273,7 @@ template mapping name you want to call.
     ```yaml
     templates:
       Actor: #(1)!
-        plex_search:
+        library_search:
           all:
             actor: tmdb
         tmdb_person: <<person>>
@@ -307,7 +307,7 @@ with the specified Template Variable's value.
     ```yaml
     templates:
       Actor:
-        plex_search:
+        library_search:
           all:
             actor: tmdb
         tmdb_person: <<person>> #(1)!
@@ -337,7 +337,7 @@ When using multiple Templates in a single definition you can send the same varia
     ```yaml
     templates:
       Actor:
-        plex_search:
+        library_search:
           all:
             actor: tmdb
         tmdb_person: <<person>>
@@ -368,7 +368,7 @@ This is the example Collection File we're going to convert to using templates.
 ```yaml
 collections:
   Bruce Lee:
-    plex_search:
+    library_search:
       all:
         actor: tmdb
     tmdb_person: 19429
@@ -376,7 +376,7 @@ collections:
     sync_mode: sync
     collection_order: release
   Chris Pratt:
-    plex_search:
+    library_search:
       all:
         actor: tmdb
     tmdb_person: 73457
@@ -402,7 +402,7 @@ look something like this:
 ```yaml
 templates:
   Actor:
-    plex_search:
+    library_search:
       all:
         actor: tmdb
     tmdb_person: <<person>>
@@ -442,7 +442,7 @@ Here's the full example Actor template and two different ways to use it, as it w
 ```yaml
 templates:
   Actor:
-    plex_search:
+    library_search:
       all:
         actor: tmdb
     tmdb_person: <<person>>

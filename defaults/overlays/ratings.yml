@@ -534,7 +534,7 @@ templates:
             rating<<rating_num>>_git.exists: false
             rating<<rating_num>>_repo.exists: false
             value: rating/<<rating<<rating_num>>_image_url>><<image_extra>>
-    plex_search:
+    library_search:
       all:
         <<rating<<rating_num>>>>_rating.<<gsuffix>>: <<gte>>
         <<rating<<rating_num>>>>_rating.<<lsuffix>>: <<lte>>
@@ -543,7 +543,7 @@ templates:
       <<rating<<rating_num>>>>_rating.<<vf_lsuffix>>: <<lte>>
     mdblist_list: <<mdblist_top>>
     imdb_chart: <<imdb_top>>
-    plex_all: <<plex_all>>
+    library_all: <<plex_all>>
     builder_level: <<builder_level>>
     run_definition: <<run_this>>
     ignore_blank_results: true

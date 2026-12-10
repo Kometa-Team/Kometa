@@ -40,7 +40,7 @@ external_templates:
 templates:
   aspect:
     ignore_blank_results: true
-    plex_all: true
+    library_all: true
     filters:
       aspect.gt: <<low>>
       aspect.lt: <<high>>

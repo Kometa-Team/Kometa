@@ -17,7 +17,7 @@ def test_schedule_scope_includes_seasons_and_episodes_of_selected_show():
     assert not Library.is_scheduled_item(library, SimpleNamespace(ratingKey=20, parentRatingKey=21, grandparentRatingKey=22))
 
 
-def test_scoped_plex_all_episodes_loads_only_selected_show_episodes(monkeypatch):
+def test_scoped_library_all_episodes_loads_only_selected_show_episodes(monkeypatch):
     monkeypatch.setitem(Plex.get_rating_keys.__globals__, "logger", SimpleNamespace(info=lambda *_: None))
     selected_show = type("Show", (), {"ratingKey": 10})()
     monkeypatch.setitem(Plex.get_rating_keys.__globals__, "Show", type(selected_show))
@@ -29,23 +29,23 @@ def test_scoped_plex_all_episodes_loads_only_selected_show_episodes(monkeypatch)
         cached_item_subitems=lambda item, method_name: episodes if item is selected_show and method_name == "episodes" else [],
     )
 
-    assert Plex.get_rating_keys(library, "plex_all", "episode") == [(101, "ratingKey"), (102, "ratingKey")]
+    assert Plex.get_rating_keys(library, "library_all", "episode") == [(101, "ratingKey"), (102, "ratingKey")]
 
 
-def test_plex_all_with_nothing_in_schedule_scope_returns_empty(monkeypatch):
+def test_library_all_with_nothing_in_schedule_scope_returns_empty(monkeypatch):
     # #3982: an empty scope (diff with nothing new) is expected, so it must not surface as a Plex error
     monkeypatch.setitem(Plex.get_rating_keys.__globals__, "logger", SimpleNamespace(info=lambda *_: None))
     library = SimpleNamespace(has_schedule_scope=True, schedule_mode="diff", is_show=False, get_all=lambda **_: [])
 
-    assert Plex.get_rating_keys(library, "plex_all", "movie") == []
+    assert Plex.get_rating_keys(library, "library_all", "movie") == []
 
 
-def test_plex_all_on_an_empty_unscoped_library_still_fails(monkeypatch):
+def test_library_all_on_an_empty_unscoped_library_still_fails(monkeypatch):
     monkeypatch.setitem(Plex.get_rating_keys.__globals__, "logger", SimpleNamespace(info=lambda *_: None))
     library = SimpleNamespace(has_schedule_scope=False, is_show=False, get_all=lambda **_: [])
 
     with pytest.raises(Failed, match="No Items found in Plex"):
-        Plex.get_rating_keys(library, "plex_all", "movie")
+        Plex.get_rating_keys(library, "library_all", "movie")
 
 
 def test_index_schedule_uses_sort_title():

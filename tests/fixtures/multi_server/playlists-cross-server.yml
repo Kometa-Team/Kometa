@@ -4,7 +4,7 @@ playlists:
     libraries:
       - Movies@my-plex
       - Movies@my-emby
-    plex_search:
+    library_search:
       all:
         year.gte: 1800
       sort_by: title.asc

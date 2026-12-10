@@ -6,13 +6,13 @@ Filters choose items using the metadata saved on your server. A missing value do
 
 ## Select all items
 
-Use `jellyfin_all: true` for Jellyfin or `emby_all: true` for Emby. These builders work at movie, show, season, and episode levels, including overlays.
+Use `library_all: true` to select every item. It works at movie, show, season, and episode levels, including overlays.
 
-The older name `plex_all: true` also works across servers. Each server-specific name requires its matching server type. Selecting all items does not force Kometa to fetch every item's media details; filters request those details when needed.
+The older names `jellyfin_all`, `emby_all` and `plex_all` still work but are deprecated: Kometa logs a warning and treats them as `library_all`. `jellyfin_all` and `emby_all` only work on their own server type. Selecting all items does not force Kometa to fetch every item's media details; filters request those details when needed.
 
 ## Search and filtering fields
 
-Jellyfin and Emby evaluate `plex_search`, supported `smart_filter` definitions, and ordinary `filters` against native metadata. Smart filters produce ordinary collections rebuilt on each Kometa run. The `validate` boolean is a control option, not a field to match. Unknown fields still produce an explicit error.
+Jellyfin and Emby evaluate `library_search`, supported `smart_filter` definitions, and ordinary `filters` against native metadata. Smart filters produce ordinary collections rebuilt on each Kometa run. The `validate` boolean is a control option, not a field to match. Unknown fields still produce an explicit error.
 
 | Metadata | Fields |
 | :--- | :--- |

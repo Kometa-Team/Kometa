@@ -50,11 +50,11 @@ def test_people_search_uses_catalog_then_lazily_upgrades_for_track_search():
     library = _library(MediaBrowserClient(_server("emby"), session=session), kind="emby")
     library.get_all = lambda: [MediaBrowserItem({"Id": "1", "Name": "Movie", "Type": "Movie", "People": [{"Name": "Robert De Niro", "Type": "Actor"}]}, library)]
     people = library.build_local_search({"local_collection_search": {"sort_by": "release.desc", "any": {"actor": "Robert De Niro"}}})
-    assert library.get_rating_keys("plex_search", people) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", people) == [("1", "ratingKey")]
     assert session.calls == []
     tracks = library.build_local_search({"local_collection_search": {"sort_by": "title.asc", "all": [{"any": {"audio_language": "en"}}]}})
-    assert library.get_rating_keys("plex_search", tracks) == [("1", "ratingKey")]
-    assert library.get_rating_keys("plex_search", tracks) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", tracks) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", tracks) == [("1", "ratingKey")]
     assert len(session.calls) == 1
 
 
@@ -122,9 +122,9 @@ def test_dynamic_years_and_decades_match_native_production_years(kind):
     assert [(tag.key, tag.title) for tag in library.get_tags("decade")] == [("1980", "1980s"), ("1990", "1990s"), ("2000", "2000s")]
     assert [tag.key for tag in library.get_tags("year")] == ["1989", "1990", "1999", "2000"]
     search = library.build_local_search({"local_collection_search": {"sort_by": "critic_rating.desc", "limit": 100, "any": {"decade": "1990"}}})
-    assert library.get_rating_keys("plex_search", search) == [("2", "ratingKey"), ("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("2", "ratingKey"), ("1", "ratingKey")]
     search = library.build_local_search({"local_collection_search": {"sort_by": "title.asc", "any": {"year": "2000"}}})
-    assert library.get_rating_keys("plex_search", search) == [("3", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("3", "ratingKey")]
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
@@ -140,7 +140,7 @@ def test_resolution_dynamic_keys_match_default_selectors(kind, prefix):
         library.get_all.assert_called_with(builder_level="episode")
     for aliases, expected in [([480, 576, "sd"], {"480", "576"}), (["1080", "2k"], {"1080", "2k"}), (["4k", "8k"], {"4k", "8k"}), (["1080p"], {"1080"})]:
         search = library.build_local_search({"local_collection_search": {"sort_by": "title.asc", "any": {"resolution": aliases}}})
-        assert {key for key, _ in library.get_rating_keys("plex_search", search)} == expected
+        assert {key for key, _ in library.get_rating_keys("library_search", search)} == expected
 
 
 def test_resolution_discovery_includes_alternate_versions():
@@ -162,7 +162,7 @@ def test_language_defaults_use_canonical_codes_for_discovery_and_matching(raw, e
     assert [tag.key for tag in library.get_tags("audioLanguage")] == [expected]
     for code in (raw, expected):
         search = library.build_local_search({"local_collection_search": {"sort_by": "title.asc", "any": {"audio_language": code}}})
-        assert library.get_rating_keys("plex_search", search) == [("1", "ratingKey")]
+        assert library.get_rating_keys("library_search", search) == [("1", "ratingKey")]
     with Path("defaults/both/audio_language.yml").open() as handle:
         definition = next(iter(YAML(typ="safe").load(handle)["dynamic_collections"].values()))
     if expected != "und":
@@ -195,8 +195,8 @@ def test_dynamic_track_languages_match_all_versions_and_external_subtitles(kind,
         library.get_all.assert_called_with(builder_level="episode")
     for selector in ({"audio_language": "eng"}, {"subtitle_language": "jpn"}, {"audio_language.not": "fra"}):
         search = library.build_local_search({"local_collection_search": {"sort_by": "title.asc", "all": selector}})
-        assert library.get_rating_keys("plex_search", search) == [("1", "ratingKey")]
-    assert library.get_rating_keys("plex_search", library.build_local_search({"all": {"audio_language": "zzz"}})) == []
+        assert library.get_rating_keys("library_search", search) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", library.build_local_search({"all": {"audio_language": "zzz"}})) == []
 
 
 def test_dynamic_languages_load_and_reuse_item_details():
@@ -218,9 +218,9 @@ def test_dynamic_content_ratings_discovery_and_collection_selection(kind, tag):
     assert [(tag.key, tag.title) for tag in library.get_tags(tag)] == [("PG", "PG"), ("PG-13", "PG-13"), ("R", "R")]
     definition = {"sort_by": "title.asc", "any": {"content_rating": ["PG"]}}
     search = library.build_local_search({"local_collection_search": definition})
-    assert library.get_rating_keys("plex_search", search) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("1", "ratingKey")]
     other = library.build_local_search({"local_collection_search": {"sort_by": "title.asc", "all": {"content_rating.not": ["R", "PG"]}}})
-    assert library.get_rating_keys("plex_search", other) == [("2", "ratingKey")]
+    assert library.get_rating_keys("library_search", other) == [("2", "ratingKey")]
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
@@ -752,7 +752,7 @@ def test_overlay_plex_search_reports_unsupported_translation(monkeypatch, kind):
     library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
     builder = make_builder(library=library, Type="Overlay", overlay=True)
     with pytest.raises(Failed, match="Unsupported local search field"):
-        builder._plex("plex_search", {"all": {"unsupported_field.regex": "Director.*Cut"}})
+        builder._plex("library_search", {"all": {"unsupported_field.regex": "Director.*Cut"}})
     assert session.calls == []
 
 
@@ -768,7 +768,7 @@ def test_local_overlay_resolution_selection_and_filters(monkeypatch, kind):
     library.get_all = lambda: [MediaBrowserItem({"Id": "558", "Name": "Example", "Type": "Movie"}, library)]
     builder = make_builder(library=library, Type="Overlay", overlay=True, current_time=None, check_value_filter=lambda item: True, filters=[[("filepath.regex", [r"(?i)\bdv.HDR10\+"]), ("has_dolby_vision", True)]])
     del builder.check_filters
-    builder._plex("plex_search", {"all": {"any": {"resolution.regex": "(?i)2160|4k"}, "hdr": True}})
+    builder._plex("library_search", {"all": {"any": {"resolution.regex": "(?i)2160|4k"}, "hdr": True}})
     method, search = builder.builders[0]
     ids = library.get_rating_keys(method, search)
     assert ids == [("558", "ratingKey")]
@@ -1129,8 +1129,8 @@ def test_basic_released_smart_filter_becomes_local_collection(kind, field, date_
     assert "smart_filter" not in data
     assert data["sync_mode"] == "sync"
     assert data["collection_order"] == "alpha"
-    search = library.build_local_search(data["plex_search"])
-    assert library.get_rating_keys("plex_search", search) == [("recent", "ratingKey")]
+    search = library.build_local_search(data["library_search"])
+    assert library.get_rating_keys("library_search", search) == [("recent", "ratingKey")]
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
@@ -1230,9 +1230,9 @@ def test_people_collections_resolve_tmdb_names_and_match_native_roles(kind, role
     data = {"smart_filter": {"any": {role: "tmdb"}, "sort_by": "audience_rating.desc", "limit": 1}}
     CollectionBuilder._adapt_local_smart_filter(library, data, {key: key for key in data})
     builder = make_builder(library=library, details={"tmdb_person": ["Person One"]})
-    search = builder.build_filter("plex_search", data["plex_search"])
-    assert library.get_rating_keys("plex_search", search) == [("higher", "ratingKey")]
-    assert data["plex_search"]["local_collection_search"]["any"][role] == "tmdb"
+    search = builder.build_filter("library_search", data["library_search"])
+    assert library.get_rating_keys("library_search", search) == [("higher", "ratingKey")]
+    assert data["library_search"]["local_collection_search"]["any"][role] == "tmdb"
 
 
 def test_native_people_are_deduplicated_and_survive_partial_metadata_updates():
@@ -1384,8 +1384,8 @@ def test_duplicate_search_loads_sources_even_when_streams_are_present(kind, cond
     library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
     library.get_all = lambda: [MediaBrowserItem({"Id": "1", "Name": "Movie", "Type": "Movie", "MediaStreams": []}, library)]
     search = library.build_local_search({"any": condition})
-    assert library.get_rating_keys("plex_search", search) == [("1", "ratingKey")]
-    assert library.get_rating_keys("plex_search", search) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("1", "ratingKey")]
     assert len(session.calls) == 1
 
 
@@ -1399,7 +1399,7 @@ def test_typed_search_controls_sort_and_post_filters(kind):
         for i, width, height, channels in [(1, 1920, 1080, 2), (2, 3840, 2160, 6)]
     ]
     search = library.build_local_search({"validate": False, "sort_by": "channels.desc", "limit": 1, "any": {"video_codec": "h264", "content_rating": "R, PG-13"}})
-    assert library.get_rating_keys("plex_search", search) == [("2", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("2", "ratingKey")]
     candidate = library.get_all()[1]
     assert library.validate_local_filter("channels.gte", 6) == 6
     assert library.check_filters(candidate, [("channels.gte", 6), ("aspect.gt", 1.7)], datetime.now(timezone.utc))
@@ -1411,7 +1411,7 @@ def test_validate_control_in_overlay_search(kind):
     library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
     library.get_all = lambda: [MediaBrowserItem({"Id": "1", "Name": "Movie", "Type": "Movie", "OfficialRating": "PG-13"}, library)]
     search = library.build_local_search({"validate": False, "any": {"content_rating": "R, PG-13"}})
-    assert library.get_rating_keys("plex_search", search) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("1", "ratingKey")]
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
@@ -1422,8 +1422,8 @@ def test_collection_selector_loads_membership_once(kind):
     library.get_all_collections = MagicMock(return_value=[SimpleNamespace(title="Favorites")])
     library.get_collection_items = MagicMock(return_value=[movie])
     search = library.build_local_search({"any": {"collection": "Favorites"}})
-    assert library.get_rating_keys("plex_search", search) == [("1", "ratingKey")]
-    assert library.get_rating_keys("plex_search", search) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("1", "ratingKey")]
+    assert library.get_rating_keys("library_search", search) == [("1", "ratingKey")]
     library.get_all_collections.assert_called_once()
     library.get_collection_items.assert_called_once()
 
@@ -2147,7 +2147,7 @@ def test_local_collection_search_selects_requested_tv_scope(kind, scope, level, 
     definition = {"type": scope, "any": {"release.after": "2025-01-01"}, "sort_by": "release.desc", "limit": 1}
     data = {"smart_filter": definition}
     builder_module.CollectionBuilder._adapt_local_smart_filter(library, data, {"smart_filter": "smart_filter"})
-    assert [item.ratingKey for item in library.fetchItems(data["plex_search"])] == ["new"]
+    assert [item.ratingKey for item in library.fetchItems(data["library_search"])] == ["new"]
     library.get_all.assert_called_once_with(builder_level=level)
     assert library.client.session.calls == []
 
@@ -2172,7 +2172,7 @@ def test_show_collection_lists_the_shows_of_matching_episodes_once(kind, scope, 
     library.get_all = MagicMock(side_effect=lambda builder_level=None, **kwargs: rows if builder_level else shows)
     data = {"smart_filter": {"type": scope, "any": {"release.after": "2025-01-01"}, "sort_by": "release.desc"}}
     builder_module.CollectionBuilder._adapt_local_smart_filter(library, data, {"smart_filter": "smart_filter"})
-    search = library.build_local_search(data["plex_search"])
+    search = library.build_local_search(data["library_search"])
     rolled = builder_module.CollectionBuilder._roll_up_local_search("show", search)
     assert [item.ratingKey for item in library.fetchItems(rolled[2])] == ["a", "b"]
     limited = {**rolled[2], "local_collection_search": {**rolled[2]["local_collection_search"], "limit": 1}}
@@ -2202,12 +2202,12 @@ def test_movie_collection_search_rejects_tv_child_scope(scope):
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("level", ["item", "show", "season", "episode"])
-def test_plex_all_uses_browser_catalog_for_each_tv_level(kind, level):
+def test_library_all_uses_browser_catalog_for_each_tv_level(kind, level):
     library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
     library.is_show = True
     library.is_movie = False
     library.get_all = MagicMock(return_value=[SimpleNamespace(ratingKey="one"), SimpleNamespace(ratingKey="two")])
-    assert library.get_rating_keys("plex_all", level) == [("one", "ratingKey"), ("two", "ratingKey")]
+    assert library.get_rating_keys("library_all", level) == [("one", "ratingKey"), ("two", "ratingKey")]
     library.get_all.assert_called_once_with(**({"builder_level": level} if level in ("season", "episode") else {}))
     assert library.client.session.calls == []
 

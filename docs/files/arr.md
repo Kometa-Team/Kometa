@@ -258,7 +258,7 @@ seasons. See [Seerr configuration](../config/seerr.md) for connection settings.
     ```yaml
     collections:
       Existing Movies in 4K:
-        plex_all: true
+        library_all: true
         seerr_add_existing: true
         seerr_instance: 4k
         seerr_overrides:

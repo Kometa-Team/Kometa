@@ -39,7 +39,7 @@ external_templates:
 templates:
   cr_de:
     ignore_blank_results: true
-    plex_search:
+    library_search:
       validate: false
       any:
         content_rating: <<rating>>

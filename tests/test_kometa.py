@@ -127,6 +127,28 @@ def test_playlist_reports_skip_native_servers_and_deduplicate_plex():
     assert namespace["ran"] == ["first", "second"]
 
 
+@pytest.mark.parametrize("method", ["library_search", "library_all"])
+def test_playlist_library_builders_collect_ids_from_every_library(method):
+    from modules import util
+    from modules.builder import is_library_method
+
+    function = next(node for node in _module_ast().body if isinstance(node, ast.FunctionDef) and node.name == "gather_playlist_ids")
+    namespace = {"is_library_method": is_library_method, "Failed": util.Failed, "logger": MagicMock()}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(KOMETA_PY), "exec"), namespace)
+    movies = SimpleNamespace(get_rating_keys=MagicMock(return_value=[(1, "ratingKey")]))
+    shows = SimpleNamespace(get_rating_keys=MagicMock(return_value=[(2, "ratingKey")]))
+    search = (1, "Search\nGenre is Action", "?genre=1")
+    builder = SimpleNamespace(builders=[(method, "movie" if method == "library_all" else {"any": {"genre": "Action"}})], libraries=[movies, shows], validate_builders=True, build_filter=MagicMock(return_value=search))
+
+    assert namespace["gather_playlist_ids"](builder) == [(1, "ratingKey"), (2, "ratingKey")]
+    if method == "library_search":
+        assert builder.build_filter.call_args_list == [((method, {"any": {"genre": "Action"}}),)] * 2
+        movies.get_rating_keys.assert_called_once_with(method, search, True, display=False)
+    else:
+        builder.build_filter.assert_not_called()
+        movies.get_rating_keys.assert_called_once_with(method, "movie", True)
+
+
 @pytest.mark.parametrize("ignore_blank_results", [False, True])
 @pytest.mark.parametrize("prefetched", [False, True])
 def test_failed_builder_aborts_existing_collection_before_sync(ignore_blank_results, prefetched):

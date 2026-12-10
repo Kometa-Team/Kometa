@@ -239,7 +239,7 @@ Change the art on the item in Plex, and remove the "Overlay" label from the item
         build_collection: false
         builder_level: season
         item_label.remove: Overlay
-        plex_search:
+        library_search:
           all:
             season_label: Overlay
             title:  NAME OF SHOW HERE
@@ -253,7 +253,7 @@ Change the art on the item in Plex, and remove the "Overlay" label from the item
         build_collection: false
         builder_level: episode
         item_label.remove: Overlay
-        plex_search:
+        library_search:
           all:
             episode_label: Overlay
             title:  NAME OF SHOW HERE

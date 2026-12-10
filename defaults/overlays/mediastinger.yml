@@ -50,6 +50,6 @@ overlays:
   Mediastinger:
     template:
       name: standard
-    plex_all: true
+    library_all: true
     filters:
       tmdb_keyword: aftercreditsstinger, duringcreditsstinger

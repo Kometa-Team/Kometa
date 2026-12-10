@@ -191,7 +191,7 @@ templates:
       - <<allowed_libraries>>
       - <<require_resolution>>
     ignore_blank_results: true
-    plex_all: true
+    library_all: true
     filters:
       - edition: <<search>>
       - filepath.regex:
@@ -245,8 +245,8 @@ templates:
       - <<allowed_libraries>>
       - <<use_resolution>>
     ignore_blank_results: true
-    plex_all: <<all>>
-    plex_search:
+    library_all: <<all>>
+    library_search:
       all:
         any:
           resolution.regex: <<res>>

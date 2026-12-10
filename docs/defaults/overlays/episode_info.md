@@ -50,4 +50,4 @@ hide:
 {% include-markdown "./../../templates/defaults/base/values.md" rewrite-relative-urls=false %}
 
 
-    The Episode Info overlays use the [`plex_all` Builder](../../files/builders/plex/builders.md#plex-all) to apply to every episode in the library.
+    The Episode Info overlays use the [`library_all` Builder](../../files/builders/plex/builders.md#library-all) to apply to every episode in the library.

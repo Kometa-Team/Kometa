@@ -73,7 +73,7 @@ templates:
         conditions:
          - library_type: "show"
            value: "episode_duplicate"
-    plex_search:
+    library_search:
       all:
         <<version_style>>: true
     ignore_blank_results: true

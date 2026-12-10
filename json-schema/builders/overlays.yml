@@ -13,7 +13,7 @@ overlays:
       horizontal_offset: 15
       vertical_align: bottom
       vertical_offset: 30
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # IMAGE OVERLAY — url source
@@ -26,7 +26,7 @@ overlays:
       horizontal_offset: 15
       vertical_align: bottom
       vertical_offset: 30
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # IMAGE OVERLAY — git source
@@ -39,7 +39,7 @@ overlays:
       horizontal_offset: 0
       vertical_align: top
       vertical_offset: 0
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # IMAGE OVERLAY — repo source
@@ -52,7 +52,7 @@ overlays:
       horizontal_offset: 15
       vertical_align: top
       vertical_offset: 15
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # TEXT OVERLAY — audience rating variable
@@ -71,7 +71,7 @@ overlays:
       back_color: "#00000099"
       back_padding: 15
       back_radius: 30
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # TEXT OVERLAY — critic rating with percent modifier
@@ -89,7 +89,7 @@ overlays:
       back_color: "#000000AA"
       back_padding: 12
       back_radius: 20
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # TEXT OVERLAY — user rating with zero-pad modifier
@@ -106,7 +106,7 @@ overlays:
       font_color: "#FFFFFF"
       stroke_color: "#000000"
       stroke_width: 2
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # TEXT OVERLAY — IMDb rating from external source
@@ -125,7 +125,7 @@ overlays:
       back_color: "#00000099"
       back_padding: 15
       back_radius: 30
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # TEXT OVERLAY — content rating
@@ -146,7 +146,7 @@ overlays:
       back_radius: 8
       back_width: 120
       back_height: 50
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # TEXT OVERLAY — episode info (season + episode number)
@@ -166,7 +166,7 @@ overlays:
       back_padding: 12
       back_radius: 5
     builder_level: episode
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # TEXT OVERLAY — runtime with hours modifier
@@ -184,7 +184,7 @@ overlays:
       back_color: "#000000AA"
       back_padding: 10
       back_radius: 5
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # FULL FONT+STYLE OVERLAY — exercises all font/stroke/background properties
@@ -211,7 +211,7 @@ overlays:
       back_radius: 15
       back_line_color: "#FFFFFFAA"
       back_line_width: 2
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # GROUP OVERLAY — mutually exclusive: only the highest-weight overlay
@@ -227,7 +227,7 @@ overlays:
       horizontal_offset: 15
       vertical_align: top
       vertical_offset: 15
-    plex_all: true
+    library_all: true
     filters:
       resolution: 4K
 
@@ -240,7 +240,7 @@ overlays:
       horizontal_offset: 15
       vertical_align: top
       vertical_offset: 15
-    plex_all: true
+    library_all: true
     filters:
       resolution: 1080p
 
@@ -253,7 +253,7 @@ overlays:
       horizontal_offset: 15
       vertical_align: top
       vertical_offset: 15
-    plex_all: true
+    library_all: true
     filters:
       resolution: 720p
 
@@ -269,7 +269,7 @@ overlays:
       horizontal_offset: 15
       vertical_align: bottom
       vertical_offset: 15
-    plex_all: true
+    library_all: true
 
   Queue Rating Icon:
     overlay:
@@ -279,7 +279,7 @@ overlays:
       horizontal_offset: 15
       vertical_align: bottom
       vertical_offset: 15
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # COMPOSITE OVERLAY — image (repo) + text sidebar via addon_offset/position
@@ -300,7 +300,7 @@ overlays:
       back_color: "#00000099"
       back_padding: 15
       back_radius: 30
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # SCALE + ROTATE — transformation properties
@@ -314,7 +314,7 @@ overlays:
       horizontal_offset: 0
       vertical_align: top
       vertical_offset: 0
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # VALUE FILTER - filter items at selection time on a fetched numeric value.
@@ -328,7 +328,7 @@ overlays:
       horizontal_offset: 15
       vertical_align: top
       vertical_offset: 15
-    plex_all: true
+    library_all: true
     value_filter:
       mdb_tomatoes_rating.gte: 6.0
 
@@ -339,11 +339,11 @@ overlays:
       horizontal_offset: 15
       vertical_align: top
       vertical_offset: 15
-    plex_all: true
+    library_all: true
     value_filter:
       mdb_tomatoes_rating.lt: 6.0
 
-  # Combined value_filter + plex_search — Action films with a high TMDb rating
+  # Combined value_filter + library_search — Action films with a high TMDb rating
   High Rated Action:
     overlay:
       name: "text(Top Rated)"
@@ -356,7 +356,7 @@ overlays:
       back_color: "#000000AA"
       back_padding: 8
       back_radius: 5
-    plex_search:
+    library_search:
       all:
         genre: Action
     value_filter:
@@ -381,7 +381,7 @@ overlays:
     suppress_overlays:
       - Ended Series Status
       - Cancelled Series Status
-    plex_all: true
+    library_all: true
     filters:
       tmdb_status: Returning Series
 
@@ -397,7 +397,7 @@ overlays:
       vertical_align: top
       vertical_offset: 15
     run_definition: movie
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
   # schedule — only applies the overlay on a specific schedule
@@ -410,10 +410,10 @@ overlays:
       vertical_align: bottom
       vertical_offset: 0
     schedule: range(12/01-12/31)
-    plex_all: true
+    library_all: true
 
   # ---------------------------------------------------------------------------
-  # BUILDER — plex_search: select items matching Plex criteria
+  # BUILDER — library_search: select items matching Plex criteria
   # Applies overlay only to 4K HDR items regardless of other filters.
   # ---------------------------------------------------------------------------
   HDR Indicator:
@@ -430,7 +430,7 @@ overlays:
       back_color: "#000000AA"
       back_padding: 8
       back_radius: 5
-    plex_search:
+    library_search:
       all:
         hdr: true
 

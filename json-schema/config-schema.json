@@ -2472,7 +2472,7 @@
           "type": "boolean"
         },
         "show_options": {
-          "description": "Used to show attribute options from plex.\nWhile show_options is true the available options for an attribute when using plex_search, smart_filter or filters will be shown. i.e. a smart_filter on the genre attribute will return all of the attributes within the specified library.",
+          "description": "Used to show attribute options from plex.\nWhile show_options is true the available options for an attribute when using library_search, smart_filter or filters will be shown. i.e. a smart_filter on the genre attribute will return all of the attributes within the specified library.",
           "type": "boolean"
         },
         "show_missing": {

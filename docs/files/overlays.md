@@ -116,7 +116,7 @@ This specific example will target items in my library with a 4K resolution and w
           back_color: "#00000099"
           back_radius: 30
           back_padding: 30
-        plex_search: #(3)!
+        library_search: #(3)!
           all:
             resolution: 4K
     ```
@@ -230,7 +230,7 @@ To get you started, Kometa includes three files for Overlays - 4K, Dolby and HDR
 ```yaml
 overlays:
   4K:
-    plex_search:
+    library_search:
       all:
         resolution: 4K
 ```
@@ -244,11 +244,11 @@ Kometa will apply Overlays in the order they are defined in the file, so my HDR 
 ```yaml
 overlays:
   4K:
-    plex_search:
+    library_search:
       all:
         resolution: 4K
   HDR:
-    plex_search:
+    library_search:
       all:
         hdr: true
 ```
@@ -331,7 +331,7 @@ overlays:
     overlay:
       name: blur(50)
     builder_level: episode
-    plex_search:
+    library_search:
       all:
         resolution: 4K
 ```
@@ -352,7 +352,7 @@ overlays:
       back_color: "#00000099"
       back_height: 100
       vertical_align: top
-    plex_all: true
+    library_all: true
 ```
 
 This example could be useful if you want to have a black banner, and then use a [Text Overlay](#text-overlay) to add text on top.
@@ -379,7 +379,7 @@ overlays:
       back_color: "#00000099"
       back_height: 100
       vertical_align: top
-    plex_all: true
+    library_all: true
   mytext:
     overlay:
       name: text(This Movie Is Awesome)
@@ -389,7 +389,7 @@ overlays:
       vertical_align: top
       font_size: 63
       font_color: "#FFFFFF"
-    plex_all: true
+    library_all: true
 ```
 
 Note that we have built up on our backdrop overlay that we created in our previous example
@@ -509,7 +509,7 @@ overlays:
       back_color: "#00000099"
       back_height: 100
       vertical_align: top
-    plex_all: true
+    library_all: true
   mytext:
     overlay:
       name: text(Critic Rating is <<critic_rating>>)
@@ -519,7 +519,7 @@ overlays:
       vertical_align: top
       font_size: 63
       font_color: "#FFFFFF"
-    plex_all: true
+    library_all: true
 ```
 
 Note that we have once again built up on our backdrop overlay that we created in one of our previous examples
@@ -540,7 +540,7 @@ overlays:
       back_color: "#00000099"
       back_height: 100
       vertical_align: top
-    plex_all: true
+    library_all: true
   mytext:
     overlay:
       name: text(Rated <<critic_rating/>> out of 5!)
@@ -550,7 +550,7 @@ overlays:
       vertical_align: top
       font_size: 63
       font_color: "#FFFFFF"
-    plex_all: true
+    library_all: true
 ```
 
 ![Special Text Modifier Overlay Example](../assets/images/files/overlays-example-special-text-modifier.png)
@@ -565,7 +565,7 @@ overlays:
       back_color: "#00000099"
       back_height: 100
       vertical_align: top
-    plex_all: true
+    library_all: true
   season_episode_info:
     builder_level: episode
     overlay:
@@ -576,7 +576,7 @@ overlays:
       vertical_align: top
       font_size: 63
       font_color: "#FFFFFF"
-    plex_all: true
+    library_all: true
 ```
 
 ![Episode Text Overlay Example](../assets/images/files/overlays-example-episode-text.png)
@@ -625,7 +625,7 @@ overlays:
       back_height: 105
       addon_position: left
       addon_offset: 25
-    plex_all: true
+    library_all: true
 ```
 
 ![Addon Offset Overlay Example](../assets/images/files/overlays-example-addon-offset.png)
@@ -648,7 +648,7 @@ overlays:
       horizontal_align: center
       vertical_offset: 15
       vertical_align: bottom
-    plex_all: true
+    library_all: true
     filters:
       audio_language.count_gt: 1
   Multi-Audio:
@@ -661,7 +661,7 @@ overlays:
       horizontal_align: center
       vertical_offset: 15
       vertical_align: bottom
-    plex_all: true
+    library_all: true
     filters:
       audio_language.count_gt: 2
 ```
@@ -768,7 +768,7 @@ queues:
 
 `value_filter` is an overlay-file-only attribute that filters items at selection time based on a runtime-fetched numeric value. It is a post-filter (AND on top of whatever the builder returned) — only items where **all** conditions pass are included.
 
-It is the counterpart to `plex_search` for values that don't live in Plex's database. `plex_search` handles Plex-native attributes via an efficient DB query; `value_filter` handles values fetched at runtime from external sources such as IMDb, TMDb, MDBList, Serializd, and Rotten Tomatoes.
+It is the counterpart to `library_search` for values that don't live in Plex's database. `library_search` handles Plex-native attributes via an efficient DB query; `value_filter` handles values fetched at runtime from external sources such as IMDb, TMDb, MDBList, Serializd, and Rotten Tomatoes.
 
 ```yaml
 overlays:
@@ -776,7 +776,7 @@ overlays:
     overlay:
       name: text(mdb_tomatoes_rating)
       default: rating/RT-TomatoFresh.png
-    plex_all: true
+    library_all: true
     value_filter:
       mdb_tomatoes_rating.gte: 6.0
 
@@ -784,7 +784,7 @@ overlays:
     overlay:
       name: text(mdb_tomatoes_rating)
       default: rating/RT-TomatoRotten.png
-    plex_all: true
+    library_all: true
     value_filter:
       mdb_tomatoes_rating.lt: 6.0
 ```
@@ -825,7 +825,7 @@ If a value cannot be fetched (the item has no rating, or the external API is una
 `filters` and `value_filter` are independent and both apply as AND conditions. `filters` operates on Plex metadata already in the item set; `value_filter` fetches external values. You can combine them freely:
 
 ```yaml
-plex_search:
+library_search:
   all:
     genre: Action
 value_filter:
@@ -845,18 +845,18 @@ So in this example if the `4K-HDR` overlay matches an item then the `4K` and `HD
 ```yaml
 overlays:
   4K:
-    plex_search:
+    library_search:
       all:
         resolution: 4K
   HDR:
-    plex_search:
+    library_search:
       all:
         hdr: true
   4K-HDR:
     suppress_overlays:
       - 4K
       - HDR
-    plex_search:
+    library_search:
       all:
         resolution: 4K
         hdr: true
@@ -871,21 +871,21 @@ overlays:
   4K:
     overlay:
       name: 4K    # This will look for a local overlays/4K.png in your config folder
-    plex_search:
+    library_search:
       all:
         resolution: 4K
   HDR:
     overlay:
       name: HDR
       default: HDR
-    plex_search:
+    library_search:
       all:
         hdr: true
   Dolby:
     overlay:
       name: Dolby
       url: https://somewebsite.com/dolby_overlay.png
-    plex_all: true
+    library_all: true
     filters:
       has_dolby_vision: true
 ```

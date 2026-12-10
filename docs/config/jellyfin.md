@@ -89,4 +89,4 @@ Both servers support alphabetical and release-date order. Jellyfin 10.11.5 and l
 
 ## Search and filtering fields
 
-Many definitions still use names such as `plex_search` and `smart_filter`. Supported definitions work with your Jellyfin or Emby library, but some Plex features are unavailable. See [supported fields and filtering rules](jellyfin_filtering.md#search-and-filtering-fields).
+Many definitions still use names such as `library_search` and `smart_filter`. Supported definitions work with your Jellyfin or Emby library, but some Plex features are unavailable. See [supported fields and filtering rules](jellyfin_filtering.md#search-and-filtering-fields).

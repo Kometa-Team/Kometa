@@ -128,11 +128,11 @@ Let's start with an unmodified set of collections which do **not** specify a cus
     ```yaml
     collections:
       Collection 1:
-        plex_all: true
+        library_all: true
       Collection 2:
-        plex_all: true
+        library_all: true
       Collection 3:
-        plex_all: true
+        library_all: true
     ```
 
     ![example1](../../assets/images/kometa/guides/order/example1.png)
@@ -144,13 +144,13 @@ Now let's use the `sort_title` attribute to reorder these collections slightly
     ```yaml
     collections:
       Collection 1:
-        plex_all: true
+        library_all: true
         sort_title: Collection 3
       Collection 2:
-        plex_all: true
+        library_all: true
         sort_title: Collection 1
       Collection 3:
-        plex_all: true
+        library_all: true
         sort_title: Collection 2
     ```
 
@@ -161,13 +161,13 @@ Now let's use the `sort_title` attribute to reorder these collections slightly
     ```yaml
     collections:
       Collection 1:
-        plex_all: true
+        library_all: true
         sort_title: "()*Collection 3"
       Collection 2:
-        plex_all: true
+        library_all: true
         sort_title: "!#$Collection 1"
       Collection 3:
-        plex_all: true
+        library_all: true
         sort_title: "%&'Collection 2"
     ```
 
@@ -331,7 +331,7 @@ For example, perhaps you want the ten most recent horror movies in your library 
 collections:
   Recent Horror:
     # start with all the horror in my library, sorted in descending release order
-    plex_search:
+    library_search:
       sort_by: release.desc
       any:
         genre: horror
@@ -379,7 +379,7 @@ Manual collections can utilize the `sort_by` attribute to define the sorting.
     collections:
       Top Action Movies:
         collection_order: custom
-        plex_search:
+        library_search:
           all:
             genre: Action
           sort_by: audience_rating.desc
@@ -393,7 +393,7 @@ Manual collections can utilize the `sort_by` attribute to define the sorting.
     collections:
       Top Action Movies:
         collection_order: audience_rating.desc
-        plex_search:
+        library_search:
           all:
             genre: Action
           limit: 50

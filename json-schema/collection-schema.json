@@ -363,10 +363,11 @@
                         { "type": "array", "items": { "$ref": "#/definitions/plex-filter-block" } }
                     ]
                 },
-                "plex_all": { "type": "boolean", "description": "Get every item in the library." },
-                "jellyfin_all": { "type": "boolean" },
-                "emby_all": { "type": "boolean" },
-                "silo_all": { "type": "boolean" },
+                "library_all": { "type": "boolean", "description": "Get every item in the library." },
+                "plex_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "jellyfin_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "emby_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "silo_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
                 "plex_id": {
                     "description": "Plex metadata ID(s) or full plex:// GUID(s).",
                     "oneOf": [
@@ -381,7 +382,16 @@
                         { "type": "array", "items": { "oneOf": [{ "type": "integer" }, { "type": "string" }] } }
                     ]
                 },
+                "library_search": {
+                    "description": "Select items in the library with all/any conditions, sort_by and limit.",
+                    "oneOf": [
+                        { "$ref": "#/definitions/plex-filter-block" },
+                        { "type": "array", "items": { "$ref": "#/definitions/plex-filter-block" } }
+                    ]
+                },
                 "plex_search": {
+                    "deprecated": true,
+                    "description": "Deprecated: use library_search.",
                     "oneOf": [
                         { "$ref": "#/definitions/plex-filter-block" },
                         { "type": "array", "items": { "$ref": "#/definitions/plex-filter-block" } }
@@ -1319,7 +1329,7 @@
         },
 
         "plex-filter-block": {
-            "description": "Plex smart_filter or plex_search block.",
+            "description": "Plex smart_filter or library_search block.",
             "type": "object",
             "additionalProperties": false,
             "properties": {
