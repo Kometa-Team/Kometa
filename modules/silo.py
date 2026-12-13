@@ -2,23 +2,22 @@
 
 Silo is a media server peer of Plex. Kometa talks to its native ``/api/v2`` API.
 Collection membership is addressed with the catalog content id. Poster, backdrop,
-logo, and overlay images are applied from a URL. A local file is published to
-transfer.kometa.wiki first. Labels, item deletion, and playlists are refused
+logo, and overlay images use remote URLs or direct multipart uploads. Labels, item deletion, and playlists are refused
 through the capability matrix.
 """
 
 import hashlib
 import json
+import mimetypes
 import os
 import re
 import time
-import uuid
 from collections.abc import Iterable
 from copy import deepcopy
 from threading import Lock
 from types import SimpleNamespace
 from typing import TypeVar, cast
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 import requests
 
@@ -36,13 +35,9 @@ logger = util.logger
 LIBRARY_TYPES = {"movies": "Movie", "series": "Show"}
 TAG_FIELDS = {"genre": "genres", "studio": "studios", "network": "networks", "country": "countries"}
 PERSON_FIELDS = {"actor", "director", "writer", "producer"}
-TRANSFER_BASE = "https://transfer.kometa.wiki"
-TRANSFER_MAX_DAYS = "7"
-TRANSFER_DOWNLOAD_DELAY = 0.75
 REQUEST_INTERVAL = 0.5
 _REQUEST_PACERS = {}
 _REQUEST_PACERS_LOCK = Lock()
-IMAGE_EXTENSIONS = {".jpg", ".png", ".webp"}
 ARTWORK_KINDS = {"poster": "poster", "background": "backdrop", "backdrop": "backdrop", "logo": "logo"}
 IMAGE_SOURCES = {"tmdb": "TMDb", "tvdb": "TVDb", "trakt": "Trakt", "ytmusic": "YouTube Music"}
 
@@ -59,32 +54,17 @@ def _resolution_value(value):
     return f"{value}p" if value.isascii() and value.isdecimal() else value
 
 
-def _transfer_filename(location, kind):
-    extension = os.path.splitext(str(location))[1].lower()
-    if extension == ".jpeg":
-        extension = ".jpg"
-    if extension not in IMAGE_EXTENSIONS:
-        extension = ".jpg"
-    return f"kometa-{kind}-{uuid.uuid4().hex[:12]}{extension}"
-
-
-def publish_image(location, filename=None, timeout=60):
-    """Publish a local image and return the public URL Silo can download."""
-    path = os.fspath(location)
-    if not os.path.isfile(path):
-        raise Failed(f"Silo Error: Image file not found: {path}")
-    name = filename or _transfer_filename(path, "image")
-    name = re.sub(r"[^A-Za-z0-9._-]", "-", name).strip("-.") or "image.jpg"
+def _artwork_url_expired(url):
+    """Signed artwork URLs have a lifetime independent of the metadata cache."""
+    if not isinstance(url, str):
+        return False
+    query = parse_qs(urlsplit(url).query)
+    if "sig" not in query or "exp" not in query:
+        return False
     try:
-        with open(path, "rb") as handle:
-            response = requests.put(f"{TRANSFER_BASE}/{quote(name)}", data=handle, headers={"Max-Days": TRANSFER_MAX_DAYS}, timeout=timeout)
-    except requests.RequestException as error:
-        raise Failed(f"Silo Error: Could not publish {os.path.basename(path)} to transfer.kometa.wiki: {error}") from error
-    body = (response.text or "").strip()
-    if response.status_code >= 400 or not body.startswith(f"{TRANSFER_BASE}/"):
-        detail = body.replace("\n", " ")[:200]
-        raise Failed(f"Silo Error: transfer.kometa.wiki returned {response.status_code}{f': {detail}' if detail else ''}")
-    return body
+        return int(query["exp"][0]) <= time.time() + 60
+    except (ValueError, OverflowError):
+        return True
 
 
 def api_base(url):
@@ -487,6 +467,13 @@ class SiloItem(NativeItemMetadata):
         self.data = {}
         self.apply(data or {})
 
+    @property
+    def posterUrl(self):
+        # Refresh at use time too: a long run or cached detail can outlive a URL.
+        if _artwork_url_expired(self.poster_url):
+            self.library.reload(self, force=True)
+        return self.poster_url
+
     def apply(self, data):
         if data:
             self.data.update(data)
@@ -505,7 +492,6 @@ class SiloItem(NativeItemMetadata):
         self.userRating = self.data.get("user_rating")
         poster_url = self.data.get("poster_url")
         self.poster_url = urljoin(f"{self.library.client.server.url.rstrip('/')}/", poster_url) if poster_url else None
-        self.posterUrl = self.poster_url
         self.thumb = self.poster_url
         self.tmdb_id = _numeric_id(self.data.get("tmdb_id"))
         self.tvdb_id = _numeric_id(self.data.get("tvdb_id"))
@@ -610,7 +596,7 @@ class Silo(Library):
         status = self.require(Capability.UPLOAD_BANNER)
         raise Failed(f"{self._silo().display_name} cannot upload image bytes ({status.detail or image_type or 'banner'})")
 
-    def _public_image_url(self, image, url=False, kind="poster"):
+    def _image_location(self, image, url=False):
         location = image.location if hasattr(image, "location") and hasattr(image, "is_url") else image
         remote = image.is_url if hasattr(image, "is_url") and hasattr(image, "location") else url
         if not remote and isinstance(location, str) and location.startswith(("http://", "https://")):
@@ -619,10 +605,10 @@ class Silo(Library):
             if not isinstance(location, str) or not location.startswith(("http://", "https://")):
                 raise Failed("Silo Error: Image URL is missing")
             return location
-        source_url = publish_image(location, filename=_transfer_filename(location, kind), timeout=self.timeout)
-        logger.debug(f"Waiting {TRANSFER_DOWNLOAD_DELAY} seconds before Silo fetches the published image")
-        time.sleep(TRANSFER_DOWNLOAD_DELAY)
-        return source_url
+        path = os.fspath(location)
+        if not os.path.isfile(path):
+            raise Failed(f"Silo Error: Image file not found: {path}")
+        return path
 
     def upload_images(self, item, poster=None, background=None, logo=None, square_art=None, overlay=False):
         if isinstance(item, SiloCollection):
@@ -634,6 +620,19 @@ class Silo(Library):
         return super().upload_images(item, poster=poster, background=background, logo=logo, square_art=square_art, overlay=overlay)
 
     def _apply_artwork(self, item, kind, source_url):
+        if not source_url.startswith(("http://", "https://")):
+            content_id = item.id if isinstance(item, SiloCollection) else getattr(item, "content_id", None)
+            if not content_id:
+                raise Failed("Silo Error: Item has no content id for artwork")
+            if isinstance(item, SiloCollection) and kind not in ("poster", "backdrop"):
+                raise Failed(f"Silo Error: Collections have no {kind} artwork")
+            with open(source_url, "rb") as handle:
+                image = (os.path.basename(source_url), handle.read(), mimetypes.guess_type(source_url)[0] or "application/octet-stream")
+            if isinstance(item, SiloCollection):
+                self.client.request("PUT", f"/admin/collections/{_path_id(item.id)}/{kind}", files={"image": image})
+            else:
+                self.client.request("POST", f"/admin/items/{_path_id(content_id)}/images/upload", files={"type": (None, kind), "image": image})
+            return
         if isinstance(item, SiloCollection):
             if kind not in ("poster", "backdrop"):
                 raise Failed(f"Silo Error: {self._silo().display_name} collections have no {kind} URL")
@@ -649,12 +648,12 @@ class Silo(Library):
         kind = "poster" if image.is_poster else "backdrop" if image.is_background else "logo" if image.is_logo else None
         if kind is None:
             raise Failed(f"{self._silo().display_name} cannot upload this overlay image")
-        self._apply_artwork(item, kind, self._public_image_url(image, kind=kind))
+        self._apply_artwork(item, kind, self._image_location(image))
         return True
 
     def upload_poster(self, item, image, url=False):
         self.require(Capability.UPLOAD_POSTER)
-        self._apply_artwork(item, "poster", self._public_image_url(image, url=url, kind="poster"))
+        self._apply_artwork(item, "poster", self._image_location(image, url=url))
         return True
 
     def image_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
@@ -679,19 +678,19 @@ class Silo(Library):
         if candidate is None or (isinstance(candidate, str) and not candidate):
             logger.warning(f"{text} | No Image URL")
             return "Reset", source, "Missing"
-        source_url = self._public_image_url(candidate, kind=kind)
+        source_url = self._image_location(candidate)
         self._apply_artwork(item, kind, source_url)
         logger.info(f"{text} | Set from {source_url}")
         return "Reset", source, "Updated"
 
     def upload_background(self, item, image, url=False):
         self.require(Capability.UPLOAD_BACKDROP)
-        self._apply_artwork(item, "backdrop", self._public_image_url(image, url=url, kind="backdrop"))
+        self._apply_artwork(item, "backdrop", self._image_location(image, url=url))
         return True
 
     def upload_logo(self, item, image, url=False):
         self.require(Capability.UPLOAD_LOGO)
-        self._apply_artwork(item, "logo", self._public_image_url(image, url=url, kind="logo"))
+        self._apply_artwork(item, "logo", self._image_location(image, url=url))
         return True
 
     def reload(self, item: _SiloReloadItem, force=False, exclude_elements=None) -> _SiloReloadItem:
@@ -960,7 +959,7 @@ class Silo(Library):
         return []
 
     def find_poster_url(self, item):
-        return getattr(item, "poster_url", None)
+        return item.posterUrl
 
     def asset_directories(self, item):
         if isinstance(item, SiloCollection) and self.collection_asset_directory:
@@ -1056,7 +1055,10 @@ class Silo(Library):
             added = current_by_id.keys() - cached_by_id.keys()
             removed = cached_by_id.keys() - current_by_id.keys()
             if not added and not removed and len(current_cards) == len(cached_cards):
-                items = [SiloItem(card, self) for card in cached_cards]
+                # The membership check also supplies fresh artwork URLs. Keep cached
+                # metadata and provider IDs, but never reuse its temporary URLs.
+                cards = [{**{key: value for key, value in card.items() if not key.endswith("_url")}, **{key: value for key, value in current_by_id[str(card.get("content_id"))].items() if key.endswith("_url")}} for card in cached_cards]
+                items = [SiloItem(card, self) for card in cards]
                 catalogs[media_type] = items
                 if not builder_level:
                     self._all_items = list(items)
@@ -1793,11 +1795,11 @@ def _silo_capabilities():
         Capability.GET_ITEM_LABELS: ("none", "No labels"),
         Capability.LOCK_TAG: ("none", "Opaque lock identifiers are preserved but not modified by this adapter"),
         Capability.SET_USER_RATING: ("partial", "Profile stars, 1-5"),
-        Capability.UPLOAD_POSTER: ("partial", "URL; local files go to transfer.kometa.wiki"),
-        Capability.UPLOAD_BACKDROP: ("partial", "URL; local files go to transfer.kometa.wiki"),
-        Capability.UPLOAD_LOGO: ("partial", "URL; local files go to transfer.kometa.wiki"),
+        Capability.UPLOAD_POSTER: ("partial", "Remote URL or direct multipart upload"),
+        Capability.UPLOAD_BACKDROP: ("partial", "Remote URL or direct multipart upload"),
+        Capability.UPLOAD_LOGO: ("partial", "Remote URL or direct multipart upload"),
         Capability.UPLOAD_BANNER: ("partial", "Apply an existing image"),
-        Capability.UPLOAD_OVERLAY: ("partial", "Poster URL via transfer.kometa.wiki"),
+        Capability.UPLOAD_OVERLAY: ("partial", "Direct poster upload"),
         Capability.FIND_POSTER_ASSET: ("partial", "Container path"),
         Capability.FIND_BACKDROP_ASSET: ("partial", "Container path"),
         Capability.FIND_LOGO_ASSET: ("partial", "Container path"),

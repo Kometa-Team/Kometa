@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Jellyfin and Emby, a newly created collection is added to the collection list Kometa already holds, instead of Kometa reloading every collection and its item count. On servers with many collections this saved up to a minute for each new collection, so runs that create many collections, such as a first run, finish much sooner.
 
 ### Fixed
+- Refresh Silo signed poster URLs independently of cached metadata so expired URLs do not prevent overlay downloads.
+- Upload Silo local artwork and overlays directly using native multipart endpoints instead of storing images on transfer.kometa.wiki. Requires Silo item-image upload support.
 
 - On Jellyfin and Emby, a show collection built from a `smart_filter` with `type: episodes` or `type: seasons`, such as the `New Episodes` collection of the `basic` default, now holds the shows of the matching episodes or seasons, each once, as on Plex. Before, Kometa rejected every match as not a show and the collection stayed empty (#3945).
 - The cache now drops the old `mal_data3` and `overlay_special_text` tables on startup. A missing comma had joined their names, so neither was dropped.

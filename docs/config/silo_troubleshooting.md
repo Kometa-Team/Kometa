@@ -8,7 +8,7 @@ Check saved data, connection settings, and request pacing when a run is slow or 
 
 With caching enabled, Kometa saves library listings, item details, and resolved TMDb, TVDb, and IMDb IDs between runs. Each server, credentials, profile, and library has separate cache entries.
 
-Before reusing a saved listing, Kometa checks the server's current item IDs. Added or removed items trigger a fresh listing. If membership is unchanged, cached metadata can still be used: external metadata and playback changes become visible after `cache_expiration` or an explicit refresh.
+Before reusing a saved listing, Kometa checks the server's current item IDs and takes artwork URLs from that fresh listing. Signed poster URLs that expire during a run or come from cached item details trigger a forced detail refresh before use. Added or removed items trigger a fresh listing. If membership is unchanged, cached metadata can still be used: external metadata and playback changes become visible after `cache_expiration` or an explicit refresh.
 
 Completed detail requests are saved individually, so an interrupted scan can reuse them next time. With caching disabled, data is reused only within the current run.
 
@@ -52,11 +52,11 @@ media_servers:
 
 This spaces Silo API requests at least half a second apart. It defaults to `false`. Automatic retries for HTTP 429 responses work with either setting and respect `Retry-After` when supplied.
 
-Local artwork publishing has a separate 0.75-second delay before Silo downloads the image. Existing remote image URLs do not incur that delay. Other applications or Kometa processes can still cause throttling.
+Local artwork goes directly to Silo with no intermediary file host or publishing delay. Other applications or Kometa processes can still cause throttling.
 
-??? info "Shared pacing, transfer-host limits, and retries"
+??? info "Shared pacing and retries"
 
-    After publishing a local image to transfer.kometa.wiki, Kometa waits 0.75 seconds before asking Silo to download it. Counting one upload and one download per image, sequential processing averages at most about 2.7 requests per second before network overhead, below the transfer host's sustained limit of 3 requests per second. This also applies when restoring original posters. Direct remote image URLs do not incur this delay. Other clients and burst limits can still cause rate limiting.
+    Kometa uploads local artwork, rendered overlays, and restored original posters directly to Silo using multipart requests. Existing remote artwork URLs go directly to Silo. Item uploads require a Silo version with `POST /api/v2/admin/items/{id}/images/upload` and configured artwork storage; JPEG, PNG, and WebP images up to 10 MiB are supported.
 
     Set `pace_requests: true` on a Silo entry under `media_servers` to space all Silo API requests at least 0.5 seconds apart (at most two requests per second per server), including catalog reads, queries, collection detail reads, additions, removals, sorting, and retries. Library clients with pacing enabled targeting the same normalized API base URL share a thread-safe limiter within the Kometa process, even when using different tokens or profiles. Time spent on requests counts toward this interval. Separate Kometa processes and other applications do not share this limiter. Pacing defaults to `false`, so requests normally proceed without the additional spacing. Silo's 429 responses always use `Retry-After` or increasing retry delays; other clients and stricter server limits can still cause throttling.
 

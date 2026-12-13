@@ -42,9 +42,9 @@ Deleting only the cache can cause overlays to render again, but retained origina
 
 ## Artwork delivery
 
-Silo receives artwork through URLs. Kometa publishes local posters, assets, and rendered overlays to [transfer.kometa.wiki](https://transfer.kometa.wiki), then asks Silo to download them. Unlike a direct Plex upload, this requires the transfer host and Silo to be able to reach the published image. Existing remote URLs, such as provider artwork, go directly to Silo.
+Kometa uploads local artwork, rendered overlays, and restored original posters directly to Silo using multipart requests. Existing remote artwork URLs go directly to Silo. Item uploads require a Silo version with `POST /api/v2/admin/items/{id}/images/upload` and configured artwork storage; JPEG, PNG, and WebP images up to 10 MiB are supported.
 
-Publishing local images includes a short delay to respect the transfer host's rate limit. Optional `pace_requests: true` also spaces Silo API requests. These are separate controls; retries and other clients can still affect throughput. See [request pacing](silo_troubleshooting.md#request-pacing) for timing details.
+Optional `pace_requests: true` spaces Silo API requests, including direct uploads. See [request pacing](silo_troubleshooting.md#request-pacing).
 
 ## Metadata, ratings, and maintenance
 

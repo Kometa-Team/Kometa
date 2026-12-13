@@ -6,11 +6,11 @@ Apply artwork and overlays, keep the original posters safe, and remove overlays 
 
 ## How artwork reaches Silo
 
-Silo downloads images from URLs. Kometa sends an existing remote image URL directly to Silo. For local artwork and rendered overlays, Kometa publishes the image to [transfer.kometa.wiki](https://transfer.kometa.wiki), then gives Silo its URL.
+Kometa uploads local artwork, rendered overlays, and restored original posters directly to Silo using multipart requests. Existing remote artwork URLs go directly to Silo. Item uploads require a Silo version with `POST /api/v2/admin/items/{id}/images/upload` and configured artwork storage; JPEG, PNG, and WebP images up to 10 MiB are supported.
 
-Silo must be able to reach the image URL. Local-image publishing adds a short delay to respect the transfer host's rate limit. See [request pacing](silo_troubleshooting.md#request-pacing) for timing details.
+Optional `pace_requests: true` spaces Silo API requests, including direct uploads. See [request pacing](silo_troubleshooting.md#request-pacing).
 
-Collection posters and backdrops are supported. Collection logos and square artwork warn and skip; their local files are not published. Item logos are supported.
+Collection posters and backdrops are supported. Collection logos and square artwork warn and skip; their local files are not uploaded. Item logos are supported.
 
 ## Apply overlays and local assets
 

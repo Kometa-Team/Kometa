@@ -824,7 +824,7 @@ def test_silo_metadata_resolves_local_collection_artwork(tmp_path, monkeypatch, 
         published.append(location)
         return "https://example.com/" + location.rsplit("/", 1)[-1]
 
-    monkeypatch.setattr(silo_module, "publish_image", publish)
+    monkeypatch.setattr(Silo, "_image_location", lambda self, path, **kwargs: (publish(getattr(path, "location", path)), str(getattr(path, "location", path)))[1])
     builder = make_builder(
         library=library,
         obj=SiloCollection(record),
@@ -1463,7 +1463,7 @@ def test_collection_skips_unsupported_artwork_before_publishing(tmp_path, monkey
     def unexpected_publish(*args, **kwargs):
         pytest.fail("Unsupported collection artwork must not be published")
 
-    monkeypatch.setattr(silo_module, "publish_image", unexpected_publish)
+    monkeypatch.setattr(Silo, "_image_location", lambda self, image, **kwargs: image.location if image.is_url else unexpected_publish())
     local = tmp_path / "logo.png"
     local.write_bytes(b"logo")
     session = FakeSession([FakeResponse(None, status_code=204), FakeResponse(None, status_code=204)])
@@ -1506,7 +1506,6 @@ def test_silo_overlay_lifecycle_uses_backups_without_labels(tmp_path, monkeypatc
 
     logger = FakeLogger()
     monkeypatch.setattr(overlays_module, "logger", logger)
-    monkeypatch.setattr(silo_module, "publish_image", lambda *args, **kwargs: "https://example.com/restored.jpg")
     session = FakeSession([FakeResponse(None, status_code=204)])
     library = _library(SiloClient(_server(), session=session))
     library.overlay_backup = str(tmp_path / "backup")
@@ -1528,7 +1527,8 @@ def test_silo_overlay_lifecycle_uses_backups_without_labels(tmp_path, monkeypatc
     engine.cache = None
     engine.run_overlays()
     assert len(session.calls) == 1
-    assert session.calls[0]["json"]["original_url"] == "https://example.com/restored.jpg"
+    assert session.calls[0]["url"].endswith("/images/upload")
+    assert session.calls[0]["files"]["image"][1]
     assert not backup.exists()
     assert logger.error_messages == []
 
@@ -1537,7 +1537,7 @@ def test_silo_overlay_lifecycle_uses_backups_without_labels(tmp_path, monkeypatc
 @pytest.mark.parametrize(
     "poster_url,expected",
     [
-        ("/api/v2/artwork/local/movies/movie-tmdb-27040/poster.webp?exp=123&sig=a%2Fb", "http://silo:8090/api/v2/artwork/local/movies/movie-tmdb-27040/poster.webp?exp=123&sig=a%2Fb"),
+        ("/api/v2/artwork/local/movies/movie-tmdb-27040/poster.webp?exp=9999999999&sig=a%2Fb", "http://silo:8090/api/v2/artwork/local/movies/movie-tmdb-27040/poster.webp?exp=9999999999&sig=a%2Fb"),
         ("https://images.example.com/poster.jpg?sig=a%2Fb", "https://images.example.com/poster.jpg?sig=a%2Fb"),
         (None, None),
     ],
@@ -1597,7 +1597,7 @@ def test_silo_overlay_application_reuses_original_without_labels(tmp_path, monke
             assert image.getexif()[0x04BC] == "overlay"
         return "https://example.com/rendered.png"
 
-    monkeypatch.setattr(silo_module, "publish_image", publish)
+    monkeypatch.setattr(Silo, "_image_location", lambda self, path, **kwargs: (publish(getattr(path, "location", path)), str(getattr(path, "location", path)))[1])
     item = SiloItem({"content_id": "movie-tmdb-152", "title": "Star Trek", "type": "movie"}, library)
     library.get_all = lambda **kwargs: [item]
     definition = SimpleNamespace(name="blur(2)", mapping_name="Blur", variables=[], updated=False, image=None, get_overlay_compare=lambda: "hash")
@@ -1627,72 +1627,36 @@ def test_silo_overlay_application_reuses_original_without_labels(tmp_path, monke
     assert [message for message in logger.info_messages if "Overlays Applied:" in message] == ["  Overlays Applied: Blur"] * 2
 
 
-def test_publish_image_puts_the_file_on_transfer(monkeypatch, tmp_path):
-    image = tmp_path / "Heat Poster.png"
+@pytest.mark.parametrize("kind", ["poster", "backdrop", "logo"])
+def test_local_artwork_uploads_directly(tmp_path, kind):
+    image = tmp_path / "art.png"
     image.write_bytes(b"png-bytes")
-    captured = {}
-
-    class Response:
-        status_code = 200
-        text = "https://transfer.kometa.wiki/token/kometa-poster.png\n"
-
-    def fake_put(url, data=None, headers=None, timeout=None):
-        captured["url"] = url
-        captured["body"] = data.read()
-        captured["headers"] = headers
-        captured["timeout"] = timeout
-        return Response()
-
-    monkeypatch.setattr(silo_module.requests, "put", fake_put)
-    assert silo_module.publish_image(image, filename="kometa-poster.png", timeout=12) == "https://transfer.kometa.wiki/token/kometa-poster.png"
-    assert captured["url"] == "https://transfer.kometa.wiki/kometa-poster.png"
-    assert captured["body"] == b"png-bytes"
-    assert captured["headers"] == {"Max-Days": "7"}
-    assert "Authorization" not in captured["headers"]
-    assert captured["timeout"] == 12
-
-    missing = Response()
-    missing.status_code = 500
-    missing.text = "nope"
-    monkeypatch.setattr(silo_module.requests, "put", lambda *args, **kwargs: missing)
-    with pytest.raises(Failed, match="transfer.kometa.wiki returned 500"):
-        silo_module.publish_image(image)
-
-
-def test_local_poster_is_published_then_applied(monkeypatch, tmp_path):
-    poster = tmp_path / "overlay.jpg"
-    poster.write_bytes(b"jpeg")
-    published = "https://transfer.kometa.wiki/abc/overlay.jpg"
-    events = []
-
-    def publish(location, filename=None, timeout=60):
-        events.append("publish")
-        return published
-
-    monkeypatch.setattr(silo_module, "publish_image", publish)
-    monkeypatch.setattr(silo_module.time, "sleep", lambda delay: events.append(("wait", delay)))
-    session = FakeSession([FakeResponse({"content_id": "movie:heat-1995"})])
+    session = FakeSession([FakeResponse({"ok": True}), FakeResponse({"ok": True})])
     library = _library(SiloClient(_server(), session=session))
-    item = SiloItem({"content_id": "movie:heat-1995", "title": "Heat"}, library)
-
-    assert library.upload_poster(item, str(poster)) is True
-    assert events == ["publish", ("wait", 0.75)]
-    assert session.calls[0]["method"] == "POST"
-    assert session.calls[0]["url"].endswith("/admin/items/movie%3Aheat-1995/images/apply")
-    assert session.calls[0]["json"] == {"type": "poster", "original_url": published}
-    assert session.calls[0]["files"] is None
-
-    overlay = SimpleNamespace(is_poster=True, is_background=False, is_logo=False, is_url=False, location=str(poster))
-    session.responses.append(FakeResponse({"content_id": "movie:heat-1995"}))
+    item = SiloItem({"content_id": "movie:heat", "title": "Heat"}, library)
+    method = {"poster": library.upload_poster, "backdrop": library.upload_background, "logo": library.upload_logo}[kind]
+    assert method(item, image) is True
+    call = session.calls[0]
+    assert call["url"].endswith("/admin/items/movie%3Aheat/images/upload")
+    assert call["files"] == {"type": (None, kind), "image": ("art.png", b"png-bytes", "image/png")}
+    assert call["json"] is None
+    overlay = SimpleNamespace(is_poster=True, is_background=False, is_logo=False, is_url=False, location=str(image))
     assert library._upload_image(item, overlay) is True
-    assert session.calls[1]["json"]["original_url"] == published
+    assert session.calls[1]["files"]["type"] == (None, "poster")
+
+
+def test_missing_local_artwork_does_not_request(tmp_path):
+    library = _library(SiloClient(_server(), session=FakeSession([])))
+    with pytest.raises(Failed, match="Image file not found"):
+        library.upload_poster(SiloItem({"content_id": "one"}, library), tmp_path / "missing.png")
+    assert library.client.session.calls == []
 
 
 def test_remote_poster_is_given_to_silo_without_publishing(monkeypatch):
     def fail_publish(*_args, **_kwargs):
         raise AssertionError("local publish")
 
-    monkeypatch.setattr(silo_module, "publish_image", fail_publish)
+    monkeypatch.setattr(silo_module.requests, "put", fail_publish)
     clock = iter(range(10))
     monkeypatch.setattr(silo_module.time, "monotonic", lambda: next(clock))
     monkeypatch.setattr(silo_module.time, "sleep", lambda delay: pytest.fail("Remote URLs must not wait for publishing"))
@@ -1712,8 +1676,6 @@ def test_remote_poster_is_given_to_silo_without_publishing(monkeypatch):
 def test_collection_artwork_uses_the_source_url_field(monkeypatch, tmp_path):
     poster = tmp_path / "collection.png"
     poster.write_bytes(b"png")
-    published = "https://transfer.kometa.wiki/abc/collection.png"
-    monkeypatch.setattr(silo_module, "publish_image", lambda location, filename=None, timeout=60: published)
     session = FakeSession([FakeResponse({"id": "col 1"}), FakeResponse({"id": "col 1"})])
     library = _library(SiloClient(_server(), session=session))
     collection = SiloCollection({"id": "col 1", "title": "Heat"})
@@ -1721,7 +1683,7 @@ def test_collection_artwork_uses_the_source_url_field(monkeypatch, tmp_path):
     library.upload_poster(collection, str(poster))
     assert session.calls[0]["method"] == "PUT"
     assert session.calls[0]["url"].endswith("/admin/collections/col%201/poster")
-    assert session.calls[0]["files"] == {"source_url": (None, published)}
+    assert session.calls[0]["files"] == {"image": ("collection.png", b"png", "image/png")}
     assert session.calls[0]["json"] is None
 
     library.upload_background(collection, "https://image.tmdb.org/backdrop.jpg", url=True)
@@ -1759,11 +1721,10 @@ def test_silo_item_assets_use_media_folder_and_preserve_overlay(tmp_path, monkey
         (backup / "movie-1.jpg").write_bytes(b"original")
     path = r"C:\Movies\127 Hours (2010)\movie.mkv" if windows else "/Movies/127 Hours (2010)/movie.mkv"
     item = SiloItem({"content_id": "movie-1", "type": "movie", "title": "127 Hours", "versions": [{"file_path": path}]}, library)
-    monkeypatch.setattr(silo_module, "publish_image", lambda *args, **kwargs: "https://images.example/asset.jpg")
     monkeypatch.setattr(silo_module.time, "sleep", lambda *args: None)
     library.find_and_upload_assets(item, [])
-    assert [call["json"]["type"] for call in session.calls] == (["backdrop"] if overlay else ["poster", "backdrop"])
-    assert all(call["url"].endswith("/movie-1/images/apply") for call in session.calls)
+    assert [call["files"]["type"][1] for call in session.calls] == (["backdrop"] if overlay else ["poster", "backdrop"])
+    assert all(call["url"].endswith("/movie-1/images/upload") for call in session.calls)
 
 
 def test_operations_reload_upgrades_catalog_and_reuses_full_details():
@@ -2125,3 +2086,44 @@ def test_delete_collection_removes_the_sections_showing_it_first():
     # Removing a section can change the collection's validator, so the one fetched afterwards is used.
     assert session.calls[7]["headers"]["If-Match"] == '"fresh"'
     assert library.stats["deleted"] == 1
+
+
+@pytest.mark.parametrize("poster_url", ["/api/v2/artwork/current?exp=9999999999&sig=fresh", None])
+def test_persisted_catalog_uses_current_artwork_urls(tmp_path, monkeypatch, poster_url):
+    old = {"content_id": "movie:one", "title": "Cached", "tmdb_id": 1, "poster_url": "/api/v2/artwork/old?exp=1&sig=old"}
+    first, _ = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [old], "total": 1})])
+    first.get_all()
+    first.config.Cache.connection.close()
+    current = {**old, "title": "Changed", "poster_url": poster_url}
+    second, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"items": [current], "total": 1})])
+    item = second.get_all()[0]
+    assert item.title == "Cached"
+    assert item.tmdb_id == 1
+    assert item.posterUrl == ("http://silo:8090" + poster_url if poster_url else None)
+    assert item.thumb == item.posterUrl
+    assert len(session.calls) == 1
+    second.config.Cache.connection.close()
+
+
+@pytest.mark.parametrize("item_type", ["movie", "episode", "season"])
+def test_expired_poster_url_refreshes_details_before_download(tmp_path, monkeypatch, item_type):
+    old = {"content_id": "item:one", "type": item_type, "poster_url": "/api/v2/artwork/old?exp=1&sig=old"}
+    fresh = {**old, "poster_url": "/api/v2/artwork/new?exp=9999999999&sig=new"}
+    library, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse(fresh)])
+    cache, scope = library._persistent_catalog_cache()
+    cache.update_silo_response(scope, "item:item:one", old)
+    item = SiloItem(library._item_detail("item:one"), library)
+    # In-run detail reuse must not prevent the forced refresh either.
+    library._search_details = {item.content_id: item}
+    assert library.find_poster_url(item) == "http://silo:8090" + fresh["poster_url"]
+    assert item.posterUrl == item.thumb
+    assert len(session.calls) == 1
+    assert library._item_detail("item:one")["poster_url"] == fresh["poster_url"]
+    cache.connection.close()
+
+
+def test_unsigned_poster_url_does_not_trigger_refresh():
+    library = _library(SiloClient(_server(), session=FakeSession([])))
+    item = SiloItem({"content_id": "one", "poster_url": "/poster.jpg"}, library)
+    assert item.posterUrl == "http://silo:8090/poster.jpg"
+    assert library.client.session.calls == []
