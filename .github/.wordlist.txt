@@ -295,6 +295,7 @@ metacritic
 metacriticuser
 Metascore
 metascore
+MiB
 minikube
 minimalistic
 mkdir
