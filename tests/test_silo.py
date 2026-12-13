@@ -35,6 +35,7 @@ def test_silo_library_connection_logs_remote_revision(monkeypatch):
     client.list_libraries.return_value = [{"id": "lib-1", "name": "Movies", "type": "movies"}]
     client.server_info.return_value = {"name": "Silo", "version": "revision"}
     Silo(None, {"name": "Movies"}, client=client)
+    client.check_compatibility.assert_called_once_with()
     assert "Connected to server Silo version revision" in logger.info_messages
     assert "Operating system: not reported" in logger.info_messages
 
@@ -2144,3 +2145,44 @@ def test_unsigned_poster_url_does_not_trigger_refresh():
     item = SiloItem({"content_id": "one", "poster_url": "/poster.jpg"}, library)
     assert item.posterUrl == "http://silo:8090/poster.jpg"
     assert library.client.session.calls == []
+
+
+@pytest.mark.parametrize("referenced", [True, False])
+def test_silo_compatibility_accepts_episode_upload_contract_once(referenced):
+    schema = {"properties": {"type": {"enum": ["poster", "backdrop", "logo", "still"]}, "image": {"type": "string"}}}
+    contract = {
+        "paths": {"/api/v2/admin/items/{id}/images/upload": {"post": {"requestBody": {"content": {"multipart/form-data": {"schema": {"$ref": "#/components/schemas/Upload"} if referenced else schema}}}}}},
+        "components": {"schemas": {"Upload": schema}},
+    }
+    client = SiloClient(_server(), session=FakeSession([FakeResponse(contract)]))
+    client.check_compatibility()
+    client.check_compatibility()
+    assert len(client.session.calls) == 1
+    assert client.session.calls[0]["method"] == "GET"
+    assert client.session.calls[0]["url"].endswith("/api/v2/openapi.json")
+
+
+@pytest.mark.parametrize(
+    "contract", [None, {}, {"paths": {"/api/v2/admin/items/{id}/images/upload": {"post": {"requestBody": {"content": {"multipart/form-data": {"schema": {"properties": {"type": {"enum": ["poster", "backdrop", "logo"]}, "image": {}}}}}}}}}}]
+)
+def test_silo_compatibility_rejects_old_or_invalid_contract(contract):
+    client = SiloClient(_server(), session=FakeSession([FakeResponse(contract)]))
+    with pytest.raises(Failed, match="requires Silo with December 1, 2026 episode image upload support"):
+        client.check_compatibility()
+    assert not getattr(client, "_compatibility_checked", False)
+
+
+def test_silo_compatibility_reports_upgrade_when_contract_unavailable():
+    client = SiloClient(_server(), session=FakeSession([FakeResponse({}, status_code=404)]))
+    with pytest.raises(Failed, match="Upgrade Silo"):
+        client.check_compatibility()
+
+
+def test_incompatible_silo_stops_before_library_listing(monkeypatch):
+    server = _server()
+    monkeypatch.setattr(silo_module.Library, "__init__", lambda self, config, params: setattr(self, "server", server))
+    client = MagicMock()
+    client.check_compatibility.side_effect = Failed("Upgrade Silo")
+    with pytest.raises(Failed, match="Upgrade Silo"):
+        Silo(None, {"name": "Movies"}, client=client)
+    client.list_libraries.assert_not_called()

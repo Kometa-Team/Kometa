@@ -240,6 +240,26 @@ class SiloClient:
     def list_libraries(self):
         return self._items("GET", "/libraries")
 
+    def check_compatibility(self):
+        """Require the December 1, 2026 upload contract, not a diagnostic SHA."""
+        if getattr(self, "_compatibility_checked", False):
+            return
+        requirement = "Silo Error: Kometa requires Silo with December 1, 2026 episode image upload support (PR #5717, commit 4db29099b) or later. Upgrade Silo and rerun Kometa."
+        try:
+            contract, _headers = self.request("GET", "/openapi.json")
+            schema = contract["paths"]["/api/v2/admin/items/{id}/images/upload"]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
+            if "$ref" in schema:
+                reference = schema["$ref"]
+                if not reference.startswith("#/components/schemas/"):
+                    raise ValueError("Unsupported upload schema reference")
+                schema = contract["components"]["schemas"][reference.removeprefix("#/components/schemas/")]
+            image_types = schema["properties"]["type"]["enum"]
+            if not isinstance(image_types, list) or not {"poster", "backdrop", "logo", "still"}.issubset(image_types) or "image" not in schema["properties"]:
+                raise ValueError("Missing required image upload support")
+        except (Failed, KeyError, TypeError, ValueError, AttributeError) as error:
+            raise Failed(f"{requirement} Could not verify the required image upload API: {error}") from error
+        self._compatibility_checked = True
+
     def server_info(self):
         data, _ = self.request("GET", "/system/info")
         return {"name": self.server.display_name, "version": (data or {}).get("server_version")}
@@ -559,6 +579,7 @@ class Silo(Library):
         logger.secret(self.token)
         self.client = client or SiloClient(server)
         self.session = self.client.session
+        self.client.check_compatibility()
         record = select_silo_library(self.client.list_libraries(), params["name"])
         self.silo_library = record
         self.library_id = record.get("id")
