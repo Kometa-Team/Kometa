@@ -77,7 +77,7 @@ If no profile matches, or several have the same name, Kometa reports the availab
 
 Silo supports manual and smart collections. Playlists, item deletion, and Plex-style labels are unavailable through this adapter. Unsupported metadata and display settings warn and skip while supported updates continue; unsupported builders and search conditions produce errors.
 
-Kometa uploads local artwork, rendered overlays, and restored original posters directly to Silo using multipart requests. Existing remote artwork URLs go directly to Silo. Item uploads require a Silo version with `POST /api/v2/admin/items/{id}/images/upload` and configured artwork storage; JPEG, PNG, and WebP images up to 10 MiB are supported.
+Kometa uploads local artwork, rendered overlays, and restored original posters directly to Silo using multipart requests. Existing remote artwork URLs go directly to Silo. Item uploads require a Silo version with `POST /api/v2/admin/items/{id}/images/upload` and configured artwork storage. Episode uploads require the December 1, 2026 episode-still upload support ([Silo PR #5717](https://github.com/Silo-Server/silo-server/pull/5717), commit `4db29099b`). JPEG, PNG, and WebP images up to 10 MiB are supported.
 
 ### Tracking without labels
 

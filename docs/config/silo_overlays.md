@@ -6,7 +6,7 @@ Apply artwork and overlays, keep the original posters safe, and remove overlays 
 
 ## How artwork reaches Silo
 
-Kometa uploads local artwork, rendered overlays, and restored original posters directly to Silo using multipart requests. Existing remote artwork URLs go directly to Silo. Item uploads require a Silo version with `POST /api/v2/admin/items/{id}/images/upload` and configured artwork storage; JPEG, PNG, and WebP images up to 10 MiB are supported.
+Kometa uploads local artwork, rendered overlays, and restored original posters directly to Silo using multipart requests. Existing remote artwork URLs go directly to Silo. Item uploads require a Silo version with `POST /api/v2/admin/items/{id}/images/upload` and configured artwork storage. Episode uploads require the December 1, 2026 episode-still upload support ([Silo PR #5717](https://github.com/Silo-Server/silo-server/pull/5717), commit `4db29099b`). JPEG, PNG, and WebP images up to 10 MiB are supported.
 
 Optional `pace_requests: true` spaces Silo API requests, including direct uploads. See [request pacing](silo_troubleshooting.md#request-pacing).
 

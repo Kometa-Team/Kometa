@@ -631,7 +631,8 @@ class Silo(Library):
             if isinstance(item, SiloCollection):
                 self.client.request("PUT", f"/admin/collections/{_path_id(item.id)}/{kind}", files={"image": image})
             else:
-                self.client.request("POST", f"/admin/items/{_path_id(content_id)}/images/upload", files={"type": (None, kind), "image": image})
+                upload_kind = "still" if item.type == "episode" and kind == "poster" else kind
+                self.client.request("POST", f"/admin/items/{_path_id(content_id)}/images/upload", files={"type": (None, upload_kind), "image": image})
             return
         if isinstance(item, SiloCollection):
             if kind not in ("poster", "backdrop"):

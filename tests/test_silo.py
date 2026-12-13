@@ -1645,6 +1645,23 @@ def test_local_artwork_uploads_directly(tmp_path, kind):
     assert session.calls[1]["files"]["type"] == (None, "poster")
 
 
+@pytest.mark.parametrize("item_type,expected_type", [("movie", "poster"), ("series", "poster"), ("season", "poster"), ("episode", "still")])
+def test_local_poster_and_overlay_upload_use_native_image_type(tmp_path, item_type, expected_type):
+    image = tmp_path / "poster.png"
+    image.write_bytes(b"png-bytes")
+    session = FakeSession([FakeResponse({"ok": True}), FakeResponse({"ok": True})])
+    library = _library(SiloClient(_server(), session=session))
+    item = SiloItem({"content_id": "item:one", "type": item_type}, library)
+    assert library.upload_poster(item, image) is True
+    overlay = SimpleNamespace(is_poster=True, is_background=False, is_logo=False, is_url=False, location=str(image))
+    assert library._upload_image(item, overlay) is True
+    for call in session.calls:
+        assert call["method"] == "POST"
+        assert call["url"].endswith("/admin/items/item%3Aone/images/upload")
+        assert call["files"] == {"type": (None, expected_type), "image": ("poster.png", b"png-bytes", "image/png")}
+        assert call["json"] is None
+
+
 def test_missing_local_artwork_does_not_request(tmp_path):
     library = _library(SiloClient(_server(), session=FakeSession([])))
     with pytest.raises(Failed, match="Image file not found"):
