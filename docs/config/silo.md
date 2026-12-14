@@ -4,9 +4,6 @@ search:
 ---
 # Silo
 
-Kometa requires Silo with the December 1, 2026 episode image upload support ([Silo PR #5717](https://github.com/Silo-Server/silo-server/pull/5717), commit `4db29099b`) or later. At connection time, Kometa verifies that the server API contract supports image uploads including episode stills. Servers without that support stop with an upgrade error before library processing. Silo reports a diagnostic commit identity, so Kometa checks the API contract instead of comparing version numbers.
-
-
 Connect Kometa to [Silo](https://silo.pzyzbyx.pw/api/v2/docs) to build collections, organize shelves, update metadata, and apply artwork and overlays.
 
 ## Connect your server
@@ -40,6 +37,8 @@ libraries:
 A Silo library does not need a `plex` block. Libraries that omit `server` continue to use Plex; keep the `plex` configuration if you also run Plex libraries.
 
 ## Connection settings
+
+Kometa requires Silo with the December 1, 2026 episode image upload support ([Silo PR #5717](https://github.com/Silo-Server/silo-server/pull/5717), commit `4db29099b`) or later. At connection time, Kometa verifies that the server API contract supports image uploads including episode stills. Servers without that support stop with an upgrade error before library processing. Silo reports a diagnostic commit identity, so Kometa checks the API contract instead of comparing version numbers.
 
 | Setting | What to enter | Required |
 | :--- | :--- | :---: |

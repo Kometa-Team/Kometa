@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Ordered image-source lists now continue to later sources when `server` or its `plex` alias has no suitable image. Previously, `plex` stopped the list even when it found no image.
 - Plex now accepts a `db_cache` from 8 to 1024 MB. Kometa uses 1024 for a larger value, such as the 4096 or 8192 in earlier documentation examples, and 8 for a value from 1 to 7, and logs a warning. A negative value is a config error. `0` still leaves the server's setting alone. When Kometa changes the setting, it now logs a warning that Plex must be restarted for the change to take effect. Before, Kometa sent the configured value as is. A `db_cache` in a `media_servers` entry must now be an integer.
 - Reorganize the Jellyfin and Emby documentation into a shorter setup guide and linked guides for collections, filtering, artwork and overlays, and troubleshooting, with advanced details in expandable sections.
 
@@ -42,13 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Reapply unchanged overlays after Emby or Jellyfin poster resets, track the uploaded poster image tag, and preserve original backups when replacement downloads fail.
-- Align resolution overlays across native servers: use the requested season or episode search level, classify widescreen SD correctly, and limit Silo file versions and show/season technical metadata to the selected library.
-- Detect replaced Silo posters and reapply overlays using the new original artwork, while ignoring signed URL renewals and preserving original backups if replacement validation fails.
-- Discover Silo seasons through each show's season API so season overlays receive season records instead of show records and load details from the season endpoint.
-- Reject Silo servers without the December 1, 2026 episode image upload API at connection time, with an upgrade error before library processing.
-- Refresh Silo signed poster URLs independently of cached metadata so expired URLs do not prevent overlay downloads.
-- Upload Silo local artwork and overlays directly using native multipart endpoints instead of storing images on transfer.kometa.wiki. Requires Silo item-image upload support; episode posters and overlays use the native still type and require the December 1, 2026 Silo episode-upload support.
-
+- Align resolution overlays on Jellyfin and Emby: use the requested season or episode search level and classify widescreen SD correctly.
 - On Jellyfin and Emby, a show collection built from a `smart_filter` with `type: episodes` or `type: seasons`, such as the `New Episodes` collection of the `basic` default, now holds the shows of the matching episodes or seasons, each once, as on Plex. Before, Kometa rejected every match as not a show and the collection stayed empty (#3945).
 - The cache now drops the old `mal_data3` and `overlay_special_text` tables on startup. A missing comma had joined their names, so neither was dropped.
 - The `Battlestar Galactica (Reboot) (Proper Viewing Order)` playlist in the `playlist` default now gets its own poster. Before, it used the Timeline Order poster. (#3995)
@@ -236,7 +231,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Apply Jellyfin and Emby collection release/title ordering using native DisplayOrder metadata; support additional ascending Jellyfin sort fields and keep unsupported custom/descending orders explicit without changing member metadata.
 - Apply Silo collection ordering through native sort_config and explicit manual member positions, preserving external builder order and attempting member restoration after a failed reposition.
 - Evaluate supported Silo overlay selectors locally, including nested all/any groups, resolution regexes, HDR, edition, filename, and Dolby Vision filters, with per-run detail reuse.
-- Add Silo as a media server. Define it under `media_servers` and select it on a library with `server`. Silo libraries can build manual and smart collections. Posters, backdrops, logos, and overlays are applied from a URL; a local image is published to transfer.kometa.wiki first. Labels, item deletion, and playlists are not available. (#3351)
+- Add Silo as a media server. Define it under `media_servers` and select it on a library with `server`. Build manual and smart collections, discover seasons through the season API, and scope technical metadata to the selected library. Apply remote artwork URLs or upload local posters, backdrops, logos, and overlays directly; episodes accept stills only. Requires Silo with December 1, 2026 episode-upload support, verified at connection. Refresh signed artwork URLs independently of cached metadata and track poster replacements while preserving original backups during cache upgrades. Labels, item deletion, and playlists are not available. (#3351)
 - Add Jellyfin and Emby as media servers. A `media_servers` entry with `type: jellyfin` or `type: emby` names the server, and a library selects it with `server`. Both use the MediaBrowser API. Libraries can build boxset collections and playlists, edit tags and metadata, and upload poster, backdrop, logo, banner, and overlay images. Plex smart filters are not accepted. (#3351)
 - Add a media server object with a queryable capability matrix. Plex remains the default server, and existing `plex:` configuration is unchanged. (#3351)
 - Drop support for python 3.10 due to it going end of life. Python 3.11 or above is now required.

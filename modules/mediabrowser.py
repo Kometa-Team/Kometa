@@ -690,6 +690,7 @@ class MediaBrowser(Library):
 
     server_class = JellyfinMediaServer
     overlay_backup_fallback = True
+    overlay_requires_fresh_metadata = True
 
     def __init__(self, config, params, client=None):
         super().__init__(config, params)
@@ -822,11 +823,7 @@ class MediaBrowser(Library):
             return "Reset", source, "Missing"
         self._apply_image(item, kind, candidate)
         if kind == "Primary":
-            vars(self).setdefault("_reset_posters", set()).add(str(item.ratingKey))
-            cache = getattr(self.config, "Cache", None)
-            table = getattr(self, "image_table_name", None)
-            if cache and table:
-                cache.delete_overlay_state(item.ratingKey, f"{table}_overlay_state")
+            self.record_poster_reset(item)
         logger.info(f"{text} | Set from {source}")
         return "Reset", source, "Updated"
 
@@ -853,7 +850,7 @@ class MediaBrowser(Library):
 
     def bulk_reload(self, items, force=False):
         for item in items:
-            self.reload(item, force=True)
+            self.reload(item, force=force)
 
     def refresh_overlay_poster(self, item):
         # Image uploads return no identity. Read the new Primary tag before

@@ -582,6 +582,7 @@ class Silo(Library):
     server: SiloMediaServer
 
     uses_overlay_labels = False
+    overlay_requires_fresh_metadata = True
 
     def __init__(self, config, params, client=None):
         super().__init__(config, params)
@@ -698,6 +699,12 @@ class Silo(Library):
         return path
 
     def upload_images(self, item, poster=None, background=None, logo=None, square_art=None, overlay=False):
+        if background is not None and self._unsupported_episode_artwork(item, "backdrop"):
+            background = None
+        if logo is not None and self._unsupported_episode_artwork(item, "logo"):
+            logo = None
+        if square_art is not None and self._unsupported_episode_artwork(item, "square_art"):
+            square_art = None
         if isinstance(item, SiloCollection):
             for kind, image in (("logo", logo), ("square_art", square_art)):
                 if image is not None:
@@ -733,22 +740,34 @@ class Silo(Library):
             raise Failed("Silo Error: Item has no content id for artwork")
         self.client.apply_item_image(content_id, kind, source_url)
 
+    def _unsupported_episode_artwork(self, item, kind):
+        if getattr(item, "type", None) == "episode" and kind != "poster":
+            logger.warning(f"Silo Warning: Episode {kind} artwork is not supported; skipping {kind} for {item.title}")
+            return True
+        return False
+
+    def _upload_artwork(self, item, kind, image, url=False):
+        if self._unsupported_episode_artwork(item, kind):
+            return False
+        self._apply_artwork(item, kind, self._image_location(image, url=url))
+        return True
+
     def _upload_image(self, item, image):
         self.require(Capability.UPLOAD_OVERLAY)
         kind = "poster" if image.is_poster else "backdrop" if image.is_background else "logo" if image.is_logo else None
         if kind is None:
             raise Failed(f"{self._silo().display_name} cannot upload this overlay image")
-        self._apply_artwork(item, kind, self._image_location(image))
-        return True
+        return self._upload_artwork(item, kind, image)
 
     def upload_poster(self, item, image, url=False):
         self.require(Capability.UPLOAD_POSTER)
-        self._apply_artwork(item, "poster", self._image_location(image, url=url))
-        return True
+        return self._upload_artwork(item, "poster", image, url=url)
 
     def get_server_image(self, item, image_type="poster"):
         kind = "backdrop" if image_type == "background" else image_type
         kind = "still" if item.type == "episode" and kind == "poster" else kind
+        if item.type == "episode" and kind != "still":
+            return None
         choices = self.client._items("GET", f"/admin/items/{_path_id(item.content_id)}/images")
         return next((entry for entry in choices if entry.get("type") == kind and entry.get("original_url") and not entry["original_url"].startswith("upload://")), None)
 
@@ -761,6 +780,8 @@ class Silo(Library):
             logger.warning(f"{text} | {action} Not Supported")
             return action, "Silo", "Failed"
         kind = self._artwork_kind(image_type, poster=poster)
+        if self._unsupported_episode_artwork(item, kind):
+            return "Reset", self._silo().type_label, "Skipped"
         capability = {"poster": Capability.UPLOAD_POSTER, "backdrop": Capability.UPLOAD_BACKDROP, "logo": Capability.UPLOAD_LOGO}[kind]
         self.require(capability)
         source = "URL"
@@ -784,6 +805,8 @@ class Silo(Library):
             result, _headers = self.client.request("POST", f"/admin/items/{_path_id(item.content_id)}/images/apply", json_body=body)
             if kind == "poster" and isinstance(result, dict) and result.get("image_url"):
                 item.apply({"poster_url": result["image_url"]})
+            if kind == "poster":
+                self.record_poster_reset(item)
             logger.info(f"{text} | Set from {source}")
             return "Reset", source, "Updated"
         if candidate is None or (isinstance(candidate, str) and not candidate):
@@ -791,18 +814,18 @@ class Silo(Library):
             return "Reset", source, "Missing"
         source_url = self._image_location(candidate)
         self._apply_artwork(item, kind, source_url)
+        if kind == "poster":
+            self.record_poster_reset(item)
         logger.info(f"{text} | Set from {source_url}")
         return "Reset", source, "Updated"
 
     def upload_background(self, item, image, url=False):
         self.require(Capability.UPLOAD_BACKDROP)
-        self._apply_artwork(item, "backdrop", self._image_location(image, url=url))
-        return True
+        return self._upload_artwork(item, "backdrop", image, url=url)
 
     def upload_logo(self, item, image, url=False):
         self.require(Capability.UPLOAD_LOGO)
-        self._apply_artwork(item, "logo", self._image_location(image, url=url))
-        return True
+        return self._upload_artwork(item, "logo", image, url=url)
 
     def reload(self, item: _SiloReloadItem, force=False, exclude_elements=None) -> _SiloReloadItem:
         # Plex XML element exclusions do not apply to native JSON item reads.
@@ -1091,22 +1114,34 @@ class Silo(Library):
         name = item if isinstance(item, (str, SiloItem)) else item.title
         return Plex.find_item_assets(cast("Plex", self), name, item_asset_directory=item_asset_directory, asset_directory=directories, folder_name=folder_name, read_only=read_only)
 
+    def overlay_poster_location(self, item):
+        identity = _poster_identity(self.find_poster_url(item))
+        return f"silo-artwork-v1:{identity}" if identity else None
+
+    def refresh_overlay_poster(self, item):
+        # The upload response already supplied the selected artwork URL.
+        vars(self).setdefault("_reset_posters", set()).discard(str(item.ratingKey))
+
     def item_posters(self, item, providers=None):
         if providers == []:
+            poster = self.find_poster_url(item)
+            if str(item.ratingKey) in vars(self).get("_reset_posters", set()):
+                return poster
             cache = getattr(self.config, "Cache", None)
             table = getattr(self, "image_table_name", None)
             if not cache or not table:
                 return None
             previous, compare = cache.query_overlay_poster(item.ratingKey, f"{table}_overlays")
-            poster = self.find_poster_url(item)
-            if not previous or not poster or _poster_identity(previous) == _poster_identity(poster):
+            if not previous or not poster:
                 return None
-            # Older overlay records saved the source poster rather than the
-            # uploaded result. Adopt existing local artwork as the baseline.
-            if "/artwork/local/" in poster and "/artwork/local/" not in previous:
-                cache.update_overlay_poster(item.ratingKey, f"{table}_overlays", poster, compare)
+            identity = self.overlay_poster_location(item)
+            if not previous.startswith("silo-artwork-v1:"):
+                # Pre-versioned records identify the original, not the applied
+                # image. Silo strips EXIF, so neither tmdb/ nor local/ artwork
+                # is safe to treat as a replacement until a baseline is saved.
+                cache.update_overlay_poster(item.ratingKey, f"{table}_overlays", identity, compare)
                 return None
-            return poster
+            return poster if previous != identity else None
         poster = self.find_poster_url(item)
         if not poster:
             raise Failed("Silo Error: No poster found to restore")
@@ -1118,7 +1153,7 @@ class Silo(Library):
         try:
             for index, item in enumerate(items, 1):
                 logger.ghost(f"Loading Silo item details: {index}/{len(items)} {item.title}")
-                self.reload(item, force=True)
+                self.reload(item, force=force)
                 if index % 200 == 0:
                     logger.info(f"Loaded details: {index}/{len(items)}")
         finally:

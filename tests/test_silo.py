@@ -2273,38 +2273,16 @@ def test_silo_reapplies_overlay_when_server_poster_changes(tmp_path, monkeypatch
     cache.connection.close()
 
 
-def test_silo_failed_replacement_preserves_original_backup(tmp_path):
-    from PIL import Image
-
-    library = _library(SiloClient(_server(), session=FakeSession([])))
-    backup = tmp_path / "original.png"
-    Image.new("RGB", (10, 15), "red").save(backup)
-
-    def download(title, url, path, **kwargs):
-        image = Image.new("RGB", (10, 15), "blue")
-        exif = image.getexif()
-        exif[0x04BC] = "overlay"
-        image.save(path + ".png", exif=exif)
-        return SimpleNamespace(location=path + ".png")
-
-    library.config.Requests = SimpleNamespace(download_image=download)
-    library.session = library.client.session
-    with pytest.raises(Failed, match="already has an Overlay"):
-        library.check_image_for_overlay("https://example.com/already-overlaid.png", str(tmp_path / "original"))
-    with Image.open(backup) as image:
-        assert image.getpixel((0, 0)) == (255, 0, 0)
-    assert not list(tmp_path.glob("*.refresh*"))
-
-
-def test_silo_legacy_overlay_cache_adopts_existing_uploaded_artwork():
+@pytest.mark.parametrize("provider", ["local", "tmdb"])
+def test_silo_legacy_overlay_cache_adopts_current_revision_without_downloading(provider):
     library = _library(SiloClient(_server(), session=FakeSession([])))
     library.image_table_name = "image_map_1"
     cache = library.config.Cache = MagicMock()
     cache.query_overlay_poster.return_value = ("https://example.com/api/v2/artwork/tmdb/old.png", "original")
-    current = "https://example.com/api/v2/artwork/local/movies/one/poster/w500.png"
+    current = f"https://example.com/api/v2/artwork/{provider}/movies/one/poster/w500.png"
     item = SiloItem({"content_id": "one", "poster_url": current}, library)
     assert library.item_posters(item, providers=[]) is None
-    cache.update_overlay_poster.assert_called_once_with("one", "image_map_1_overlays", current, "original")
+    cache.update_overlay_poster.assert_called_once_with("one", "image_map_1_overlays", library.overlay_poster_location(item), "original")
 
 
 @pytest.mark.parametrize("source", ["server", "plex"])
@@ -2391,3 +2369,132 @@ def test_silo_show_and_season_media_values_use_only_their_scoped_episodes():
     assert silo_module.search_values(season, "hdr") == [False]
     assert silo_module.search_values(season, "filepath") == ["/media/one-show/s1e1.mkv"]
     library.get_all.assert_called_with(builder_level="episode")
+
+
+@pytest.mark.parametrize("operation", ["upload_background", "upload_logo", "image_update", "get_server_image"])
+def test_silo_episode_unsupported_artwork_is_skipped_without_requests(tmp_path, monkeypatch, operation):
+    logger = FakeLogger()
+    monkeypatch.setattr(silo_module, "logger", logger)
+    session = FakeSession([])
+    library = _library(SiloClient(_server(), session=session))
+    item = SiloItem({"content_id": "episode-one", "type": "episode", "title": "Episode One"}, library)
+    if operation == "image_update":
+        assert library.image_update(item, None, tmdb=("server", None), image_type="background") == ("Reset", "Silo", "Skipped")
+    elif operation == "get_server_image":
+        assert library.get_server_image(item, image_type="background") is None
+    else:
+        assert getattr(library, operation)(item, str(tmp_path / "does-not-exist.jpg")) is False
+    assert session.calls == []
+    if operation != "get_server_image":
+        assert any("Episode" in message and "not supported" in message for message in logger.warning_messages)
+
+
+@pytest.mark.parametrize("provider", ["local", "tmdb"])
+def test_silo_nightly_cache_upgrade_preserves_original_when_server_strips_marker(tmp_path, monkeypatch, provider):
+    from pathlib import Path
+
+    from PIL import Image
+
+    from modules import overlays as overlays_module
+    from modules.overlays import Overlays, write_overlay_state
+
+    logger = FakeLogger()
+    monkeypatch.setattr(overlays_module, "logger", logger)
+    original = f"https://example.com/api/v2/artwork/{provider}/movies/one/poster/w500." + "a" * 64 + ".webp"
+    applied = original.replace("a" * 64, "b" * 64)
+    replacement = original.replace("a" * 64, "c" * 64)
+    library, session = _persistent_test_library(tmp_path, monkeypatch, [FakeResponse({"poster_url": applied})])
+    cache = library.config.Cache
+    library.image_table_name = cache.get_image_table_name("LegacyUpgrade")
+    library.session = session
+    library.overlay_backup = str(tmp_path / "backup")
+    library.overlay_folder = str(tmp_path)
+    Path(library.overlay_backup).mkdir()
+    backup = Path(library.overlay_backup) / "one.png"
+    Image.new("RGB", (10, 15), "red").save(backup)
+    library.remove_overlays = library.reapply_overlays = library.assets_for_all = library.is_music = False
+    library.reset_overlays = None
+    library.asset_directory = library.collection_asset_directory = []
+    library.asset_folders = library.create_asset_folders = False
+    library.asset_depth = library.plex_bulk_edit_batch_size = 0
+    library.overlay_artwork_filetype = "png"
+    library.overlay_artwork_quality = None
+    downloads = []
+
+    def download(title, url, path, **kwargs):
+        downloads.append(url)
+        path += ".png"
+        # Model Silo's actual output: cached artwork carries no EXIF marker.
+        Image.new("RGB", (10, 15), "blue").save(path)
+        return SimpleNamespace(location=path)
+
+    library.config.Requests = SimpleNamespace(download_image=download)
+    item = SiloItem({"content_id": "one", "type": "movie", "poster_url": applied}, library)
+    library.get_all = lambda **kwargs: [item]
+    definition = SimpleNamespace(name="blur(2)", mapping_name="Blur", variables=[], updated=False, image=None, get_overlay_compare=lambda: "hash")
+    table = f"{library.image_table_name}_overlays"
+    cache.update_overlay_poster("one", table, original, original)
+    write_overlay_state(cache, "one", f"{library.image_table_name}_overlay_state", {"Blur": "hash"}, {})
+    engine = Overlays.__new__(Overlays)
+    engine.library, engine.cache = library, cache
+    engine.compile_overlays = lambda target_keys=None: ({"one": (item, ["Blur"])}, {"Blur": definition})
+    engine.run_overlays()
+    assert downloads == []
+    assert all(call["method"] == "GET" for call in session.calls)
+    with Image.open(backup) as image:
+        assert image.getpixel((0, 0)) == (255, 0, 0)
+    baseline, _compare = cache.query_overlay_poster("one", table)
+    assert baseline == library.overlay_poster_location(item)
+    session.responses.extend([FakeResponse({"poster_url": replacement}), FakeResponse({"image_url": applied})])
+    engine.run_overlays()
+    assert downloads == [replacement]
+    assert len([call for call in session.calls if call["method"] == "POST"]) == 1
+    assert logger.error_messages == []
+    cache.connection.close()
+
+
+@pytest.mark.parametrize("kind", ["silo", "jellyfin", "emby"])
+def test_native_bulk_reload_reuses_details_unless_force_is_requested(kind):
+    from modules.mediabrowser import MediaBrowserClient, MediaBrowserItem
+    from tests.test_mediabrowser import FakeSession as BrowserSession
+    from tests.test_mediabrowser import _library as browser_library
+    from tests.test_mediabrowser import _server as browser_server
+
+    if kind == "silo":
+        session = FakeSession([FakeResponse({"content_id": "one", "type": "movie", "title": "Fresh", "versions": []})])
+        library = _library(SiloClient(_server(), session=session))
+        item = SiloItem({"content_id": "one", "type": "movie", "title": "Cached", "versions": []}, library)
+    else:
+        session = BrowserSession([FakeResponse({"Id": "one", "Type": "Movie", "Name": "Fresh"})])
+        library = browser_library(MediaBrowserClient(browser_server(kind), session=session), kind=kind)
+        item = MediaBrowserItem({"Id": "one", "Type": "Movie", "Name": "Cached"}, library)
+    library._search_details = {item.ratingKey: item}
+    library.bulk_reload([item], force=False)
+    assert item.title == "Cached"
+    assert session.calls == []
+    library.bulk_reload([item], force=True)
+    assert item.title == "Fresh"
+    assert len(session.calls) == 1
+
+
+@pytest.mark.parametrize("cached", [True, False])
+def test_explicit_silo_poster_reset_bypasses_legacy_baseline_adoption(cached):
+    url = "https://example.com/reset.png"
+    session = FakeSession([FakeResponse({"items": [{"type": "poster", "original_url": url}]}), FakeResponse({"image_url": url})])
+    library = _library(SiloClient(_server(), session=session))
+    library.config.Cache = MagicMock() if cached else None
+    library.image_table_name = "image_map_1" if cached else None
+    item = SiloItem({"content_id": "one", "type": "movie"}, library)
+    assert library.image_update(item, None, tmdb=("server", None)) == ("Reset", "Silo", "Updated")
+    assert library.item_posters(item, providers=[]) == url
+    if cached:
+        library.config.Cache.delete_overlay_state.assert_called_once_with("one", "image_map_1_overlay_state")
+
+
+def test_episode_upload_images_reports_skipped_artwork_without_opening_files():
+    session = FakeSession([])
+    library = _library(SiloClient(_server(), session=session))
+    library.config.Cache = None
+    item = SiloItem({"content_id": "episode-one", "type": "episode", "title": "Episode One"}, library)
+    assert library.upload_images(item, background=object(), logo=object(), square_art=object()) == (False, False, False, False)
+    assert session.calls == []

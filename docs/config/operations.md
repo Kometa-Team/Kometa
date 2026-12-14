@@ -475,7 +475,7 @@ Several of these operations perform **mass** updates; these are just that, **mas
               episodes: true
         ```
 
-        The server source chooses an available original image rather than copying the current displayed poster. On Silo, previous uploaded images are excluded to avoid selecting an overlaid poster. With ordered sources such as `[server, tmdb]`, Kometa tries the next source when the server has no suitable image.
+        The server source chooses an available original image rather than copying the current displayed poster. On Silo, previous uploaded images are excluded to avoid selecting an overlaid poster. With ordered sources such as `[server, tmdb]`, Kometa tries the next source when the server has no suitable image. This also applies to the `plex` alias; previously, a `plex` entry stopped the source list even when no image was available.
 
         | Poster Option | Description | Values |
         | --- | --- | --- |

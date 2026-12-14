@@ -2483,3 +2483,34 @@ def test_server_image_source_preserves_plex_picker_behavior(source):
     item.posters.return_value = [SimpleNamespace(key="https://provider.example/poster.jpg")]
     assert plex.image_update(item, None, tmdb=(source, None)) == ("Reset", "Plex", "Updated")
     plex.upload_poster.assert_called_once_with(item, "https://provider.example/poster.jpg", url=True)
+
+
+def test_rejected_overlaid_download_preserves_original_backup(tmp_path):
+    from PIL import Image
+
+    library = make_plex()
+    backup = tmp_path / "original.png"
+    Image.new("RGB", (10, 15), "red").save(backup)
+
+    def download(title, url, path, **kwargs):
+        image = Image.new("RGB", (10, 15), "blue")
+        exif = image.getexif()
+        exif[0x04BC] = "overlay"
+        image.save(path + ".png", exif=exif)
+        return SimpleNamespace(location=path + ".png")
+
+    library.config.Requests = SimpleNamespace(download_image=download)
+    with pytest.raises(Failed, match="already has an Overlay"):
+        library.check_image_for_overlay("https://example.com/already-overlaid.png", str(tmp_path / "original"))
+    with Image.open(backup) as image:
+        assert image.getpixel((0, 0)) == (255, 0, 0)
+    assert not list(tmp_path.glob("*.refresh*"))
+
+
+def test_server_source_warns_and_fails_when_plex_image_type_is_unavailable():
+    import modules.plex as plex_module
+
+    plex = make_plex(mass_logo_update={"source": "server", "language": None})
+    item = SimpleNamespace(title="Unsupported")
+    assert plex.image_update(item, None, tmdb=("server", None), image_type="logo") == ("Reset", "Plex", "Failed")
+    assert "Logo | Plex Image Type Not Supported" in plex_module.logger.warning_messages

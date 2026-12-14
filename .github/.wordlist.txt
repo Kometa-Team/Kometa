@@ -140,6 +140,7 @@ ENV
 env
 eventartworks
 ExecutionPolicy
+EXIF
 Favorited
 fbca
 FFFFFF

@@ -2449,6 +2449,10 @@ class Plex(Library):
                     source = source_name
                     location = f"{source_name} (language: {lang})" if lang and attr == "tmdb" else source_name
                 if not image and attr not in ["tmdb", "tvdb", "ytmusic", "lock", "unlock"]:
+                    images_method = {"poster": "posters", "background": "arts", "logo": "logos", "square_art": "squareArts"}[image_type]
+                    if not hasattr(item, images_method):
+                        logger.warning(f"{text} | Plex Image Type Not Supported")
+                        return "Reset", "Plex", "Failed"
                     image = self.get_server_image(item, image_type=image_type)
                     location = "Plex"
             if image:
