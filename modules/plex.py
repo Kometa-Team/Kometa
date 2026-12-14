@@ -2399,6 +2399,15 @@ class Plex(Library):
                 logger.info(final)
         return final[28:] if final else final
 
+    def get_server_image(self, item, image_type="poster"):
+        method = {"poster": "posters", "background": "arts", "logo": "logos", "square_art": "squareArts"}[image_type]
+        if not hasattr(item, method):
+            return None
+        choice = next(iter(getattr(item, method)()), None)
+        if choice:
+            return f"{self.url}{choice.key}&X-Plex-Token={self.token}" if choice.key.startswith("/") else choice.key
+        return None
+
     def image_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
         image_type = image_type or ("poster" if poster else "background")
         display_type = {"poster": "Poster", "background": "Background", "logo": "Logo", "square_art": "Square Art"}[image_type]
@@ -2430,29 +2439,18 @@ class Plex(Library):
             return "Unlock", "Plex", "Updated"
         else:
             location = "the Assets Directory" if image else ""
-            source = "Assets" if image else {"tmdb": "TMDb", "tvdb": "TVDb", "plex": "Plex", "ytmusic": "YouTube Music"}.get(attr, str(attr).title())
+            source = "Assets" if image else {"tmdb": "TMDb", "tvdb": "TVDb", "plex": "Plex", "server": "Plex", "ytmusic": "YouTube Music"}.get(attr, str(attr).title())
             image_url = False if image else True
             image = image.location if image else None
             if not image:
-                if attr in ["tmdb", "tvdb", "ytmusic"] and tmdb:
+                if attr in ["tmdb", "tvdb", "ytmusic", "server", "plex"] and tmdb:
                     image = tmdb
-                    source_name = {"tmdb": "TMDb", "tvdb": "TVDb", "ytmusic": "YouTube Music"}[attr]
+                    source_name = {"tmdb": "TMDb", "tvdb": "TVDb", "ytmusic": "YouTube Music", "server": "Plex", "plex": "Plex"}[attr]
                     source = source_name
                     location = f"{source_name} (language: {lang})" if lang and attr == "tmdb" else source_name
                 if not image and attr not in ["tmdb", "tvdb", "ytmusic", "lock", "unlock"]:
-                    images_method = {"poster": "posters", "background": "arts", "logo": "logos", "square_art": "squareArts"}[image_type]
-                    if not hasattr(item, images_method):
-                        logger.warning(f"{text} | Plex Image Type Not Supported")
-                        return "Reset", "Plex", "Failed"
-                    images_method = getattr(item, images_method)
-                    images = images_method()
-                    temp_image = next((p for p in images), None)
-                    if temp_image:
-                        if temp_image.key.startswith("/"):
-                            image = f"{self.url}{temp_image.key}&X-Plex-Token={self.token}"
-                        else:
-                            image = temp_image.key
-                        location = "Plex"
+                    image = self.get_server_image(item, image_type=image_type)
+                    location = "Plex"
             if image:
                 updated = True
                 if image_type == "poster":

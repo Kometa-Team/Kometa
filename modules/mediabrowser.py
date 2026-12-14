@@ -788,6 +788,12 @@ class MediaBrowser(Library):
         self._apply_image(item, "Logo", image, url=url)
         return True
 
+    def get_server_image(self, item, image_type="poster"):
+        kind = self._image_type(image_type)
+        result = self.client.request("GET", f"/Items/{_path_id(_item_id(item))}/RemoteImages", params={"type": kind, "limit": 20})
+        choices = (result.get("Images") or []) if isinstance(result, dict) else []
+        return next((entry["Url"] for entry in choices if entry.get("Url") and entry.get("Type", kind) == kind), None)
+
     def image_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
         image_type = image_type or ("poster" if poster else "background")
         display_type = {"poster": "Poster", "background": "Background", "backdrop": "Background", "logo": "Logo", "banner": "Banner", "square_art": "Square Art"}.get(image_type, str(image_type).replace("_", " ").title())
@@ -807,6 +813,9 @@ class MediaBrowser(Library):
         elif isinstance(tmdb, tuple):
             source = {"tmdb": "TMDb", "tvdb": "TVDb", "trakt": "Trakt"}.get(tmdb[0], str(tmdb[0] or "URL"))
             candidate = tmdb[1]
+        if image is None and isinstance(tmdb, tuple) and tmdb[0] in ("server", "plex"):
+            source = self._server().type_label
+            candidate = tmdb[1] or self.get_server_image(item, image_type=image_type)
         if candidate is None or (isinstance(candidate, str) and not candidate):
             logger.warning(f"{text} | No Image URL")
             return "Reset", source, "Missing"

@@ -185,7 +185,8 @@ mass_available_options = {
 mass_image_options = {
     "lock": "Lock Image",
     "unlock": "Unlock Image",
-    "plex": "Use Plex Images",
+    "server": "Use Connected Server Images",
+    "plex": "Alias for server",
     "tmdb": "Use TMDb Images",
     "tvdb": "Use TVDb Images",
 }

@@ -50,6 +50,12 @@ def is_native(library):
 
 
 def configure_metadata_operations(params, server_type, logger):
+    for option in IMAGE_OPERATIONS:
+        value = params.get(option)
+        if value:
+            sources = value.get("sources") or [value.get("source")]
+            sources = list(dict.fromkeys("server" if source == "plex" else source for source in sources))
+            params[option] = {**value, "source": sources[0], "sources": sources}
     if server_type == "plex":
         return
 
@@ -98,7 +104,7 @@ def configure_metadata_operations(params, server_type, logger):
         sources = value.get("sources") or [value.get("source")]
         accepted = []
         for source in sources:
-            if source in ("plex", "lock", "unlock", "ytmusic"):
+            if source in ("lock", "unlock", "ytmusic"):
                 unsupported(f"{option} source {source}", "this provider or per-image lock control is not supported by the native adapter")
             else:
                 accepted.append(source)

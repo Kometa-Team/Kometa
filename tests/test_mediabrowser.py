@@ -3219,3 +3219,28 @@ def test_jellyfin_custom_order_runs_through_builder(monkeypatch):
     builder = make_builder(library=library, obj=_ordered_collection(library), custom_sort="custom", found_items=_items(library, "3", "1", "2"))
     builder.sort_collection()
     assert client.members == ["3", "1", "2"]
+
+
+@pytest.mark.parametrize("server_type", ["jellyfin", "emby"])
+@pytest.mark.parametrize("source", ["server", "plex"])
+@pytest.mark.parametrize("image_type,native_type", [("poster", "Primary"), ("background", "Backdrop"), ("logo", "Logo"), ("square_art", "Thumb")])
+def test_server_image_source_uses_remote_provider_choices(server_type, source, image_type, native_type):
+    client = MediaBrowserClient(_server(server_type))
+    library = _library(client, kind=server_type)
+    client.request = MagicMock(return_value={"Images": [{"Type": native_type, "Url": "https://provider.example/original.png"}]})
+    client.download_remote_image = MagicMock()
+    item = MediaBrowserItem({"Id": "item-one", "Type": "Movie"}, library)
+    assert library.image_update(item, None, tmdb=(source, None), image_type=image_type) == ("Reset", library.server.type_label, "Updated")
+    client.request.assert_called_once_with("GET", "/Items/item-one/RemoteImages", params={"type": native_type, "limit": 20})
+    client.download_remote_image.assert_called_once_with("item-one", native_type, "https://provider.example/original.png")
+
+
+@pytest.mark.parametrize("server_type", ["jellyfin", "emby"])
+def test_server_image_source_missing_does_not_write(server_type):
+    client = MediaBrowserClient(_server(server_type))
+    library = _library(client, kind=server_type)
+    client.request = MagicMock(return_value={"Images": []})
+    client.download_remote_image = MagicMock()
+    item = MediaBrowserItem({"Id": "one", "Type": "Episode"}, library)
+    assert library.image_update(item, None, tmdb=("server", None)) == ("Reset", library.server.type_label, "Missing")
+    client.download_remote_image.assert_not_called()

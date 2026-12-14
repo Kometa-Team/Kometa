@@ -409,7 +409,7 @@ class Operations:
             def record_image_operation(result, image_type, level):
                 if result:
                     operation, source, status = result
-                    source = {"tmdb": "TMDb", "tvdb": "TVDb", "plex": "Plex", "assets": "Assets", "ytmusic": "YouTube Music"}.get(str(source).lower(), str(source))
+                    source = {"tmdb": "TMDb", "tvdb": "TVDb", "plex": "Plex", "server": "Server", "assets": "Assets", "ytmusic": "YouTube Music"}.get(str(source).lower(), str(source))
                     image_operation_counts[(operation, source, image_type, level, status)] += 1
 
             # Pre-warms reload data for the whole library in batched requests instead of one per item - see plex.py's bulk_reload().
@@ -1370,8 +1370,12 @@ class Operations:
                                 except Exception as e:
                                     logger.warning(f"YouTube Music Warning: unable to fetch artwork for {item.title} ({type(e).__name__}); continuing with the next image source")
                                     image_url = None
-                            elif source == "plex":
-                                return "plex", None
+                            elif source in ("server", "plex"):
+                                source = "server"
+                                artwork = image_type or ("poster" if is_poster else "background")
+                                if {"poster": new_poster, "background": new_background, "logo": new_logo, "square_art": new_square_art}.get(artwork):
+                                    return source, None
+                                image_url = self.library.get_server_image(item, image_type=artwork)
                             else:
                                 continue
                             if image_url:
@@ -1381,14 +1385,17 @@ class Operations:
                     def _show_level_image_update_enabled(image_config, level):
                         return image_config and image_config.get(level) and any(source != "tvdb" for source in _image_sources(image_config))
 
-                    def _get_show_level_external_image(image_config, tmdb_url=None, is_poster=True, season=None, episode=None):
+                    def _get_show_level_external_image(image_config, tmdb_url=None, is_poster=True, season=None, episode=None, target=None, asset=None):
                         last_source = None
                         for source in _image_sources(image_config):
                             last_source = source
                             if source == "tmdb":
                                 image_url = tmdb_url if is_poster else None
-                            elif source == "plex":
-                                return "plex", None
+                            elif source in ("server", "plex"):
+                                source = "server"
+                                if asset:
+                                    return source, None
+                                image_url = self.library.get_server_image(target, image_type="poster" if is_poster else "background")
                             else:
                                 image_url = None
                             if image_url:
@@ -1525,11 +1532,11 @@ class Operations:
                                     season_title = f"Season {season.seasonNumber:02}"
                                     tmdb_poster = tmdb_season.poster_url if tmdb_season else None
                                     if _show_level_image_update_enabled(self.library.mass_poster_update, "seasons"):
-                                        resolved_source, resolved_url = _get_show_level_external_image(self.library.mass_poster_update, tmdb_url=tmdb_poster, is_poster=True, season=season.seasonNumber)
+                                        resolved_source, resolved_url = _get_show_level_external_image(self.library.mass_poster_update, tmdb_url=tmdb_poster, is_poster=True, season=season.seasonNumber, target=season, asset=season_poster)
                                         result = update_child_image("poster", season, season_poster, resolved_source, resolved_url, season_title if season else None)
                                         record_image_operation(result, "Poster", "Season")
                                     if _show_level_image_update_enabled(self.library.mass_background_update, "seasons"):
-                                        resolved_source, resolved_url = _get_show_level_external_image(self.library.mass_background_update, is_poster=False, season=season.seasonNumber)
+                                        resolved_source, resolved_url = _get_show_level_external_image(self.library.mass_background_update, is_poster=False, season=season.seasonNumber, target=season, asset=season_background)
                                         result = update_child_image("background", season, season_background, resolved_source, resolved_url, season_title if season else None)
                                         record_image_operation(result, "Background", "Season")
 
@@ -1560,11 +1567,15 @@ class Operations:
                                         episode_title = f"S{season.seasonNumber:02}E{episode.episodeNumber:02}"
                                         tmdb_poster = tmdb_episodes[episode.episodeNumber].still_url if episode.episodeNumber in tmdb_episodes else None
                                         if _show_level_image_update_enabled(self.library.mass_poster_update, "episodes"):
-                                            resolved_source, resolved_url = _get_show_level_external_image(self.library.mass_poster_update, tmdb_url=tmdb_poster, is_poster=True, season=season.seasonNumber, episode=episode.episodeNumber)
+                                            resolved_source, resolved_url = _get_show_level_external_image(
+                                                self.library.mass_poster_update, tmdb_url=tmdb_poster, is_poster=True, season=season.seasonNumber, episode=episode.episodeNumber, target=episode, asset=episode_poster
+                                            )
                                             result = update_child_image("poster", episode, episode_poster, resolved_source, resolved_url, episode_title if episode else None)
                                             record_image_operation(result, "Poster", "Episode")
                                         if _show_level_image_update_enabled(self.library.mass_background_update, "episodes"):
-                                            resolved_source, resolved_url = _get_show_level_external_image(self.library.mass_background_update, is_poster=False, season=season.seasonNumber, episode=episode.episodeNumber)
+                                            resolved_source, resolved_url = _get_show_level_external_image(
+                                                self.library.mass_background_update, is_poster=False, season=season.seasonNumber, episode=episode.episodeNumber, target=episode, asset=episode_background
+                                            )
                                             result = update_child_image("background", episode, episode_background, resolved_source, resolved_url, episode_title if episode else None)
                                             record_image_operation(result, "Background", "Episode")
                         finally:

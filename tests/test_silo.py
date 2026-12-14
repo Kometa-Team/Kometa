@@ -2305,3 +2305,30 @@ def test_silo_legacy_overlay_cache_adopts_existing_uploaded_artwork():
     item = SiloItem({"content_id": "one", "poster_url": current}, library)
     assert library.item_posters(item, providers=[]) is None
     cache.update_overlay_poster.assert_called_once_with("one", "image_map_1_overlays", current, "original")
+
+
+@pytest.mark.parametrize("source", ["server", "plex"])
+@pytest.mark.parametrize("original_url", ["https://example.com/original.png", "file:///media/poster.png"])
+@pytest.mark.parametrize("item_type,image_type", [("movie", "poster"), ("season", "poster"), ("episode", "still")])
+def test_silo_server_image_source_selects_original_provider_artwork(source, original_url, item_type, image_type):
+    choices = [
+        {"type": image_type, "original_url": "upload://sha256:overlaid", "provider_id": "local"},
+        {"type": "logo", "original_url": "https://example.com/logo.png", "provider_id": "tmdb"},
+        {"type": image_type, "original_url": original_url, "url": "https://example.com/preview.webp", "provider_id": "tvdb"},
+    ]
+    session = FakeSession([FakeResponse({"items": choices}), FakeResponse({"image_url": "/selected.png"})])
+    library = _library(SiloClient(_server(), session=session))
+    item = SiloItem({"content_id": "item:one", "type": item_type}, library)
+    assert library.image_update(item, None, tmdb=(source, None)) == ("Reset", "Silo", "Updated")
+    assert session.calls[0]["method"] == "GET"
+    assert session.calls[0]["url"].endswith("/admin/items/item%3Aone/images")
+    assert session.calls[1]["json"] == {"type": image_type, "original_url": original_url, "provider_id": "tvdb"}
+    assert item.posterUrl == "http://silo:8090/selected.png"
+
+
+def test_silo_server_image_source_missing_does_not_write():
+    session = FakeSession([FakeResponse({"items": [{"type": "poster", "original_url": "upload://old"}]})])
+    library = _library(SiloClient(_server(), session=session))
+    item = SiloItem({"content_id": "one", "type": "movie"}, library)
+    assert library.image_update(item, None, tmdb=("server", None)) == ("Reset", "Silo", "Missing")
+    assert len(session.calls) == 1

@@ -2472,3 +2472,14 @@ class TestNoItemsFound:
             plex.get_rating_keys("plex_all", "movie")
 
         assert isinstance(raised.value, Failed)
+
+
+@pytest.mark.parametrize("source", ["server", "plex"])
+def test_server_image_source_preserves_plex_picker_behavior(source):
+    plex = make_plex(mass_poster_update={"source": source, "language": None})
+    plex.upload_poster = MagicMock()
+    plex.item_labels = MagicMock(return_value=[])
+    item = make_plex_item()
+    item.posters.return_value = [SimpleNamespace(key="https://provider.example/poster.jpg")]
+    assert plex.image_update(item, None, tmdb=(source, None)) == ("Reset", "Plex", "Updated")
+    plex.upload_poster.assert_called_once_with(item, "https://provider.example/poster.jpg", url=True)

@@ -693,6 +693,12 @@ class Silo(Library):
         self._apply_artwork(item, "poster", self._image_location(image, url=url))
         return True
 
+    def get_server_image(self, item, image_type="poster"):
+        kind = "backdrop" if image_type == "background" else image_type
+        kind = "still" if item.type == "episode" and kind == "poster" else kind
+        choices = self.client._items("GET", f"/admin/items/{_path_id(item.content_id)}/images")
+        return next((entry for entry in choices if entry.get("type") == kind and entry.get("original_url") and not entry["original_url"].startswith("upload://")), None)
+
     def image_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
         image_type = image_type or ("poster" if poster else "background")
         display_type = {"poster": "Poster", "background": "Background", "backdrop": "Background", "logo": "Logo"}.get(image_type, image_type.replace("_", " ").title())
@@ -712,6 +718,21 @@ class Silo(Library):
         elif isinstance(tmdb, tuple):
             source = IMAGE_SOURCES.get(tmdb[0], str(tmdb[0] or "URL"))
             candidate = tmdb[1]
+        if image is None and isinstance(tmdb, tuple) and tmdb[0] in ("server", "plex"):
+            source = self._silo().type_label
+            native_kind = "still" if item.type == "episode" and kind == "poster" else kind
+            choice = tmdb[1] if isinstance(tmdb[1], dict) else self.get_server_image(item, image_type=image_type)
+            if not choice:
+                logger.warning(f"{text} | No {source} Image Available")
+                return "Reset", source, "Missing"
+            body = {"type": native_kind, "original_url": choice["original_url"]}
+            if choice.get("provider_id"):
+                body["provider_id"] = choice["provider_id"]
+            result, _headers = self.client.request("POST", f"/admin/items/{_path_id(item.content_id)}/images/apply", json_body=body)
+            if kind == "poster" and isinstance(result, dict) and result.get("image_url"):
+                item.apply({"poster_url": result["image_url"]})
+            logger.info(f"{text} | Set from {source}")
+            return "Reset", source, "Updated"
         if candidate is None or (isinstance(candidate, str) and not candidate):
             logger.warning(f"{text} | No Image URL")
             return "Reset", source, "Missing"

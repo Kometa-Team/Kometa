@@ -90,7 +90,7 @@ def test_unsupported_operations_reported_before_item_processing(kind):
     configure_metadata_operations(params, kind, logger)
     assert params["split_duplicates"] is (kind != "silo")
     assert params["mass_collection_mode"] is None
-    assert params["mass_poster_update"]["sources"] == ["tmdb"]
+    assert params["mass_poster_update"]["sources"] == ["server", "tmdb"]
     if kind == "silo":
         assert params["mass_added_at_update"] is None
         assert params["mass_imdb_parental_labels"] is None
@@ -511,3 +511,13 @@ def test_browser_content_rating_is_the_reverse_of_plex_content_rating(rating, ex
 
     assert browser_content_rating(rating) == expected
     assert plex_content_rating(expected) == rating
+
+
+@pytest.mark.parametrize("kind", ["plex", "silo", "jellyfin", "emby"])
+@pytest.mark.parametrize("source", ["server", "plex"])
+def test_server_image_source_and_alias_are_supported_by_all_servers(kind, source):
+    logger = MagicMock()
+    params = {"mass_poster_update": {"source": source, "sources": [source, "tmdb"]}}
+    configure_metadata_operations(params, kind, logger)
+    assert params["mass_poster_update"] == {"source": "server", "sources": ["server", "tmdb"]}
+    logger.warning.assert_not_called()
