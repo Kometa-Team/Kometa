@@ -821,6 +821,12 @@ class MediaBrowser(Library):
             logger.warning(f"{text} | No Image URL")
             return "Reset", source, "Missing"
         self._apply_image(item, kind, candidate)
+        if kind == "Primary":
+            vars(self).setdefault("_reset_posters", set()).add(str(item.ratingKey))
+            cache = getattr(self.config, "Cache", None)
+            table = getattr(self, "image_table_name", None)
+            if cache and table:
+                cache.delete_overlay_state(item.ratingKey, f"{table}_overlay_state")
         logger.info(f"{text} | Set from {source}")
         return "Reset", source, "Updated"
 
@@ -847,7 +853,13 @@ class MediaBrowser(Library):
 
     def bulk_reload(self, items, force=False):
         for item in items:
-            self.reload(item, force=force)
+            self.reload(item, force=True)
+
+    def refresh_overlay_poster(self, item):
+        # Image uploads return no identity. Read the new Primary tag before
+        # the overlay engine saves its poster comparison record.
+        self.reload(item, force=True)
+        vars(self).setdefault("_reset_posters", set()).discard(str(item.ratingKey))
 
     def get_legacy_overlay_labels(self):
         # Plex's historical '<name> Overlay' labels are not MediaBrowser tags.
@@ -923,6 +935,17 @@ class MediaBrowser(Library):
 
     def item_posters(self, item, providers=None):
         if providers == []:
+            poster = self.find_poster_url(item)
+            if not poster:
+                return None
+            if str(item.ratingKey) in vars(self).get("_reset_posters", set()):
+                return poster
+            cache = getattr(self.config, "Cache", None)
+            table = getattr(self, "image_table_name", None)
+            if cache and table:
+                previous, _compare = cache.query_overlay_poster(item.ratingKey, f"{table}_overlays")
+                if previous and previous != poster:
+                    return poster
             return None
         poster = self.find_poster_url(item)
         if not poster:

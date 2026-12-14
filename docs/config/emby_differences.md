@@ -52,3 +52,7 @@ Saved catalogs and item details are scoped to the server, credentials, user, and
 Transient connection and gateway failures have bounded retries. Persistent failures still surface: image-operation errors name the artwork type, and a catalog read failure can stop that library's processing. Retrying does not repair broken server artwork or guarantee that a reverse proxy remains available.
 
 See also [Jellyfin differences](jellyfin_differences.md) and [Silo differences](silo_differences.md).
+
+## Poster changes and overlays
+
+Poster image operations invalidate the saved applied-overlay state so a retained `Overlay` tag cannot suppress rendering after a reset. Before the overlay pass, Kometa refreshes item details; after rendering, it reads and saves the uploaded poster's image tag. A different Primary image tag on a later run causes the replacement original to be downloaded and overlaid, while unchanged artwork keeps its existing overlay. Original backups remain intact if replacement validation fails.

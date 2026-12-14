@@ -490,6 +490,9 @@ class Overlays:
                                     new_poster.save(temp, exif=exif_tags)
                                 with timings.track("overlay_plex_upload", library=self.library.name):
                                     self.library.upload_poster(item, temp)
+                                    refresh_poster = getattr(self.library, "refresh_overlay_poster", None)
+                                    if callable(refresh_poster):
+                                        refresh_poster(item)
                                 if uses_labels:
                                     overlay_label_items.append(item)
                                 if self.library.plex_bulk_edit_batch_size and len(overlay_label_items) >= self.library.plex_bulk_edit_batch_size:
