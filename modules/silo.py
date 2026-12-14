@@ -23,6 +23,7 @@ import requests
 
 from modules import util
 from modules.library import Library
+from modules.local_search import video_resolution
 from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, register_media_server
 from modules.native_metadata import NativeItemMetadata
 from modules.silo_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_details
@@ -510,6 +511,8 @@ class SiloItem(NativeItemMetadata):
     def apply(self, data):
         if data:
             self.data.update(data)
+        if hasattr(type(self.library), "_scope_item_data"):
+            self.data = self.library._scope_item_data(self.data)
         self.content_id = self.data.get("content_id") or self.data.get("media_item_id")
         self.media_item_id = self.data.get("media_item_id") or self.content_id
         self.ratingKey = self.content_id
@@ -609,6 +612,56 @@ class Silo(Library):
         log_server_connection(logger, server, self.client.server_info)
         logger.info(f"Connected to library {params['name']}")
         logger.info(f"Type: {self.type}")
+
+    def _scope_item_data(self, data):
+        """A Silo content ID may have file versions in several libraries."""
+        result = dict(data)
+        roots = (getattr(self, "silo_library", None) or {}).get("paths") or []
+
+        def normalized(path):
+            path = str(path or "").replace("\\", "/").rstrip("/")
+            return path.casefold() if re.match(r"^[A-Za-z]:/", path) or path.startswith("//") else path
+
+        roots = [normalized(root) for root in roots if root]
+        versions = []
+        for version in data.get("versions") or []:
+            path = normalized(version.get("file_path"))
+            if roots and not any(path == root or path.startswith(f"{root}/") for root in roots):
+                continue
+            version = dict(version)
+            track = next(iter(version.get("video_tracks") or []), {})
+            resolution = video_resolution(track.get("width"), track.get("height"))
+            if resolution:
+                version["resolution"] = resolution
+            versions.append(version)
+        if "versions" in data:
+            result["versions"] = versions
+        if roots:
+            # This summary can describe versions from another library. Technical
+            # filters use scoped versions or aggregate this library's episodes.
+            result.pop("overlay_summary", None)
+        return result
+
+    def child_media_values(self, item, field):
+        series_id = item.data.get("series_id") if item.type == "season" else item.content_id
+        if series_id is None:
+            return []
+        index = vars(self).get("_episode_media_index")
+        if index is None:
+            index = {}
+            for episode in self.get_all(builder_level="episode"):
+                parent = episode.data.get("series_id")
+                if parent is not None:
+                    index.setdefault((str(parent), None), []).append(episode)
+                    index.setdefault((str(parent), episode.seasonNumber), []).append(episode)
+            self._episode_media_index = index
+        found = []
+        key = (str(series_id), item.seasonNumber if item.type == "season" else None)
+        for episode in index.get(key, []):
+            if "versions" not in episode.data:
+                self.reload(episode)
+            found.extend(search_values(episode, field))
+        return found
 
     def _silo(self):
         server = self.server
@@ -1127,6 +1180,7 @@ class Silo(Library):
         catalogs = vars(self).setdefault("_catalog_items_by_type", {})
         if load:
             vars(self).pop("_episode_air_date_index", None)
+            vars(self).pop("_episode_media_index", None)
         if load and not builder_level:
             catalogs.clear()
         if not load and media_type in catalogs:

@@ -2332,3 +2332,62 @@ def test_silo_server_image_source_missing_does_not_write():
     item = SiloItem({"content_id": "one", "type": "movie"}, library)
     assert library.image_update(item, None, tmdb=("server", None)) == ("Reset", "Silo", "Missing")
     assert len(session.calls) == 1
+
+
+def test_silo_technical_metadata_is_scoped_to_library_paths():
+    library = _library(SiloClient(_server(), session=FakeSession([])))
+    library.silo_library = {"paths": ["/media/one-show"]}
+    raw = {
+        "content_id": "episode-one",
+        "type": "episode",
+        "overlay_summary": {"resolution": "1080p", "hdr": True},
+        "versions": [
+            {"file_path": "/media/test_tv_lib/Andor/HDR10PLUS.mkv", "resolution": "1080p"},
+            {"file_path": "/media/one-show-other/Andor/movie.mkv", "resolution": "1080p"},
+            {"file_path": "/media/one-show/Andor/episode.mkv", "resolution": "720p", "video_tracks": [{"width": 1024, "height": 576}]},
+        ],
+    }
+    item = SiloItem(raw, library)
+    assert [version["file_path"] for version in item.data["versions"]] == ["/media/one-show/Andor/episode.mkv"]
+    assert item.data["versions"][0]["resolution"] == "576p"
+    assert "overlay_summary" not in item.data
+    assert len(raw["versions"]) == 3
+    assert raw["versions"][2]["resolution"] == "720p"
+    assert not silo_module.compile_selector({"filepath.regex": "HDR10PLUS"})(item)
+
+
+def test_silo_windows_library_scope_matches_case_and_path_boundaries():
+    library = _library(SiloClient(_server(), session=FakeSession([])))
+    library.silo_library = {"paths": [r"C:\Media\TV"]}
+    item = SiloItem({"content_id": "one", "versions": [{"file_path": r"c:\media\tv\Show\one.mkv"}, {"file_path": r"C:\Media\TV-Other\two.mkv"}]}, library)
+    assert len(item.data["versions"]) == 1
+
+
+def test_silo_show_and_season_media_values_use_only_their_scoped_episodes():
+    library = _library(SiloClient(_server(), session=FakeSession([])), is_movie=False, is_show=True, type="Show")
+    library.silo_library = {"paths": ["/media/one-show"]}
+    show = SiloItem({"content_id": "show", "type": "series", "overlay_summary": {"resolution": "4k"}}, library)
+    season = SiloItem({"content_id": "season", "type": "season", "series_id": "show", "season_number": 1}, library)
+    episodes = [
+        SiloItem(
+            {
+                "content_id": "s1e1",
+                "type": "episode",
+                "series_id": "show",
+                "season_number": 1,
+                "versions": [
+                    {"file_path": "/media/other/s1e1.HDR10PLUS.mkv", "resolution": "1080p"},
+                    {"file_path": "/media/one-show/s1e1.mkv", "resolution": "720p", "hdr": False},
+                ],
+            },
+            library,
+        ),
+        SiloItem({"content_id": "s2e1", "type": "episode", "series_id": "show", "season_number": 2, "versions": [{"file_path": "/media/one-show/s2e1.mkv", "resolution": "1080p", "hdr": False}]}, library),
+        SiloItem({"content_id": "other", "type": "episode", "series_id": "other-show", "season_number": 1, "versions": [{"file_path": "/media/one-show/other.mkv", "resolution": "4k", "hdr": True}]}, library),
+    ]
+    library.get_all = MagicMock(return_value=episodes)
+    assert set(silo_module.search_values(show, "resolution")) == {"720p", "1080p"}
+    assert silo_module.search_values(season, "resolution") == ["720p"]
+    assert silo_module.search_values(season, "hdr") == [False]
+    assert silo_module.search_values(season, "filepath") == ["/media/one-show/s1e1.mkv"]
+    library.get_all.assert_called_with(builder_level="episode")

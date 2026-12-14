@@ -176,6 +176,10 @@ def _rating(data, field):
 def values(item, field):
     data = item.data
     versions = data.get("versions") or []
+    if getattr(item, "type", None) in ("show", "season") and not versions and field in {"resolution", "hdr", "has_dolby_vision", "filepath", "audio_language", "subtitle_language"}:
+        library = getattr(item, "library", None)
+        if library is not None and hasattr(type(library), "child_media_values"):
+            return library.child_media_values(item, field)
     overlay = data.get("overlay_summary") or {}
     video = [track for version in versions for track in version.get("video_tracks") or []]
     audio = [track for version in versions for track in version.get("audio_tracks") or []]

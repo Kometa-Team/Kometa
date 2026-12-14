@@ -56,6 +56,10 @@ Metadata operations and restores cover the attributes listed in [native mass met
 
 Plex maintenance operations do not run on Silo. Automatic `split_duplicates` is unsupported because Silo's grouping repair requires explicit file and target selections. Theme-song and theme-video uploads are also unavailable through this adapter.
 
+## Technical metadata and library scope
+
+A Silo content ID can have file versions in several libraries. Kometa limits technical filters to versions under the selected library's configured paths and uses video dimensions when available to classify resolution. Show and season resolution, HDR, and related media filters aggregate their own episodes in that library. Summaries covering other libraries are not used as a technical fallback.
+
 ## Caching and external changes
 
 Catalogs, details, and resolved provider IDs persist when caching is enabled, scoped to the server, credentials, profile, and library. Before reusing a saved catalog, Kometa checks current server item IDs; additions and removals trigger a fresh listing. If membership is unchanged, saved metadata is reused, so external metadata and playback changes require cache expiration or an explicit refresh. Successful native writes invalidate persisted data for that scope. See [caching and troubleshooting](silo_troubleshooting.md) for details.

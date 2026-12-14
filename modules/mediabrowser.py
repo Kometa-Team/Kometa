@@ -25,6 +25,7 @@ import requests
 
 from modules import util
 from modules.library import Library
+from modules.local_search import video_resolution
 from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, register_media_server
 from modules.mediabrowser_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_media
 from modules.mediabrowser_search import values as search_values
@@ -1576,15 +1577,7 @@ class MediaBrowser(Library):
             video = next((stream for stream in streams if stream.get("Type") == "Video"), {})
             width = video.get("Width") or 0
             height = video.get("Height") or 0
-            resolution = (
-                "4320p"
-                if width >= 7600 or height >= 4200
-                else (
-                    "2160p"
-                    if width >= 3800 or height >= 2100
-                    else "1440p" if width >= 2500 or height >= 1400 else "1080p" if width >= 1900 or height >= 1000 else "720p" if width >= 1200 or height >= 700 else "576p" if width > 720 or height > 480 else "480p" if width or height else None
-                )
-            )
+            resolution = video_resolution(width, height)
             video_range = video.get("VideoRangeType") or video.get("VideoRange")
             version = {"file_path": source.get("Path") or item.data.get("Path"), "resolution": resolution, "edition_raw": item.data.get("EditionName")}
             for stream_type, field in (("Audio", "audio_tracks"), ("Subtitle", "subtitle_tracks")):

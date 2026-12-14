@@ -5006,7 +5006,13 @@ class CollectionBuilder:
             return resolved
 
         if method == "plex_search" and callable(local_search):
-            return local_search(resolve_people(plex_filter))
+            definition = resolve_people(plex_filter)
+            if self.builder_level in ("season", "episode") and isinstance(definition, dict):
+                if isinstance(definition.get("local_collection_search"), dict):
+                    definition = {**definition, "local_collection_search": {"type": self.builder_level, **definition["local_collection_search"]}}
+                else:
+                    definition = {"type": self.builder_level, **definition}
+            return local_search(definition)
         if method == "smart_filter" and callable(native_builder):
             return native_builder(resolve_people(plex_filter), default_sort=default_sort)
         if display:

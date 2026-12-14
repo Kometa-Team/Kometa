@@ -3244,3 +3244,11 @@ def test_server_image_source_missing_does_not_write(server_type):
     item = MediaBrowserItem({"Id": "one", "Type": "Episode"}, library)
     assert library.image_update(item, None, tmdb=("server", None)) == ("Reset", library.server.type_label, "Missing")
     client.download_remote_image.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+@pytest.mark.parametrize("width,height,expected", [(854, 480, "480p"), (720, 480, "480p"), (1024, 576, "576p"), (1024, 432, "576p"), (1920, 800, "1080p")])
+def test_resolution_uses_sd_height_without_losing_cropped_hd(kind, width, height, expected):
+    library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
+    item = MediaBrowserItem({"Id": "one", "Type": "Episode", "MediaSources": [{"MediaStreams": [{"Type": "Video", "Width": width, "Height": height}]}]}, library)
+    assert library._search_metadata(item).data["versions"][0]["resolution"] == expected
