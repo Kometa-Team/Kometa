@@ -33,7 +33,7 @@ click==8.5.1
     # via apprise
 cloudscraper==1.2.71
     # via kometa
-curl-cffi==0.17.0
+curl-cffi==0.17.1
     # via letterboxdpy
 docopt==0.6.2
     # via num2words
