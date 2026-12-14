@@ -16,6 +16,8 @@ Collection posters and backdrops are supported. Collection logos and square artw
 
 Use `silo_all: true` to select all items at the configured level, or a supported [overlay selector](silo_filtering.md#select-items-for-overlays) to choose items by metadata.
 
+Season overlays discover seasons through each show's season list and load season details from the season endpoint. Episode-based season filters use the episodes belonging to that season.
+
 `assets_for_all` can upload local artwork without labels. Movie assets use the media file's directory name, falling back to the title if no path is available. A poster with an original-poster backup is preserved for the overlay run; other supported artwork can still update.
 
 ??? info "Asset loading and overlay protection"

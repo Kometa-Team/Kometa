@@ -1063,6 +1063,14 @@ class Silo(Library):
         if not builder_level and self._all_items and not load:
             catalogs[media_type] = list(self._all_items)
             return list(self._all_items)
+        if media_type == "season":
+            # /catalog supports series and episodes, but has no season scope.
+            items = [season for show in self.get_all(load=load) for season in self.list_seasons(show)]
+            catalogs[media_type] = items
+            details = vars(self).setdefault("_search_details", {})
+            details.update({item.content_id: item for item in items})
+            logger.info(f"Loaded {len(items)} Seasons")
+            return list(items)
         label = _load_label(self, builder_level)
         cache, scope = self._persistent_catalog_cache()
         resource = f"catalog:{media_type}"
@@ -1525,7 +1533,7 @@ class Silo(Library):
                 item = self._search_details.get(item.content_id, item)
                 logger.ghost(f"Scanning: {index}/{total} {item.title}")
                 if require_details and item.content_id not in self._loaded_search_details and "versions" not in item.data:
-                    item.apply(self._item_detail(item.content_id))
+                    self.reload(item)
                     self._loaded_search_details.add(item.content_id)
                 self._search_details[item.content_id] = item
                 if index % 200 == 0:

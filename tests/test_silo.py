@@ -1796,7 +1796,7 @@ def test_silo_show_episodes_are_gathered_from_its_seasons():
     library.list_episodes.assert_called_once_with(season)
 
 
-@pytest.mark.parametrize("level", ["episode", "season"])
+@pytest.mark.parametrize("level", ["episode"])
 def test_child_catalog_is_reused_between_local_searches(level):
     library = _library(MagicMock())
     library.client.catalog_pages.return_value = [([{"content_id": "child", "type": level, "title": "One"}], 1)]
@@ -2186,3 +2186,27 @@ def test_incompatible_silo_stops_before_library_listing(monkeypatch):
     with pytest.raises(Failed, match="Upgrade Silo"):
         Silo(None, {"name": "Movies"}, client=client)
     client.list_libraries.assert_not_called()
+
+
+def test_season_catalog_walks_series_and_preserves_season_identity():
+    from plexapi.video import Season
+
+    from modules.builder import _is_media_item
+
+    show = {"content_id": "show-one", "type": "series", "title": "Example", "tvdb_id": 1}
+    season = {"content_id": "season-one", "season_number": 1, "title": "Season 1"}
+    session = FakeSession([FakeResponse({"items": [show], "total": 1}), FakeResponse({"items": [season]}), FakeResponse({**season, "poster_url": "/season.jpg", "versions": []})])
+    library = _library(SiloClient(_server(), session=session), is_movie=False, is_show=True, type="Show")
+    keys = library.get_rating_keys("plex_all", "season")
+    assert keys == [("season-one", "ratingKey")]
+    item = library.fetch_item(keys[0][0])
+    assert _is_media_item(item, Season)
+    assert item.data["series_id"] == "show-one"
+    assert library.get_all(builder_level="season") == [item]
+    assert len(session.calls) == 2
+    assert session.calls[0]["params"]["type"] == "series"
+    assert session.calls[1]["url"].endswith("/catalog/series/show-one/seasons")
+    assert list(library._local_search_items(builder_level="season")) == [item]
+    assert session.calls[2]["url"].endswith("/catalog/series/show-one/seasons/1")
+    assert item.type == "season"
+    assert item.posterUrl == "http://silo:8090/season.jpg"

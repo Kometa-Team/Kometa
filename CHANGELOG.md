@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Jellyfin and Emby, a newly created collection is added to the collection list Kometa already holds, instead of Kometa reloading every collection and its item count. On servers with many collections this saved up to a minute for each new collection, so runs that create many collections, such as a first run, finish much sooner.
 
 ### Fixed
+- Discover Silo seasons through each show's season API so season overlays receive season records instead of show records and load details from the season endpoint.
 - Reject Silo servers without the December 1, 2026 episode image upload API at connection time, with an upgrade error before library processing.
 - Refresh Silo signed poster URLs independently of cached metadata so expired URLs do not prevent overlay downloads.
 - Upload Silo local artwork and overlays directly using native multipart endpoints instead of storing images on transfer.kometa.wiki. Requires Silo item-image upload support; episode posters and overlays use the native still type and require the December 1, 2026 Silo episode-upload support.
