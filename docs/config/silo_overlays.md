@@ -30,6 +30,12 @@ Season overlays discover seasons through each show's season list and load season
 
 Native rating overlays support `silo_imdb`, `silo_tmdb`, `silo_tomatoes`, `silo_tomatoesaudience`, and `silo_user`. Use the `_rating` suffix for text variables and value filters. These read Silo's stored rating metadata and the active profile's personal rating, without external provider requests. See [Ratings overlays](../defaults/overlays/ratings.md).
 
+## Poster changes
+
+Kometa refreshes Silo item details before the overlay pass, independently of the metadata cache. Successful uploads record the applied poster URL. A different artwork revision on a later run causes Kometa to download the replacement as the new original and reapply the overlays. Renewed signatures and different sizes of the same artwork revision do not trigger rendering.
+
+Keep caching enabled for poster-change tracking. Older cache records saved the original poster rather than the uploaded result; when those records first encounter existing local Silo artwork, Kometa adopts that artwork as the comparison baseline. A replacement that cannot be downloaded or is already marked as overlaid leaves the saved original intact.
+
 ## Tracking without labels
 
 Silo does not provide Plex-style management labels through this adapter. Kometa uses local original-poster backups to identify overlaid items and its SQLite cache to remember what it applied.

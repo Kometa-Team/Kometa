@@ -67,6 +67,17 @@ def _artwork_url_expired(url):
         return True
 
 
+def _poster_identity(url):
+    if not url:
+        return None
+    parsed = urlsplit(url)
+    # Signed URLs and different render sizes refer to the same artwork revision.
+    revision = re.search(r"\.([a-f0-9]{64})\.[^/]+$", parsed.path)
+    if revision:
+        return f"{parsed.netloc}{parsed.path.rsplit('/', 1)[0]}/{revision[1]}"
+    return parsed._replace(query="", fragment="").geturl()
+
+
 def api_base(url):
     base = str(url).strip().rstrip("/")
     if base.endswith("/api/v2"):
@@ -247,6 +258,8 @@ class SiloClient:
         requirement = "Silo Error: Kometa requires Silo with December 1, 2026 episode image upload support (PR #5717, commit 4db29099b) or later. Upgrade Silo and rerun Kometa."
         try:
             contract, _headers = self.request("GET", "/openapi.json")
+            if not isinstance(contract, dict):
+                raise ValueError("Missing API contract")
             schema = contract["paths"]["/api/v2/admin/items/{id}/images/upload"]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
             if "$ref" in schema:
                 reference = schema["$ref"]
@@ -653,7 +666,9 @@ class Silo(Library):
                 self.client.request("PUT", f"/admin/collections/{_path_id(item.id)}/{kind}", files={"image": image})
             else:
                 upload_kind = "still" if item.type == "episode" and kind == "poster" else kind
-                self.client.request("POST", f"/admin/items/{_path_id(content_id)}/images/upload", files={"type": (None, upload_kind), "image": image})
+                result, _headers = self.client.request("POST", f"/admin/items/{_path_id(content_id)}/images/upload", files={"type": (None, upload_kind), "image": image})
+                if kind == "poster" and isinstance(result, dict) and result.get("image_url"):
+                    item.apply({"poster_url": result["image_url"]})
             return
         if isinstance(item, SiloCollection):
             if kind not in ("poster", "backdrop"):
@@ -1002,9 +1017,44 @@ class Silo(Library):
         name = item if isinstance(item, (str, SiloItem)) else item.title
         return Plex.find_item_assets(cast("Plex", self), name, item_asset_directory=item_asset_directory, asset_directory=directories, folder_name=folder_name, read_only=read_only)
 
+    def check_image_for_overlay(self, image_url, image_path, remove=False):
+        temporary = f"{image_path}.refresh"
+        try:
+            downloaded = super().check_image_for_overlay(image_url, temporary, remove=remove)
+            if remove:
+                return None
+            if not downloaded:
+                raise Failed("Silo Error: Replacement poster download returned no image")
+            extension = os.path.splitext(downloaded)[1]
+            target = f"{image_path}{extension}"
+            os.replace(downloaded, target)
+            for old_extension in (".png", ".jpg", ".jpeg", ".webp"):
+                old_backup = f"{image_path}{old_extension}"
+                if old_backup != target and os.path.isfile(old_backup):
+                    os.remove(old_backup)
+            return target
+        finally:
+            for extension in ("", ".png", ".jpg", ".jpeg", ".webp"):
+                temporary_file = f"{temporary}{extension}"
+                if os.path.isfile(temporary_file):
+                    os.remove(temporary_file)
+
     def item_posters(self, item, providers=None):
         if providers == []:
-            return None
+            cache = getattr(self.config, "Cache", None)
+            table = getattr(self, "image_table_name", None)
+            if not cache or not table:
+                return None
+            previous, compare = cache.query_overlay_poster(item.ratingKey, f"{table}_overlays")
+            poster = self.find_poster_url(item)
+            if not previous or not poster or _poster_identity(previous) == _poster_identity(poster):
+                return None
+            # Older overlay records saved the source poster rather than the
+            # uploaded result. Adopt existing local artwork as the baseline.
+            if "/artwork/local/" in poster and "/artwork/local/" not in previous:
+                cache.update_overlay_poster(item.ratingKey, f"{table}_overlays", poster, compare)
+                return None
+            return poster
         poster = self.find_poster_url(item)
         if not poster:
             raise Failed("Silo Error: No poster found to restore")
@@ -1016,7 +1066,7 @@ class Silo(Library):
         try:
             for index, item in enumerate(items, 1):
                 logger.ghost(f"Loading Silo item details: {index}/{len(items)} {item.title}")
-                self.reload(item, force=force)
+                self.reload(item, force=True)
                 if index % 200 == 0:
                     logger.info(f"Loaded details: {index}/{len(items)}")
         finally:
