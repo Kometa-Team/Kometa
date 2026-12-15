@@ -6627,13 +6627,13 @@
                   "oneOf": [
                     {
                       "type": "string",
-                      "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                      "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                     },
                     {
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                        "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                       }
                     }
                   ]
@@ -6663,13 +6663,13 @@
                   "oneOf": [
                     {
                       "type": "string",
-                      "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                      "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                     },
                     {
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                        "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                       }
                     }
                   ]
@@ -6703,6 +6703,7 @@
                         "tmdb",
                         "trakt",
                         "tvdb",
+                        "server",
                         "plex",
                         "ytmusic",
                         "lock",
@@ -6716,13 +6717,13 @@
                           "oneOf": [
                             {
                               "type": "string",
-                              "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                              "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                             },
                             {
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                                "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                               }
                             }
                           ]
@@ -6755,6 +6756,7 @@
                         "tmdb",
                         "trakt",
                         "tvdb",
+                        "server",
                         "plex",
                         "ytmusic",
                         "lock",
@@ -6768,13 +6770,13 @@
                           "oneOf": [
                             {
                               "type": "string",
-                              "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                              "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                             },
                             {
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                                "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                               }
                             }
                           ]
@@ -6807,6 +6809,7 @@
                         "tmdb",
                         "trakt",
                         "tvdb",
+                        "server",
                         "plex",
                         "lock",
                         "unlock"
@@ -6819,13 +6822,13 @@
                           "oneOf": [
                             {
                               "type": "string",
-                              "enum": ["tmdb", "trakt", "tvdb", "plex", "lock", "unlock"]
+                              "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "lock", "unlock"]
                             },
                             {
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": ["tmdb", "trakt", "tvdb", "plex", "lock", "unlock"]
+                                "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "lock", "unlock"]
                               }
                             }
                           ]
@@ -6847,6 +6850,7 @@
                       "type": "string",
                       "enum": [
                         "tvdb",
+                        "server",
                         "plex",
                         "lock",
                         "unlock"
@@ -6859,13 +6863,13 @@
                           "oneOf": [
                             {
                               "type": "string",
-                              "enum": ["tvdb", "plex", "lock", "unlock"]
+                              "enum": ["tvdb", "server", "plex", "lock", "unlock"]
                             },
                             {
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": ["tvdb", "plex", "lock", "unlock"]
+                                "enum": ["tvdb", "server", "plex", "lock", "unlock"]
                               }
                             }
                           ]

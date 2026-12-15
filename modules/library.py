@@ -736,7 +736,40 @@ class Library(ABC):
     def find_poster_url(self, item):
         pass
 
+    def overlay_poster_location(self, item):
+        """Poster identity stored by overlay tracking; adapters may version it."""
+        return item.thumb
+
+    def record_poster_reset(self, item):
+        vars(self).setdefault("_reset_posters", set()).add(str(item.ratingKey))
+        cache = getattr(self.config, "Cache", None)
+        table = getattr(self, "image_table_name", None)
+        if cache and table:
+            cache.delete_overlay_state(item.ratingKey, f"{table}_overlay_state")
+
     def check_image_for_overlay(self, image_url, image_path, remove=False):
+        temporary = f"{image_path}.refresh"
+        try:
+            downloaded = self._download_overlay_original(image_url, temporary, remove=remove)
+            if remove:
+                return None
+            if not downloaded:
+                raise Failed("Image Error: Replacement poster download returned no image")
+            extension = os.path.splitext(downloaded)[1]
+            target = f"{image_path}{extension}"
+            os.replace(downloaded, target)
+            for old_extension in (".png", ".jpg", ".jpeg", ".webp"):
+                old_backup = f"{image_path}{old_extension}"
+                if old_backup != target and os.path.isfile(old_backup):
+                    os.remove(old_backup)
+            return target
+        finally:
+            for extension in ("", ".png", ".jpg", ".jpeg", ".webp"):
+                temporary_file = f"{temporary}{extension}"
+                if os.path.isfile(temporary_file):
+                    os.remove(temporary_file)
+
+    def _download_overlay_original(self, image_url, image_path, remove=False):
         image_path = self.config.Requests.download_image("", image_url, image_path, session=self.session).location
         # Wait for file to be unlocked (up to 10 seconds)
         timeout = 10

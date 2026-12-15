@@ -33,6 +33,15 @@ FIELDS = {
 }
 
 
+def video_resolution(width, height):
+    """Classify video dimensions, allowing cropped HD without widening SD."""
+    width, height = width or 0, height or 0
+    for label, min_width, min_height in (("4320p", 7600, 4200), ("2160p", 3800, 2100), ("1440p", 2500, 1400), ("1080p", 1900, 1000), ("720p", 1200, 700)):
+        if width >= min_width or height >= min_height:
+            return label
+    return "576p" if width >= 1000 or height > 480 else "480p" if width or height else None
+
+
 def values(item, field):
     data = item.data
     if field == "duplicate":

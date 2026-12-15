@@ -1381,11 +1381,13 @@ tmdb:
     assert params["mass_genre_update"] == [["Comedy"]]
     assert params["mass_original_title_update"] == ["tmdb"]
     assert params["mass_collection_mode"] is None
-    assert params["mass_poster_update"]["sources"] == ["tmdb"]
+    assert params["mass_poster_update"]["sources"] == ["server", "tmdb"]
     assert bool(params["mass_added_at_update"]) is (kind != "silo")
     assert bool(params["mass_imdb_parental_labels"]) is (kind != "silo")
     assert bool(params["mass_square_art_update"]) is (kind != "silo")
-    assert any("not supported" in message for message in config_module.logger.warning_messages)
+    if kind == "silo":
+        assert any("not supported" in message for message in config_module.logger.warning_messages)
+    assert not any("source plex is not supported" in message for message in config_module.logger.warning_messages)
 
 
 @pytest.mark.parametrize("value,expected", [("all", "all"), ("5", 5), ("99999", 99999)])
@@ -1578,3 +1580,36 @@ def test_plex_block_without_maintenance_settings_still_warns(tmp_path):
     warnings = config_module.logger.warning_messages
     for attr in ("clean_bundles", "empty_trash", "optimize"):
         assert any(message.startswith(f"Config Warning: plex sub-attribute {attr} not found using False as default") for message in warnings)
+
+
+@pytest.mark.parametrize("kind,class_name", [("plex", "Plex"), ("silo", "Silo"), ("jellyfin", "Jellyfin"), ("emby", "Emby")])
+@pytest.mark.parametrize("source", ["server", "plex"])
+@pytest.mark.parametrize("operation", ["mass_poster_update", "mass_image_update", "mass_metadata_update"])
+def test_server_image_source_config_is_normalized(tmp_path, monkeypatch, kind, class_name, source, operation):
+    captured = []
+    monkeypatch.setattr(config_module, class_name, lambda config, params: captured.append(params) or _library_double(params["mapping_name"]))
+    image_options = f"{operation}:\n        source: {source}" if operation == "mass_poster_update" else f"{operation}:\n        poster:\n          source: {source}"
+    make_config(
+        tmp_path,
+        config_yaml=f"""
+settings:
+  cache: false
+media_servers:
+  Native:
+    type: {kind}
+    url: http://native:8090
+    token: fake
+libraries:
+  Movies:
+    server: Native
+    collection_files: []
+    operations:
+      {image_options}
+tmdb:
+  apikey: fake
+""",
+    )
+    assert captured, config_module.logger.error_messages
+    assert captured[0]["mass_poster_update"]["source"] == "server"
+    assert captured[0]["mass_poster_update"]["sources"] == ["server"]
+    assert not any("source plex is not supported" in message for message in config_module.logger.warning_messages)

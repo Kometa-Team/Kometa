@@ -25,6 +25,7 @@ import requests
 
 from modules import util
 from modules.library import Library
+from modules.local_search import video_resolution
 from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, register_media_server
 from modules.mediabrowser_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_media
 from modules.mediabrowser_search import values as search_values
@@ -689,6 +690,7 @@ class MediaBrowser(Library):
 
     server_class = JellyfinMediaServer
     overlay_backup_fallback = True
+    overlay_requires_fresh_metadata = True
 
     def __init__(self, config, params, client=None):
         super().__init__(config, params)
@@ -788,6 +790,12 @@ class MediaBrowser(Library):
         self._apply_image(item, "Logo", image, url=url)
         return True
 
+    def get_server_image(self, item, image_type="poster"):
+        kind = self._image_type(image_type)
+        result = self.client.request("GET", f"/Items/{_path_id(_item_id(item))}/RemoteImages", params={"type": kind, "limit": 20})
+        choices = (result.get("Images") or []) if isinstance(result, dict) else []
+        return next((entry["Url"] for entry in choices if entry.get("Url") and entry.get("Type", kind) == kind), None)
+
     def image_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
         image_type = image_type or ("poster" if poster else "background")
         display_type = {"poster": "Poster", "background": "Background", "backdrop": "Background", "logo": "Logo", "banner": "Banner", "square_art": "Square Art"}.get(image_type, str(image_type).replace("_", " ").title())
@@ -807,10 +815,15 @@ class MediaBrowser(Library):
         elif isinstance(tmdb, tuple):
             source = {"tmdb": "TMDb", "tvdb": "TVDb", "trakt": "Trakt"}.get(tmdb[0], str(tmdb[0] or "URL"))
             candidate = tmdb[1]
+        if image is None and isinstance(tmdb, tuple) and tmdb[0] in ("server", "plex"):
+            source = self._server().type_label
+            candidate = tmdb[1] or self.get_server_image(item, image_type=image_type)
         if candidate is None or (isinstance(candidate, str) and not candidate):
             logger.warning(f"{text} | No Image URL")
             return "Reset", source, "Missing"
         self._apply_image(item, kind, candidate)
+        if kind == "Primary":
+            self.record_poster_reset(item)
         logger.info(f"{text} | Set from {source}")
         return "Reset", source, "Updated"
 
@@ -838,6 +851,12 @@ class MediaBrowser(Library):
     def bulk_reload(self, items, force=False):
         for item in items:
             self.reload(item, force=force)
+
+    def refresh_overlay_poster(self, item):
+        # Image uploads return no identity. Read the new Primary tag before
+        # the overlay engine saves its poster comparison record.
+        self.reload(item, force=True)
+        vars(self).setdefault("_reset_posters", set()).discard(str(item.ratingKey))
 
     def get_legacy_overlay_labels(self):
         # Plex's historical '<name> Overlay' labels are not MediaBrowser tags.
@@ -911,8 +930,29 @@ class MediaBrowser(Library):
             return None
         return f"{self.url}/Items/{item.ratingKey}/Images/Primary?tag={quote(str(tags['Primary']))}"
 
+    def overlay_poster_location(self, item):
+        poster = self.find_poster_url(item)
+        return f"mediabrowser-artwork-v1:{poster}" if poster else None
+
     def item_posters(self, item, providers=None):
         if providers == []:
+            poster = self.find_poster_url(item)
+            if not poster:
+                return None
+            if str(item.ratingKey) in vars(self).get("_reset_posters", set()):
+                return poster
+            cache = getattr(self.config, "Cache", None)
+            table = getattr(self, "image_table_name", None)
+            if cache and table:
+                previous, compare = cache.query_overlay_poster(item.ratingKey, f"{table}_overlays")
+                identity = self.overlay_poster_location(item)
+                if previous and not previous.startswith("mediabrowser-artwork-v1:"):
+                    # Nightly recorded the pre-upload tag. Adopt the current tag
+                    # without downloading artwork that may already be overlaid.
+                    cache.update_overlay_poster(item.ratingKey, f"{table}_overlays", identity, compare)
+                    return None
+                if previous and previous != identity:
+                    return poster
             return None
         poster = self.find_poster_url(item)
         if not poster:
@@ -1567,15 +1607,7 @@ class MediaBrowser(Library):
             video = next((stream for stream in streams if stream.get("Type") == "Video"), {})
             width = video.get("Width") or 0
             height = video.get("Height") or 0
-            resolution = (
-                "4320p"
-                if width >= 7600 or height >= 4200
-                else (
-                    "2160p"
-                    if width >= 3800 or height >= 2100
-                    else "1440p" if width >= 2500 or height >= 1400 else "1080p" if width >= 1900 or height >= 1000 else "720p" if width >= 1200 or height >= 700 else "576p" if width > 720 or height > 480 else "480p" if width or height else None
-                )
-            )
+            resolution = video_resolution(width, height)
             video_range = video.get("VideoRangeType") or video.get("VideoRange")
             version = {"file_path": source.get("Path") or item.data.get("Path"), "resolution": resolution, "edition_raw": item.data.get("EditionName")}
             for stream_type, field in (("Audio", "audio_tracks"), ("Subtitle", "subtitle_tracks")):

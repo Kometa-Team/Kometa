@@ -1685,3 +1685,63 @@ class TestTMDbContentRating:
             library = self._run(config, server_type="emby", content_rating="FSK-16")
 
         library.Plex.editField.assert_not_called()
+
+
+@pytest.mark.parametrize("server_image", [None, "https://server.example/provider.png"])
+def test_server_image_source_preserves_fallback_order(server_image):
+    item = make_item(1, "Example")
+    library = make_title_test_library([item])
+    library.remove_title_parentheses = False
+    library.server = SimpleNamespace(type_name="silo")
+    library.mass_poster_update = {"source": "server", "sources": ["server", "tmdb"], "language": None, "ignore_locked": False, "ignore_overlays": False, "seasons": False, "episodes": False}
+    library.find_item_assets.return_value = (None, None, None, None, None, None)
+    library.item_has_overlay.return_value = False
+    library.get_server_image.return_value = server_image
+    library.poster_update.return_value = None
+    config = MagicMock()
+    config.TMDb.get_item.return_value = SimpleNamespace(poster_url="https://tmdb.example/poster.png")
+    Operations(config=config, library=library).run_operations()
+    library.get_server_image.assert_called_once_with(item, image_type="poster")
+    library.poster_update.assert_called_once_with(item, None, tmdb=("server", server_image) if server_image else ("tmdb", "https://tmdb.example/poster.png"))
+
+
+def test_server_image_source_preserves_local_asset_priority():
+    item = make_item(1, "Example")
+    library = make_title_test_library([item])
+    library.remove_title_parentheses = False
+    library.server = SimpleNamespace(type_name="silo")
+    library.mass_poster_update = {"source": "server", "sources": ["server"], "language": None, "ignore_locked": False, "ignore_overlays": False, "seasons": False, "episodes": False}
+    asset = SimpleNamespace(location="/assets/poster.png")
+    library.find_item_assets.return_value = (asset, None, None, None, None, None)
+    library.item_has_overlay.return_value = False
+    library.poster_update.return_value = None
+    Operations(config=MagicMock(), library=library).run_operations()
+    library.get_server_image.assert_not_called()
+    library.poster_update.assert_called_once_with(item, asset, tmdb=("server", None))
+
+
+def test_server_image_source_uses_each_native_show_season_and_episode():
+    show = make_item("show-one", "Example")
+    season = make_item("season-one", "Season 1")
+    episode = make_item("episode-one", "Episode 1")
+    show.type, season.type, episode.type = "show", "season", "episode"
+    season.seasonNumber = episode.seasonNumber = episode.episodeNumber = 1
+    show.seasons = lambda: [season]
+    season.episodes = lambda: [episode]
+    library = make_title_test_library([show])
+    library.remove_title_parentheses = False
+    library.server = SimpleNamespace(type_name="silo")
+    library.is_movie, library.is_show = False, True
+    library.query.side_effect = lambda method, *args, **kwargs: method(*args, **kwargs)
+    library.mass_poster_update = {"source": "server", "sources": ["server"], "language": None, "ignore_locked": False, "ignore_overlays": False, "seasons": True, "episodes": True}
+    library.find_item_assets.return_value = (None, None, None, None, None, None)
+    library.item_has_overlay.return_value = False
+    library.get_server_image.side_effect = lambda item, image_type: "https://provider.example/" + item.ratingKey
+    library.poster_update.return_value = None
+    config = MagicMock()
+    config.TMDb.get_item.return_value = None
+    Operations(config=config, library=library).run_operations()
+    assert [call.args[0] for call in library.get_server_image.call_args_list] == [show, season, episode]
+    assert [call.args[0] for call in library.poster_update.call_args_list] == [show, season, episode]
+    for call in library.poster_update.call_args_list:
+        assert call.kwargs["tmdb"] == ("server", "https://provider.example/" + call.args[0].ratingKey)

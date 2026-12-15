@@ -852,7 +852,9 @@ def test_overlay_application_uses_native_tags_and_reuses_backup(tmp_path, monkey
     logger = FakeLogger()
     monkeypatch.setattr(overlays_module, "logger", logger)
     record = {"Id": "558", "Name": "Example", "Type": "Movie", "ImageTags": {"Primary": "original"}, "Tags": []}
-    session = FakeSession([FakeResponse(None, status_code=204), FakeResponse(record), FakeResponse(None, status_code=204), FakeResponse(None, status_code=204)])
+    applied = {**record, "ImageTags": {"Primary": "applied"}}
+    tagged = {**applied, "Tags": ["Overlay"]}
+    session = FakeSession([FakeResponse(record), FakeResponse(None, status_code=204), FakeResponse(applied), FakeResponse(applied), FakeResponse(None, status_code=204), FakeResponse(tagged), FakeResponse(None, status_code=204), FakeResponse(tagged)])
     library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
     library.session = session
     library.overlay_backup = str(tmp_path / "backup")
@@ -889,8 +891,8 @@ def test_overlay_application_uses_native_tags_and_reuses_backup(tmp_path, monkey
     engine.run_overlays()
     assert len(downloads) == 1
     assert item.tags == item.data["Tags"] == ["Overlay"]
-    assert len(session.calls) == 4
-    assert session.calls[2]["json"]["Tags"] == ["Overlay"]
+    assert len(session.calls) == 8
+    assert session.calls[4]["json"]["Tags"] == ["Overlay"]
     uploads = [call for call in session.calls if "/Images/Primary" in call["url"]]
     assert len(uploads) == 2
     for call in uploads:
@@ -3219,3 +3221,130 @@ def test_jellyfin_custom_order_runs_through_builder(monkeypatch):
     builder = make_builder(library=library, obj=_ordered_collection(library), custom_sort="custom", found_items=_items(library, "3", "1", "2"))
     builder.sort_collection()
     assert client.members == ["3", "1", "2"]
+
+
+@pytest.mark.parametrize("server_type", ["jellyfin", "emby"])
+@pytest.mark.parametrize("source", ["server", "plex"])
+@pytest.mark.parametrize("image_type,native_type", [("poster", "Primary"), ("background", "Backdrop"), ("logo", "Logo"), ("square_art", "Thumb")])
+def test_server_image_source_uses_remote_provider_choices(server_type, source, image_type, native_type):
+    client = MediaBrowserClient(_server(server_type))
+    library = _library(client, kind=server_type)
+    client.request = MagicMock(return_value={"Images": [{"Type": native_type, "Url": "https://provider.example/original.png"}]})
+    client.download_remote_image = MagicMock()
+    item = MediaBrowserItem({"Id": "item-one", "Type": "Movie"}, library)
+    assert library.image_update(item, None, tmdb=(source, None), image_type=image_type) == ("Reset", library.server.type_label, "Updated")
+    client.request.assert_called_once_with("GET", "/Items/item-one/RemoteImages", params={"type": native_type, "limit": 20})
+    client.download_remote_image.assert_called_once_with("item-one", native_type, "https://provider.example/original.png")
+
+
+@pytest.mark.parametrize("server_type", ["jellyfin", "emby"])
+def test_server_image_source_missing_does_not_write(server_type):
+    client = MediaBrowserClient(_server(server_type))
+    library = _library(client, kind=server_type)
+    client.request = MagicMock(return_value={"Images": []})
+    client.download_remote_image = MagicMock()
+    item = MediaBrowserItem({"Id": "one", "Type": "Episode"}, library)
+    assert library.image_update(item, None, tmdb=("server", None)) == ("Reset", library.server.type_label, "Missing")
+    client.download_remote_image.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+@pytest.mark.parametrize("width,height,expected", [(854, 480, "480p"), (720, 480, "480p"), (1024, 576, "576p"), (1024, 432, "576p"), (1920, 800, "1080p")])
+def test_resolution_uses_sd_height_without_losing_cropped_hd(kind, width, height, expected):
+    library = _library(MediaBrowserClient(_server(kind), session=FakeSession([])), kind=kind)
+    item = MediaBrowserItem({"Id": "one", "Type": "Episode", "MediaSources": [{"MediaStreams": [{"Type": "Video", "Width": width, "Height": height}]}]}, library)
+    assert library._search_metadata(item).data["versions"][0]["resolution"] == expected
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+@pytest.mark.parametrize("item_type", ["Series", "Season", "Episode"])
+@pytest.mark.parametrize("reset_origin", ["operation", "external"])
+@pytest.mark.parametrize("legacy_cache", [False, True])
+def test_reset_poster_reapplies_unchanged_overlays_and_tracks_applied_tag(tmp_path, monkeypatch, kind, item_type, reset_origin, legacy_cache):
+    from copy import deepcopy
+
+    from PIL import Image
+
+    from modules import cache as cache_module
+    from modules import overlays as overlays_module
+    from modules.cache import Cache
+    from modules.overlays import Overlays
+
+    logger = FakeLogger()
+    monkeypatch.setattr(cache_module, "logger", logger)
+    monkeypatch.setattr(overlays_module, "logger", logger)
+    cache = Cache(str(tmp_path / "config.yml"), 30)
+    record = {"Id": "one", "Name": "Example", "Type": item_type, "ImageTags": {"Primary": "original"}, "Tags": []}
+    client = MediaBrowserClient(_server(kind))
+    library = _library(client, kind=kind)
+    library.config.Cache = cache
+    library.image_table_name = cache.get_image_table_name("PosterReset")
+    library.session = client.session
+    library.overlay_backup = str(tmp_path / "backup")
+    library.overlay_folder = str(tmp_path)
+    library.remove_overlays = library.reapply_overlays = library.assets_for_all = library.is_music = False
+    library.reset_overlays = None
+    library.asset_directory = library.collection_asset_directory = []
+    library.asset_folders = library.create_asset_folders = False
+    library.asset_depth = library.plex_bulk_edit_batch_size = 0
+    library.overlay_artwork_filetype = "png"
+    library.overlay_artwork_quality = None
+    client.get_item = MagicMock(side_effect=lambda *args, **kwargs: deepcopy(record))
+    client.update_item = MagicMock(side_effect=lambda identity, fields: record.update(fields))
+
+    def upload(*args):
+        record["ImageTags"] = {"Primary": f"applied-{client.upload_image.call_count}"}
+
+    client.upload_image = MagicMock(side_effect=upload)
+    client.download_remote_image = MagicMock(side_effect=lambda *args: record.update(ImageTags={"Primary": "replacement"}))
+    downloads = []
+
+    def download(title, url, path, **kwargs):
+        downloads.append(url)
+        path += ".png"
+        Image.new("RGB", (10, 15), "blue" if "replacement" in url else "red").save(path)
+        return SimpleNamespace(location=path)
+
+    library.config.Requests = SimpleNamespace(download_image=download)
+    item = MediaBrowserItem(deepcopy(record), library)
+    library.get_all = lambda **kwargs: [item]
+    library.search = lambda **kwargs: [item] if kwargs.get("label") in item.tags else []
+    definition = SimpleNamespace(name="blur(2)", mapping_name="Blur", variables=[], updated=False, image=None, get_overlay_compare=lambda: "unchanged")
+    engine = Overlays.__new__(Overlays)
+    engine.library = library
+    engine.cache = cache
+    engine.compile_overlays = lambda target_keys=None: ({item.ratingKey: (item, ["Blur"])}, {"Blur": definition})
+    engine.run_overlays()
+    if legacy_cache:
+        table = f"{library.image_table_name}_overlays"
+        _location, compare = cache.query_overlay_poster(item.ratingKey, table)
+        cache.update_overlay_poster(item.ratingKey, table, library.find_poster_url(item).replace("applied-1", "original"), compare)
+    engine.run_overlays()
+    assert cache.query_overlay_poster(item.ratingKey, f"{library.image_table_name}_overlays")[0].startswith("mediabrowser-artwork-v1:")
+    assert client.upload_image.call_count == 1
+    assert len(downloads) == 1
+    assert any("Overlay Update Not Needed" in message for message in logger.info_messages)
+    if reset_origin == "operation":
+        # Legacy entries stored the source poster, so its URL may already equal
+        # the reset original. The operation must still refresh that backup.
+        table = f"{library.image_table_name}_overlays"
+        location, compare = cache.query_overlay_poster(item.ratingKey, table)
+        cache.update_overlay_poster(item.ratingKey, table, location.replace("applied-1", "replacement"), compare)
+        assert library.image_update(item, None, tmdb=("server", "https://provider.example/poster.png")) == ("Reset", library.server.type_label, "Updated")
+        assert cache.query_overlay_state(item.ratingKey, f"{library.image_table_name}_overlay_state") == {}
+    else:
+        record["ImageTags"] = {"Primary": "replacement"}
+        assert cache.query_overlay_state(item.ratingKey, f"{library.image_table_name}_overlay_state")
+    assert item.tags == ["Overlay"]  # The server preserves the old tag during reset.
+    engine.run_overlays()
+    assert client.upload_image.call_count == 2
+    assert len(downloads) == 2
+    assert "replacement" in downloads[-1]
+    location, _compare = cache.query_overlay_poster(item.ratingKey, f"{library.image_table_name}_overlays")
+    assert "applied-2" in location
+    engine.run_overlays()
+    assert client.upload_image.call_count == 2
+    with Image.open(tmp_path / "backup" / "one.png") as backup:
+        assert backup.getpixel((0, 0)) == (0, 0, 255)
+    assert logger.error_messages == []
+    cache.connection.close()

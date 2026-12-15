@@ -50,3 +50,11 @@ Jellyfin does not expose the same individual lock fields as Plex. Lock-only requ
 With caching enabled, catalogs and details persist between runs. Before reusing a catalog, Kometa checks its current server item IDs. Added or removed IDs trigger a fresh catalog and are logged with titles and IDs. Unchanged membership retains cached metadata, so external metadata and playback changes require expiration or an explicit refresh. Cache identity includes the server, credentials, user, and library; a Plex cache is not reused as a Jellyfin cache.
 
 See also [Emby differences](emby_differences.md) and [Silo differences](silo_differences.md).
+
+## Poster changes and overlays
+
+Poster image operations invalidate the saved applied-overlay state so a retained `Overlay` tag cannot suppress rendering after a reset. Before the overlay pass, Kometa refreshes item details; after rendering, it reads and saves the uploaded poster's image tag. A different Primary image tag on a later run causes the replacement original to be downloaded and overlaid, while unchanged artwork keeps its existing overlay. Original backups remain intact if replacement validation fails.
+
+Older overlay-cache records stored the image tag from before upload. On the first run after upgrading, Kometa adopts the current tag as a versioned baseline and preserves the saved original instead of downloading a potentially overlaid image. Explicit poster resets still force reapplication.
+
+Change detection requires one fresh item-detail request per overlay item per run, plus one after each uploaded overlay to read its resulting image tag. A matching cached tag cannot establish that the server artwork is unchanged.

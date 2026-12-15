@@ -285,7 +285,10 @@ class Overlays:
             # Items freshly composed this run - flushed every plex_bulk_edit_batch_size items (if set), else once at the end.
             overlay_label_items = []
             # Pre-warms reload data for every item in this overlay pass in batched requests instead of one per item - see plex.py's bulk_reload().
-            self.library.bulk_reload([item for item, _ in key_to_overlays.values()], force=self.library.reapply_overlays)
+            # Native poster identities must be current here; other bulk-reload
+            # callers can still reuse their cached metadata.
+            force_reload = self.library.reapply_overlays or getattr(self.library, "overlay_requires_fresh_metadata", False) is True
+            self.library.bulk_reload([item for item, _ in key_to_overlays.values()], force=force_reload)
             for i, (over_key, (item, over_names)) in enumerate(sorted(key_to_overlays.items(), key=lambda io: self.library.get_item_display_title(io[1][0], sort=True)), 1):
                 item_title = self.library.get_item_display_title(item)
 
@@ -490,6 +493,9 @@ class Overlays:
                                     new_poster.save(temp, exif=exif_tags)
                                 with timings.track("overlay_plex_upload", library=self.library.name):
                                     self.library.upload_poster(item, temp)
+                                    refresh_poster = getattr(self.library, "refresh_overlay_poster", None)
+                                    if callable(refresh_poster):
+                                        refresh_poster(item)
                                 if uses_labels:
                                     overlay_label_items.append(item)
                                 if self.library.plex_bulk_edit_batch_size and len(overlay_label_items) >= self.library.plex_bulk_edit_batch_size:
@@ -504,7 +510,7 @@ class Overlays:
                         logger.info(f"  Overlay Update Not Needed (Current Overlays: {', '.join(over_names)})")
 
                     if self.cache and poster_compare:
-                        self.cache.update_overlay_poster(item.ratingKey, f"{self.library.image_table_name}_overlays", item.thumb, poster_compare)
+                        self.cache.update_overlay_poster(item.ratingKey, f"{self.library.image_table_name}_overlays", self.library.overlay_poster_location(item), poster_compare)
                         state_table = f"{self.library.image_table_name}_overlay_state"
                         write_overlay_state(self.cache, item.ratingKey, state_table, current_hashes, current_texts)
                 except Failed as e:
