@@ -158,7 +158,7 @@ dev = [
     "pillow==13.0.0",
     "plexapi==4.18.3",
     "pylast==7.3.0",
-    "prek==0.6.0",
+    "prek==0.6.1",
     "psutil==7.2.2",
     "pyright==1.1.414",
     "pytest==9.2.0",
