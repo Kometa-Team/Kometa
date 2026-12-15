@@ -930,6 +930,10 @@ class MediaBrowser(Library):
             return None
         return f"{self.url}/Items/{item.ratingKey}/Images/Primary?tag={quote(str(tags['Primary']))}"
 
+    def overlay_poster_location(self, item):
+        poster = self.find_poster_url(item)
+        return f"mediabrowser-artwork-v1:{poster}" if poster else None
+
     def item_posters(self, item, providers=None):
         if providers == []:
             poster = self.find_poster_url(item)
@@ -940,8 +944,14 @@ class MediaBrowser(Library):
             cache = getattr(self.config, "Cache", None)
             table = getattr(self, "image_table_name", None)
             if cache and table:
-                previous, _compare = cache.query_overlay_poster(item.ratingKey, f"{table}_overlays")
-                if previous and previous != poster:
+                previous, compare = cache.query_overlay_poster(item.ratingKey, f"{table}_overlays")
+                identity = self.overlay_poster_location(item)
+                if previous and not previous.startswith("mediabrowser-artwork-v1:"):
+                    # Nightly recorded the pre-upload tag. Adopt the current tag
+                    # without downloading artwork that may already be overlaid.
+                    cache.update_overlay_poster(item.ratingKey, f"{table}_overlays", identity, compare)
+                    return None
+                if previous and previous != identity:
                     return poster
             return None
         poster = self.find_poster_url(item)

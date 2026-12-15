@@ -3259,7 +3259,8 @@ def test_resolution_uses_sd_height_without_losing_cropped_hd(kind, width, height
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("item_type", ["Series", "Season", "Episode"])
 @pytest.mark.parametrize("reset_origin", ["operation", "external"])
-def test_reset_poster_reapplies_unchanged_overlays_and_tracks_applied_tag(tmp_path, monkeypatch, kind, item_type, reset_origin):
+@pytest.mark.parametrize("legacy_cache", [False, True])
+def test_reset_poster_reapplies_unchanged_overlays_and_tracks_applied_tag(tmp_path, monkeypatch, kind, item_type, reset_origin, legacy_cache):
     from copy import deepcopy
 
     from PIL import Image
@@ -3314,7 +3315,12 @@ def test_reset_poster_reapplies_unchanged_overlays_and_tracks_applied_tag(tmp_pa
     engine.cache = cache
     engine.compile_overlays = lambda target_keys=None: ({item.ratingKey: (item, ["Blur"])}, {"Blur": definition})
     engine.run_overlays()
+    if legacy_cache:
+        table = f"{library.image_table_name}_overlays"
+        _location, compare = cache.query_overlay_poster(item.ratingKey, table)
+        cache.update_overlay_poster(item.ratingKey, table, library.find_poster_url(item).replace("applied-1", "original"), compare)
     engine.run_overlays()
+    assert cache.query_overlay_poster(item.ratingKey, f"{library.image_table_name}_overlays")[0].startswith("mediabrowser-artwork-v1:")
     assert client.upload_image.call_count == 1
     assert len(downloads) == 1
     assert any("Overlay Update Not Needed" in message for message in logger.info_messages)
