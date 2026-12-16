@@ -2372,6 +2372,11 @@
           },
           "additionalProperties": false
         },
+        "allow_smart_fallback": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow smart_filter and smart_label definitions to fall back to ordinary collections on servers without native support for their rules. Set false to skip these definitions with a warning. Can be overridden in library settings."
+        },
         "minimum_items": {
           "description": "Used to control minimum items requires to build a collection/playlist.\nSet the minimum number of items that must be found in order to build or update a collection/playlist.",
           "type": "integer",

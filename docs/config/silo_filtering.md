@@ -4,6 +4,11 @@ Select items using the metadata available to your Silo account and profile. Miss
 
 [Back to Silo setup](silo.md)
 
+To require native smart collections, set
+[`allow_smart_fallback: false`](settings.md#allow-smart-fallback) in global or library
+settings. Definitions that need an ordinary collection fallback are then skipped
+with a warning, leaving existing collections untouched.
+
 ## Choose how to select items
 
 | Method | Use it for |

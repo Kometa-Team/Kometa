@@ -11,6 +11,11 @@ Use [Library Search](search.md) for a manual collection updated on Kometa runs.
     Music smart playlists always contain tracks, even when filtering artist-
     or album-level fields.
 
+To require native smart collections, set
+[`allow_smart_fallback: false`](../../../config/settings.md#allow-smart-fallback) in global or library
+settings. Definitions that need an ordinary collection fallback are then skipped
+with a warning, leaving existing collections untouched.
+
 ## Filter structure
 
 Start with exactly one root `all` (AND) or `any` (OR), placing filters beneath it.

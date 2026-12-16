@@ -23,6 +23,29 @@ There are some attributes which can be specified at the collection level using [
 
 Attributes set at the collection level will take priority over any library or global-level attribute.
 
+## Smart collection fallback {#allow-smart-fallback}
+
+`allow_smart_fallback` controls whether Kometa can replace a smart collection
+with an ordinary collection when the server cannot evaluate its rules natively.
+It accepts `true` or `false` and defaults to `true`. Set it globally or under a
+library's `settings`; the library value overrides the global value.
+
+```yaml
+settings:
+  allow_smart_fallback: false
+
+libraries:
+  Movies:
+    settings:
+      allow_smart_fallback: true
+```
+
+With `false`, a `smart_filter` or `smart_label` definition requiring this fallback
+is skipped with a warning and marked `Ignored` in the run summary. Kometa does
+not create, update, convert, or delete that collection, including an ordinary
+collection left from an earlier run. Native Plex and Silo smart collections
+continue to run. Explicit `library_search` collections are unaffected.
+
 ## Attributes
 
 The available setting attributes which can be set at each level are outlined below:

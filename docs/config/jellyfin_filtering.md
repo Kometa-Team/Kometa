@@ -4,6 +4,11 @@ Filters choose items using the metadata saved on your server. A missing value do
 
 [Back to Jellyfin and Emby setup](jellyfin.md)
 
+To require native smart collections, set
+[`allow_smart_fallback: false`](settings.md#allow-smart-fallback) in global or library
+settings. Definitions that need an ordinary collection fallback are then skipped
+with a warning, leaving existing collections untouched.
+
 ## Select all items
 
 Use `library_all: true` to select every item. It works at movie, show, season, and episode levels, including overlays.

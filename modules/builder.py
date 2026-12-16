@@ -992,7 +992,15 @@ music_attributes = (
 
 class CollectionBuilder:
     @staticmethod
-    def _adapt_local_smart_filter(library, data, methods):
+    def _check_smart_fallback(library, method, collection_name):
+        if getattr(library, "allow_smart_fallback", True) is False:
+            # The collection runner logs NonExisting as a warning and marks the
+            # definition Ignored. Exit before looking up or changing a collection.
+            name = f" {collection_name}" if collection_name else ""
+            raise NonExisting(f"{library.server.type_label} Warning: Skipping collection{name} in {library.name}: {method} requires an ordinary collection fallback and allow_smart_fallback is false")
+
+    @staticmethod
+    def _adapt_local_smart_filter(library, data, methods, collection_name=None):
         from modules.media_server import MediaServer
 
         server = getattr(library, "server", None)
@@ -1005,6 +1013,7 @@ class CollectionBuilder:
         definition = data[methods["smart_filter"]]
         if server.type_name == "silo" and library.can_use_native_filter(definition):
             return
+        CollectionBuilder._check_smart_fallback(library, "smart_filter", collection_name)
         try:
             library.validate_collection_search(definition)
         except Failed as error:
@@ -1035,12 +1044,13 @@ class CollectionBuilder:
         return built
 
     @staticmethod
-    def _adapt_list_smart_label(library, data, methods):
+    def _adapt_list_smart_label(library, data, methods, collection_name=None):
         from modules.media_server import MediaServer
 
         server = getattr(library, "server", None)
         if not isinstance(server, MediaServer) or server.type_name not in ("silo", "jellyfin", "emby") or "smart_label" not in methods:
             return
+        CollectionBuilder._check_smart_fallback(library, "smart_label", collection_name)
         definition = data[methods["smart_label"]]
         if isinstance(definition, str):
             definition = {"sort_by": definition, "all": {"label": "<<smart_label>>"}}
@@ -1148,8 +1158,8 @@ class CollectionBuilder:
         # Templates may supply explicit settings that take precedence over smart-filter defaults.
         defer_smart_filter = "template" in methods and "smart_filter" in methods and getattr(getattr(library, "server", None), "type_name", None) in ("jellyfin", "emby")
         if library is not None and not self.overlay and not defer_smart_filter:
-            self._adapt_local_smart_filter(library, self.data, methods)
-            self._adapt_list_smart_label(library, self.data, methods)
+            self._adapt_local_smart_filter(library, self.data, methods, self.mapping_name)
+            self._adapt_list_smart_label(library, self.data, methods, self.mapping_name)
             self._validate_smart_server(library, methods)
 
         logger.separator(f"{self.mapping_name} {self.Type}{f' in {self.library.name}' if self.library else ''}")
@@ -1206,8 +1216,8 @@ class CollectionBuilder:
         self._inherit_silo_shelf(methods)
 
         if library is not None and not self.overlay:
-            self._adapt_local_smart_filter(library, self.data, methods)
-            self._adapt_list_smart_label(library, self.data, methods)
+            self._adapt_local_smart_filter(library, self.data, methods, self.mapping_name)
+            self._adapt_list_smart_label(library, self.data, methods, self.mapping_name)
             self._validate_smart_server(library, methods)
 
         logger.separator(f"Validating {self.mapping_name} Attributes", space=False, border=False)
