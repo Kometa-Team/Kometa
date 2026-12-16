@@ -212,12 +212,12 @@ advance_show = [
     "item_delete_episodes",
     "item_season_display",
 ]
-library_builders = ["library_all", "library_search"]
+library_builders = ["library_all", "library_search", "library_pilots", "server_watchlist"]
 native_all_builders = ["jellyfin_all", "emby_all", "silo_all"]
-# Older names that still work. plex_all and plex_search are renamed when a definition is read; the server-named
-# *_all builders keep their own name until _plex has checked the library's server.
-deprecated_builders = {"plex_all": "library_all", "plex_search": "library_search", "jellyfin_all": "library_all", "emby_all": "library_all", "silo_all": "library_all"}
-renamed_builders = {"plex_all": "library_all", "plex_search": "library_search"}
+# Older names that still work. plex_all, plex_search, and plex_pilots are renamed when a definition is read;
+# the server-named *_all builders keep their own name until _plex has checked the library's server.
+deprecated_builders = {"plex_all": "library_all", "plex_search": "library_search", "plex_pilots": "library_pilots", "jellyfin_all": "library_all", "emby_all": "library_all", "silo_all": "library_all"}
+renamed_builders = {"plex_all": "library_all", "plex_search": "library_search", "plex_pilots": "library_pilots"}
 all_builders = (
     anidb.builders
     + anilist.builders
@@ -260,6 +260,7 @@ show_only_builders = [
     "tvdb_show_details",
     "tmdb_airing_today",
     "tmdb_on_the_air",
+    "library_pilots",
     "builder_level",
     "item_tmdb_season_titles",
     "sonarr_all",
@@ -741,7 +742,8 @@ custom_sort_builders = [
     *apple_chart.builders,
     "library_search",
     "plex_watchlist",
-    "plex_pilots",
+    "server_watchlist",
+    "library_pilots",
     "tmdb_list",
     "tmdb_popular",
     "tmdb_now_playing",
@@ -827,7 +829,7 @@ custom_sort_builders = [
     "wetrakr_user_lists",
     "wetrakr_favorites",
 ]
-episode_parts_only = ["plex_pilots"]
+episode_parts_only = ["library_pilots"]
 overlay_only = ["overlay", "suppress_overlays", "value_filter"]
 overlay_attributes = (
     [
@@ -1030,7 +1032,7 @@ class CollectionBuilder:
                 data["collection_order"] = "custom"
             else:
                 sort_by = definition.get("sort_by", "title.asc")
-                data["collection_order"] = sort_by if sort_by in library.collection_order_options else "alpha"
+                data["collection_order"] = sort_by if isinstance(sort_by, str) and sort_by in library.collection_order_options else "alpha"
             methods["collection_order"] = "collection_order"
         del data[methods.pop("smart_filter")]
         logger.info(f"{server.type_label}: Rebuilding smart_filter as an ordinary collection using local metadata")
@@ -1099,7 +1101,7 @@ class CollectionBuilder:
 
     @staticmethod
     def _rename_deprecated_builders(data, type_label):
-        """Returns the definition with plex_all and plex_search renamed to library_all and library_search, and the deprecated builder names it uses."""
+        """Returns the definition with deprecated builder names renamed and the deprecated builder names it uses."""
         if not isinstance(data, dict):
             return data, []
         deprecated = [str(key).lower() for key in data if str(key).lower() in deprecated_builders]
@@ -3933,9 +3935,9 @@ class CollectionBuilder:
                 else:
                     raise BuilderValidationError(f"{self.Type} Error: {method_name} attribute must be a Plex metadata ID or GUID: {value}")
             self.builders.append((method_name, normalized))
-        elif method_name in ["library_all", "plex_pilots"]:
+        elif method_name in ["library_all", "library_pilots"]:
             self.builders.append((method_name, self.builder_level))
-        elif method_name == "plex_watchlist":
+        elif method_name in ("plex_watchlist", "server_watchlist"):
             if method_data not in plex.watchlist_sorts:
                 logger.warning(f"{self.Type} Warning: Watchlist sort: {method_data} invalid defaulting to added.asc")
             self.builders.append((method_name, method_data if method_data in plex.watchlist_sorts else "added.asc"))

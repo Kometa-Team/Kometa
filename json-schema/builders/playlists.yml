@@ -7,7 +7,7 @@
 #   - One builder per playlist (by convention; not schema-enforced)
 #   - Span multiple libraries via `libraries:`
 #   - User-sharing via `sync_to_users:` / `exclude_users:`
-#   - No collection_mode / smart_filter / plex_pilots / plex_collectionless
+#   - No collection_mode / smart_filter / library_pilots / plex_collectionless
 
 templates:
   PlaylistBase:

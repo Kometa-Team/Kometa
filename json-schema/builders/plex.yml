@@ -143,11 +143,11 @@ collections:
     collection_mode: hide
 
   # ---------------------------------------------------------------------------
-  # plex_pilots — first episode of every show (requires builder_level: episode)
+  # library_pilots — first episode of every show (requires builder_level: episode)
   # ---------------------------------------------------------------------------
   Pilots:
     builder_level: episode
-    plex_pilots: true
+    library_pilots: true
     collection_order: alpha
     sync_mode: sync
 
@@ -249,3 +249,8 @@ collections:
     collection_name: My Override Name
     tmdb_deathday: "1993-08-31"
     smart_url: plex://collection/abc123
+
+  Server Watchlist:
+    server_watchlist: title.asc
+    collection_order: custom
+    sync_mode: sync

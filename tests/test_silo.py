@@ -123,6 +123,32 @@ def _library(client, **overrides):
     return library
 
 
+def test_library_pilots_selects_season_one_episode_one_and_skips_missing():
+    client = MagicMock()
+    library = _library(client)
+    library.is_movie, library.is_show, library.type = False, True, "Show"
+    show = SiloItem({"content_id": "show", "title": "Show", "type": "series"}, library)
+    show_without_season = SiloItem({"content_id": "empty", "title": "Empty", "type": "series"}, library)
+    show_without_pilot = SiloItem({"content_id": "no-pilot", "title": "No Pilot", "type": "series"}, library)
+    client.request.side_effect = [
+        ({"items": [{"content_id": "season-2", "season_number": 2}, {"content_id": "season-1", "season_number": 1}]}, {}),
+        ({"items": [{"content_id": "episode-2", "episode_number": 2}, {"content_id": "pilot", "episode_number": 1}]}, {}),
+        ({"items": []}, {}),
+        ({"items": [{"content_id": "no-pilot-season-1", "season_number": 1}]}, {}),
+        ({"items": [{"content_id": "no-pilot-episode-2", "episode_number": 2}]}, {}),
+    ]
+    library.get_all = MagicMock(return_value=[show, show_without_season, show_without_pilot])
+
+    assert library.get_rating_keys("library_pilots", "episode") == [("pilot", "ratingKey")]
+    assert [call.args[1] for call in client.request.call_args_list] == [
+        "/catalog/series/show/seasons",
+        "/catalog/series/show/seasons/1/episodes",
+        "/catalog/series/empty/seasons",
+        "/catalog/series/no-pilot/seasons",
+        "/catalog/series/no-pilot/seasons/1/episodes",
+    ]
+
+
 def test_url_artwork_download_does_not_carry_the_silo_token(monkeypatch: pytest.MonkeyPatch) -> None:
     # The library lends its session to image downloads (download_url_assets: true). The token goes to the server poster only.
     monkeypatch.setattr(library_module, "logger", FakeLogger())
@@ -2197,7 +2223,7 @@ def test_season_catalog_walks_series_and_preserves_season_identity():
     season = {"content_id": "season-one", "season_number": 1, "title": "Season 1"}
     session = FakeSession([FakeResponse({"items": [show], "total": 1}), FakeResponse({"items": [season]}), FakeResponse({**season, "poster_url": "/season.jpg", "versions": []})])
     library = _library(SiloClient(_server(), session=session), is_movie=False, is_show=True, type="Show")
-    keys = library.get_rating_keys("plex_all", "season")
+    keys = library.get_rating_keys("library_all", "season")
     assert keys == [("season-one", "ratingKey")]
     item = library.fetch_item(keys[0][0])
     assert _is_media_item(item, Season)

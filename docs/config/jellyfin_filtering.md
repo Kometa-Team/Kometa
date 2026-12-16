@@ -91,3 +91,30 @@ The `episode_air_date` field uses episode premiere dates. Show and season search
 For shows and seasons, `resolution`, `hdr`, `has_dolby_vision`, `audio_language`, and `subtitle_language` match when any child episode matches. This lets resolution and language overlays apply to shows and seasons. Episode details are loaded once and reused.
 
 For selecting which items receive an overlay, see [overlay selectors](jellyfin_overlays.md#choose-items-for-overlays).
+
+### Show and episode state
+
+`unplayed_episodes`, `episode_unplayed`, `episode_progress`, `episode_unmatched`,
+and `show_unmatched` are supported in local searches, collection filters, and
+locally rebuilt smart filters. The episode fields inspect the selected show's
+child episodes (or the selected season's episodes); on an episode they inspect
+that episode. `show_unmatched` applies to shows.
+
+`unplayed_episodes: false` requires no unplayed episodes and no unknown episode
+watched state. `episode_unplayed: false` matches a played episode, even when other
+episodes remain unplayed. Likewise, `episode_progress` and `episode_unmatched`
+match any episode with the requested boolean state. Missing state matches neither
+boolean value. An empty show matches `unplayed_episodes: false`, but neither value
+of the other episode fields. State uses the configured user/profile, and episode
+metadata is reused within a run.
+
+Unmatched means a provider-ID mapping with no populated IDs, rather than a Plex match flag.
+
+### Additional local sorts
+
+Local searches and rebuilt smart filters support `season`, `show`, `viewed`,
+`episode_added`, `episode_release`, `unplayed`, `resolution`, `content_rating`,
+`progress`, and standalone `random` at their supported item levels. See the
+[sort reference](../files/builders/plex/sort-options.md#sorting-on-jellyfin-emby-and-silo)
+for aggregation rules and server differences. A YAML list supports multiple sort
+fields. Unknown values stay last, and sorting or shuffling runs before `limit`.

@@ -3058,10 +3058,10 @@ def test_native_overlay_resolution_search_uses_builder_level(kind, level, wrappe
 
 class TestDeprecatedBuilderNames:
     @staticmethod
-    def build(monkeypatch, data, config=None, path="config/Movies.yml", template=None):
+    def build(monkeypatch, data, config=None, path="config/Movies.yml", template=None, is_show=False):
         library = MagicMock()
-        library.is_movie, library.is_show, library.is_music = True, False, False
-        library.type = "Movie"
+        library.is_movie, library.is_show, library.is_music = not is_show, is_show, False
+        library.type = "Show" if is_show else "Movie"
         library.mass_collection_mode = None
         library.minimum_items = 1
         library.collection_order = "release"
@@ -3100,6 +3100,17 @@ class TestDeprecatedBuilderNames:
         logger.warning_messages.clear()
         assert self.build(monkeypatch, {new: value}).builders == [expected]
         assert logger.warning_messages == []
+
+    def test_plex_pilots_is_a_deprecated_library_pilots_alias(self, monkeypatch):
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "logger", logger)
+        data = {"plex_pilots": True, "builder_level": "episode"}
+
+        builder = self.build(monkeypatch, data, is_show=True)
+
+        assert builder.builders == [("library_pilots", "episode")]
+        assert data == {"plex_pilots": True, "builder_level": "episode"}
+        assert logger.warning_messages == ["Collection Warning: plex_pilots is deprecated; use library_pilots instead. Found in Picks in config/Movies.yml; later uses in the same file aren't reported."]
 
     def test_deprecated_name_is_reported_once_per_file(self, monkeypatch):
         logger = FakeLogger()
@@ -3141,7 +3152,7 @@ class TestDeprecatedBuilderNames:
         assert builder.builders == expected
         assert [message.split(";")[0] for message in logger.warning_messages] == [f"Collection Warning: {name} is deprecated" for name in warned]
 
-    @pytest.mark.parametrize("old, new", [("plex_all", "library_all"), ("plex_search", "LIBRARY_SEARCH")])
+    @pytest.mark.parametrize("old, new", [("plex_all", "library_all"), ("plex_search", "LIBRARY_SEARCH"), ("plex_pilots", "library_pilots")])
     def test_deprecated_and_new_name_together_is_an_error(self, monkeypatch, old, new):
         with pytest.raises(builder_module.BuilderValidationError, match=f"{old} and {new.lower()} can't be used together"):
             self.build(monkeypatch, {old: True, new: True})
@@ -3158,7 +3169,7 @@ class TestDeprecatedBuilderNames:
         assert CollectionBuilder._rename_deprecated_builders(data, "Collection") == (data, [])
         assert CollectionBuilder._rename_deprecated_builders(data, "Collection")[0] is data
 
-    @pytest.mark.parametrize("method", ["library_all", "library_search", "plex_pilots"])
+    @pytest.mark.parametrize("method", ["library_all", "library_search", "library_pilots", "plex_pilots"])
     def test_library_builders_run_on_the_library_server(self, method):
         assert builder_module.is_library_method(method)
         assert builder_module._service_lock_key(method) == "plex"

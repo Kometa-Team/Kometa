@@ -2262,10 +2262,10 @@ class Plex(Library):
             else:
                 logger.info(f"Processing Plex All {data.capitalize()}s")
                 items = self.get_all(builder_level=data, target_keys=target_keys)
-        elif method == "plex_watchlist":
+        elif method in ("plex_watchlist", "server_watchlist"):
             logger.info("Processing Plex Watchlist")
             return self.get_watchlist(sort=data, is_playlist=is_playlist)
-        elif method == "plex_pilots":
+        elif method in ("library_pilots", "plex_pilots"):
             logger.info(f"Processing Plex Pilot {data.capitalize()}s")
             items = []
             for item in self.get_all(target_keys=target_keys):

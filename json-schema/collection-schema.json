@@ -397,12 +397,18 @@
                         { "type": "array", "items": { "$ref": "#/definitions/plex-filter-block" } }
                     ]
                 },
+                "server_watchlist": {
+                    "type": "string",
+                    "enum": ["title.asc", "title.desc", "release.asc", "release.desc", "critic_rating.asc", "critic_rating.desc", "added.asc", "added.desc"],
+                    "description": "Get the native server watchlist. Plex supports all sorts; Silo supports title, release and critic_rating. Jellyfin and Emby are unsupported."
+                },
                 "plex_watchlist": {
                     "type": "string",
                     "enum": ["title.asc", "title.desc", "release.asc", "release.desc", "critic_rating.asc", "critic_rating.desc", "added.asc", "added.desc"],
                     "description": "Get every item in your Watchlist, sorted by the given option."
                 },
-                "plex_pilots": { "type": "boolean", "description": "Get the first episode of every show. Requires builder_level: episode." },
+                "library_pilots": { "type": "boolean", "description": "Get the first episode of every show. Requires builder_level: episode and a show library." },
+                "plex_pilots": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_pilots." },
                 "plex_collectionless": { "$ref": "#/definitions/plex-collectionless-block" },
 
                 "tmdb_collection": {

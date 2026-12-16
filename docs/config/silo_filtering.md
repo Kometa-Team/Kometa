@@ -97,3 +97,30 @@ Supported `library_search` overlay selectors run locally. Their options are narr
     Silo evaluates a subset of `library_search` overlay selectors locally using catalog item details. Nested `all`/`any` groups support `title`, `year`, `resolution`, `edition`, `filepath`, `hdr`, `has_dolby_vision`, `genre`, `studio`, and `country`. String fields accept `.regex`, `.is`, `.not`, `.isnot`, `.begins`, and `.ends`; HDR and Dolby Vision selectors require boolean values. Item details are reused within a run. Filepath matching requires Silo to expose `file_path` to the configured user; missing metadata does not match, including negative filters. Dolby Vision matching uses Silo's `overlay_summary.hdr` value. Unknown fields and modifiers report errors rather than selecting the entire library. Plex sorting/limit/type options are not yet supported in these local selectors. This selector support does not imply full compatibility with every Plex overlay definition or rendering feature.
 
 See [artwork and overlays](silo_overlays.md) for tracking, original-poster backups, and removal.
+
+### Show and episode state
+
+`unplayed_episodes`, `episode_unplayed`, `episode_progress`, `episode_unmatched`,
+and `show_unmatched` are supported in local searches, collection filters, and
+locally rebuilt smart filters. The episode fields inspect the selected show's
+child episodes (or the selected season's episodes); on an episode they inspect
+that episode. `show_unmatched` applies to shows.
+
+`unplayed_episodes: false` requires no unplayed episodes and no unknown episode
+watched state. `episode_unplayed: false` matches a played episode, even when other
+episodes remain unplayed. Likewise, `episode_progress` and `episode_unmatched`
+match any episode with the requested boolean state. Missing state matches neither
+boolean value. An empty show matches `unplayed_episodes: false`, but neither value
+of the other episode fields. State uses the configured user/profile, and episode
+metadata is reused within a run.
+
+Unmatched uses Silo's reported `matched`/`unmatched` status.
+
+### Additional local sorts
+
+Local searches and rebuilt smart filters support `season`, `show`, `viewed`,
+`episode_added`, `episode_release`, `unplayed`, `resolution`, `content_rating`,
+`progress`, and standalone `random` at their supported item levels. See the
+[sort reference](../files/builders/plex/sort-options.md#sorting-on-jellyfin-emby-and-silo)
+for aggregation rules and server differences. A YAML list supports multiple sort
+fields. Unknown values stay last, and sorting or shuffling runs before `limit`.

@@ -23,7 +23,8 @@ import requests
 
 from modules import util
 from modules.library import Library
-from modules.local_search import video_resolution
+from modules.local_search import episode_boolean_values, video_resolution
+from modules.local_sort import sort_items, sort_metadata, validate_sort
 from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, register_media_server
 from modules.native_metadata import NativeItemMetadata
 from modules.silo_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_details
@@ -1581,17 +1582,9 @@ class Silo(Library):
             predicate = self.validate_collection_search(definition)
             scope = {"episodes": "episode", "seasons": "season"}.get(definition.get("type") or "", definition.get("type"))
             level = scope if scope in ("episode", "season") else None
-            items = [item for item in self._local_search_items(builder_level=level, require_details=requires_details(definition)) if predicate(item)]
-            field, _, direction = definition.get("sort_by", "title.asc").rpartition(".")
-
-            def sort_value(item):
-                found = search_values(item, field)
-                return found[0] if found else None
-
-            known = [item for item in items if sort_value(item) is not None]
-            missing = [item for item in items if sort_value(item) is None]
-            known.sort(key=lambda item: float(cast("str | int | float", sort_value(item))) if FIELD_TYPES.get(field) == "number" else str(sort_value(item)).casefold(), reverse=direction == "desc")
-            return (known + missing)[: definition.get("limit")]
+            items = [item for item in self._local_search_items(builder_level=level, require_details=requires_details(sort_metadata(definition, "progress"))) if predicate(item)]
+            ordered = sort_items(items, definition.get("sort_by", "title.asc"), FIELD_TYPES, self._local_sort_values, self._filter_episode_children, lambda episode: self.episode_state_values(episode, "episode_unplayed"), "progress")
+            return ordered[: definition.get("limit")]
         if isinstance(uri_args, dict) and "silo_local_search" in uri_args:
             predicate = compile_selector(uri_args["silo_local_search"], country_names=self._country_names())
             return [item for item in self._local_search_items(require_details=requires_details(uri_args["silo_local_search"])) if predicate(item)]
@@ -1599,6 +1592,15 @@ class Silo(Library):
         if not isinstance(uri_args, (dict, list)):
             raise Failed(f"Silo Error: Plex smart filter URIs are not Silo query documents ({status.detail})")
         return [SiloItem(card, self) for card in self.client.query(self.library_id, uri_args)]
+
+    def _local_sort_values(self, item, field, load=False):
+        found = search_values(item, field)
+        loaded = vars(self).setdefault("_sort_details_loaded", set())
+        if load and not found and item.content_id not in loaded:
+            self.reload(item)
+            loaded.add(item.content_id)
+            found = search_values(item, field)
+        return found
 
     def build_local_search(self, definition):
         if isinstance(definition, dict) and "local_collection_search" in definition:
@@ -1623,9 +1625,8 @@ class Silo(Library):
         scope = definition.get("type")
         if scope and scope not in (("movie", "movies") if self.is_movie else ("series", "show", "shows", "episode", "episodes", "season", "seasons")):
             raise BuilderValidationError(f"Silo Error: Search type {scope} does not match this library")
-        field, _, order = str(definition.get("sort_by", "title.asc")).rpartition(".")
-        if field not in SORT_FIELDS or order not in ("asc", "desc"):
-            raise BuilderValidationError("Silo Error: Unsupported local search sort_by")
+        level = {"episodes": "episode", "seasons": "season", "shows": "show", "series": "show", "movies": "movie"}.get(scope, scope) if scope else "movie" if self.is_movie else "show"
+        validate_sort(definition.get("sort_by", "title.asc"), SORT_FIELDS, level, "Silo")
         if "limit" in definition and (isinstance(definition["limit"], bool) or not isinstance(definition["limit"], int) or definition["limit"] <= 0):
             raise BuilderValidationError("Silo Error: Search limit must be a positive integer")
         return compile_selector({key: value for key, value in definition.items() if key in ("all", "any")}, country_names=self._country_names())
@@ -1642,6 +1643,39 @@ class Silo(Library):
             return value
         compile_selector({name: value})
         return value
+
+    def _filter_episode_children(self, item):
+        if "_episode_state_index" not in vars(self):
+            episodes = self.get_all(builder_level="episode", ignore_schedule_scope=True)
+            index = {}
+            for episode in episodes:
+                series = episode.data.get("series_id")
+                if series is not None:
+                    index.setdefault((str(series), None), []).append(episode)
+                    index.setdefault((str(series), episode.seasonNumber), []).append(episode)
+            self._episode_state_index = index if all(episode.data.get("series_id") is not None for episode in episodes) else None
+        index = self._episode_state_index
+        if index is not None:
+            series = item.data.get("series_id") if item.type == "season" else item.content_id
+            return index.get((str(series), item.seasonNumber if item.type == "season" else None), [])
+        seasons = [item] if item.type == "season" else self.cached_item_subitems(item, "seasons")
+        return [episode for season in seasons for episode in self.cached_item_subitems(season, "episodes")]
+
+    def episode_state_values(self, item, field):
+        episodes = [item] if item.type == "episode" else self._filter_episode_children(item)
+        native_field = {"unplayed_episodes": "watched", "episode_unplayed": "watched", "episode_progress": "is_in_progress", "episode_unmatched": "unmatched"}[field]
+        samples = []
+        loaded = vars(self).setdefault("_episode_state_details", set())
+        for episode in episodes:
+            sample = search_values(episode, native_field)
+            if not sample and episode.content_id not in loaded:
+                self.reload(episode)
+                loaded.add(episode.content_id)
+                sample = search_values(episode, native_field)
+            if native_field == "watched":
+                sample = [not value for value in sample if isinstance(value, bool)]
+            samples.append(sample)
+        return episode_boolean_values(samples, aggregate=field == "unplayed_episodes")
 
     def episode_air_dates(self, item):
         if "_episode_air_date_index" not in self.__dict__:
@@ -1684,7 +1718,14 @@ class Silo(Library):
     def get_rating_keys(self, method, data, is_playlist=False, target_keys=None):
         if method == f"{self.server.type_name}_all":
             method = "library_all"
-        if method == "library_search":
+        if method == "server_watchlist":
+            if not (self.is_movie or self.is_show):
+                raise BuilderValidationError("Silo Error: server_watchlist requires a movie or show library")
+            if data not in ("title.asc", "title.desc", "release.asc", "release.desc", "critic_rating.asc", "critic_rating.desc"):
+                raise BuilderValidationError("Silo Error: server_watchlist supports title, release, or critic_rating sorting; watchlist-added dates are unavailable")
+            built = self.build_native_filter({"all": {"in_watchlist": True}, "sort_by": data})
+            items = self.fetchItems(built[2])
+        elif method == "library_search":
             items = self.fetchItems(data[2])
         elif method == "library_all":
             if data not in ("movie", "show", "item", "season", "episode") or data in ("season", "episode") and not self.is_show:
@@ -1693,6 +1734,17 @@ class Silo(Library):
                 items = self.get_all(builder_level=data if data in ("season", "episode") else None, target_keys=target_keys)
             else:
                 items = self.get_all(builder_level=data) if data in ("season", "episode") else self.get_all()
+        elif method == "library_pilots":
+            if not self.is_show:
+                raise BuilderValidationError("Silo Error: library_pilots requires a show library")
+            items = []
+            for show in self.get_all(target_keys=target_keys):
+                season = next((candidate for candidate in self.cached_item_subitems(show, "seasons") if str(candidate.data.get("season_number")) == "1"), None)
+                episode = next((candidate for candidate in self.cached_item_subitems(season, "episodes") if str(candidate.data.get("episode_number")) == "1"), None) if season else None
+                if episode:
+                    items.append(episode)
+                else:
+                    logger.warning(f"Silo Warning: {show.title} has no Season 1 Episode 1")
         else:
             raise BuilderValidationError(f"Silo Error: Builder {method} is not supported")
         return [(item.ratingKey, "ratingKey") for item in items if target_keys is None or item.ratingKey in target_keys]

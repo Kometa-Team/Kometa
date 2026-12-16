@@ -343,9 +343,9 @@
             "works_with_playlists_and_custom_sort": "No"
         },
         {
-            "builder": "plex_pilots",
-            "hyperlink": "https://wiki.kometa.team/files/builders/plex/pilots/",
-            "description": "Gets the first episode of every show in your library",
+            "builder": "library_pilots",
+            "hyperlink": "https://wiki.kometa.team/files/builders/plex/builders/#library-pilots",
+            "description": "Gets the first episode of every show in your server library",
             "works_with_movies": "No",
             "works_with_shows": "Yes",
             "works_with_playlists_and_custom_sort": "Yes"
@@ -367,9 +367,9 @@
             "works_with_playlists_and_custom_sort": "Yes"
         },
         {
-            "builder": "plex_watchlist",
-            "hyperlink": "https://wiki.kometa.team/files/builders/plex/watchlist/",
-            "description": "Gets every movie/show in your Watchlist.",
+            "builder": "server_watchlist",
+            "hyperlink": "https://wiki.kometa.team/files/builders/plex/builders/#server-watchlist",
+            "description": "Gets the native server watchlist on Plex or Silo.",
             "works_with_movies": "Yes",
             "works_with_shows": "Yes",
             "works_with_playlists_and_custom_sort": "Yes"

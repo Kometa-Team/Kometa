@@ -1,35 +1,41 @@
-# Plex Builders
+# Server builders
 
-Build collections from items already in your Plex library. Use a
-[smart filter](smart-filter.md) for rules Plex maintains automatically, or a manual
-builder when Kometa should select the members on each run.
+Build collections from items in your media server library. Use a
+[smart filter](smart-filter.md) for rule-based membership, or a manual builder
+when Kometa should select the members on each run. Depending on the server and
+supported rules, smart-filter results may be evaluated by the server or by Kometa.
 
 ## Understanding smart vs manual collections
 
 | Behaviour | Smart collection | Manual collection |
 |:----------|:-----------------|:------------------|
-| Membership updates | Plex reevaluates rules as library data changes | Kometa updates membership when it runs; items can also be edited manually |
-| Selection | Plex's available filters | Library items selected by builders and filters |
-| Typical use | Live rules, such as highly rated thrillers | Specific IDs, curated lists, or external sources |
+| Membership updates | The server reevaluates native rules as library data changes; Kometa reevaluates supported local rules when it runs | Kometa updates membership when it runs; items can also be edited manually |
+| Selection | Server-native or Kometa-evaluated filter rules | Library items selected by builders and filters |
+| Typical use | Rules, such as highly rated thrillers | Specific IDs, curated lists, or external sources |
 | Editing | Change the filter rules | Change items or the configuration selecting them |
-| Plex icon | Gear icon | Standard collection |
+| Display | Server-specific; Plex uses a gear icon | Standard collection |
 
-Smart collections are usually lighter and faster when all criteria live in Plex.
+Smart collections are usually lighter and faster when all criteria can be
+evaluated natively by the media server.
 [Smart label collections](../../settings.md#smart-label-definitions) are an
 exception to this simple distinction.
 
 ## Choose a builder {#plex-builder-types}
 
-| Builder | Selects | Supports | Playlists / custom sort |
-|:--------|:--------|:---------|:-----------------------|
-| [`smart_filter`](smart-filter.md) | A live Plex filter | Movies, shows, music | Custom sort; music smart playlists only |
-| [`library_search`](search.md) | Search results when Kometa runs | See search attributes for library support | Yes |
-| [`library_all`](#library-all) | Every library item | Movies, shows | No |
-| [`plex_id`](#plex-id) | Plex metadata IDs or GUIDs | Movies, shows | No |
-| [`plex_rating_key`](#plex-rating-key) | Server-local rating keys | Movies, shows | No |
-| [`plex_watchlist`](#plex-watchlist) | Watchlist items | Movies, shows | Yes |
-| [`plex_pilots`](#plex-pilots) | First episode of each show | Shows, episode level | Yes |
-| [`plex_collectionless`](#plex-collectionless) | Items outside the considered collections | Movies, shows | No |
+The server icons show where each builder is supported. Select an icon to open
+that server's collection or search documentation; no icon means unsupported.
+Fields, media levels and sorting can still differ by server.
+
+| Builder | Selects | Supports | Playlists / custom sort | Servers |
+|:--------|:--------|:---------|:-----------------------|:-------:|
+| [`smart_filter`](smart-filter.md) | Items matching supported filter rules | Movies, shows, music | Custom sort; music smart playlists only | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](smart-filter.md "Plex collection docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_collections.md#smart-collections-update-when-kometa-runs "Jellyfin collection docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/jellyfin_collections.md#smart-collections-update-when-kometa-runs "Emby collection docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_collections.md#manual-and-smart-collections "Silo collection docs") |
+| [`library_search`](search.md) | Search results when Kometa runs | See search attributes for library support | Yes | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search docs") |
+| [`library_all`](#library-all) | Every library item | Movies, shows | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#library-all "Plex builder docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_collections.md "Jellyfin collection docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby collection docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_collections.md#manual-and-smart-collections "Silo collection docs") |
+| [`plex_id`](#plex-id) | Plex metadata IDs or GUIDs | Movies, shows | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-id "Plex builder docs") |
+| [`plex_rating_key`](#plex-rating-key) | Server-local rating keys | Movies, shows | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-rating-key "Plex builder docs") |
+| [`server_watchlist`](#server-watchlist) | Watchlist items | Movies, shows | Yes | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#server-watchlist "Plex watchlist docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](#server-watchlist "Silo watchlist docs") |
+| [`library_pilots`](#library-pilots) | First episode of each show | Shows, episode level | Yes | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#library-pilots "Plex builder docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#versions-episodes-and-seasons "Jellyfin episode docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby collection docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_collections.md#manual-and-smart-collections "Silo collection docs") |
+| [`plex_collectionless`](#plex-collectionless) | Items outside the considered collections | Movies, shows | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-collectionless "Plex builder docs") |
 
 ## Builder attributes
 
@@ -68,7 +74,7 @@ file uses one.
 
 Selects items whose user rating is at least 9. `true` is an unquoted boolean and
 `9` is an inclusive numeric threshold. These are Kometa filters, rather than a
-live Plex smart filter.
+server-maintained smart-filter rules.
 
 ```yaml
 collections:
@@ -117,27 +123,41 @@ collections:
       - 456
 ```
 
-## Pilot episodes {#plex-pilots}
+<span id="plex-pilots"></span>
+
+## Pilot episodes {#library-pilots}
 
 !!! important "Episode level required"
 
-    `plex_pilots` requires `builder_level: episode` and a show library.
+    `library_pilots` requires `builder_level: episode` and a show library. The deprecated
+    `plex_pilots` name remains available as an alias.
 
 <span id="example-plex-pilots-builders"></span>
 
-Selects the first episode of every show. `true` enables the builder; the
+Selects Season 1, Episode 1 from every show with a pilot episode, using the
+media server's native episode identifiers. `true` enables the builder; the
 collection contains episodes rather than complete shows.
 
 ```yaml
 collections:
   Pilots:
     builder_level: episode
-    plex_pilots: true
+    library_pilots: true
 ```
 
-## Watchlist {#plex-watchlist}
+<span id="plex-watchlist"></span>
 
-`plex_watchlist` takes a sort string, defaulting to `added.asc`.
+## Watchlist {#server-watchlist}
+
+`server_watchlist` selects the configured server user's native watchlist. On Plex,
+it uses the Plex account watchlist, including titles outside the library. On Silo,
+it selects watchlisted movies or shows in the configured library. Jellyfin and Emby
+are unsupported and report an error; favorites are not treated as watchlists.
+
+It takes a sort string, defaulting to `added.asc` for invalid values, as with
+`plex_watchlist`, which remains available for Plex. Silo supports `title`, `release`,
+and `critic_rating` in either direction. Silo does not expose watchlist-added dates,
+so `added.asc` and `added.desc` report an error there; choose an explicit supported sort.
 
 ### Watchlist sort options {#watchlist-sort-options}
 
@@ -152,7 +172,7 @@ that order; synchronization aligns membership on Kometa runs.
 ```yaml
 collections:
   My Watchlist:
-    plex_watchlist: critic_rating.desc
+    server_watchlist: critic_rating.desc
     collection_order: custom
     sync_mode: sync
 ```
@@ -163,10 +183,10 @@ Selects items not in a collection, ignoring collections named by your exclusions
 **At least one exclusion is required.** This is not needed with
 [smart label collections](../../settings.md#smart-label-definitions).
 
-| Attribute | Value | Ignores when checking membership |
-|:----------|:------|:--------------------------------|
-| `exclude` | Collection title or YAML list | Named collections |
-| `exclude_prefix` | Prefix or YAML list | Titles or sort titles starting with a prefix |
+| Attribute | Value | Ignores when checking membership | Servers |
+|:----------|:------|:--------------------------------|:-------:|
+| `exclude` | Collection title or YAML list | Named collections | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-collectionless "Plex builder docs") |
+| `exclude_prefix` | Prefix or YAML list | Titles or sort titles starting with a prefix | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-collectionless "Plex builder docs") |
 
 This can help when overlapping collection display modes expose or hide items
 unexpectedly. A broad Marvel Cinematic Universe collection can conflict with a

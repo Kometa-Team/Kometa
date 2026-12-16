@@ -1,13 +1,22 @@
-# Plex Smart Filters
+# Smart Filters
 
-Use `smart_filter` to create a collection whose rules Plex reevaluates as library
-data changes. New matching items do not need another Kometa run to join.
-Use [Library Search](search.md) for a manual collection updated on Kometa runs.
+Use `smart_filter` to define collection membership with filter rules. How those
+rules are evaluated depends on the media server:
+
+| Server | How membership updates |
+|:-------|:-----------------------|
+| Plex | Native smart collections reevaluate rules as library data changes, without another Kometa run. |
+| Silo | Supported rules use native smart collections. Rules that require local evaluation produce an ordinary collection rebuilt on Kometa runs. See [Silo filtering](../../../config/silo_filtering.md#smart-collections-and-local-filtering). |
+| Jellyfin / Emby | Supported rules produce an ordinary collection rebuilt on Kometa runs. See [Jellyfin and Emby filtering](../../../config/jellyfin_filtering.md). |
+
+Use [Library Search](search.md) to explicitly select a manual collection updated
+on Kometa runs. Available fields and modifiers vary by server; check the server
+icons in the search options below.
 
 !!! important "Music smart playlists"
 
-    Under `music_playlists`, `smart_filter` creates a smart playlist within a
-    Music library. It is not supported in regular cross-library Playlist Files.
+    On Plex, under `music_playlists`, `smart_filter` creates a smart playlist within
+    a Music library. It is not supported in regular cross-library Playlist Files.
     Music smart playlists always contain tracks, even when filtering artist-
     or album-level fields.
 
@@ -23,7 +32,7 @@ Nest these groups for complex rules; use a YAML list if a group name must appear
 more than once at the same level. See [query structure](search.md#query-structure)
 for the shared syntax and [TMDb people](search.md#tmdb-people) for person-ID resolution.
 
-### Plex builder attributes
+### Builder attributes
 
 Query options sit outside the `all` / `any` group:
 
@@ -35,14 +44,15 @@ Query options sit outside the `all` / `any` group:
 
 For collections of seasons, episodes, albums, or tracks, set
 [builder_level](../../settings.md#builder-level) to the required level.
-Smart filters suit membership criteria available entirely within Plex.
+Smart filters suit membership criteria available in your server's metadata.
 
 ## Examples {#example-smart-filter-builders}
 
 === "AND / OR"
 
     The first collection requires both Dave Chappelle and Comedy; the second
-    accepts either. Plex reevaluates these rules as library metadata changes.
+    accepts either. Native smart collections reevaluate these rules as library
+    metadata changes; locally evaluated collections update on Kometa runs.
 
     ```yaml
     collections:
@@ -63,7 +73,8 @@ Smart filters suit membership criteria available entirely within Plex.
 
     Includes unplayed movies released after January 1, 2020. The date uses
     `MM/DD/YYYY`; `true` is an unquoted boolean. Changes to play state can change
-    membership without a Kometa run.
+    membership without a Kometa run on a native smart collection. Check server
+    support for each field below.
 
     ```yaml
     collections:

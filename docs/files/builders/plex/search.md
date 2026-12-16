@@ -1,8 +1,8 @@
 # Library Search
 
 Use `library_search` to select existing library items when Kometa runs. For
-Plex-maintained membership that updates as library data changes, use
-[Smart Filters](smart-filter.md).
+rule-based membership, use [Smart Filters](smart-filter.md); server behavior and
+supported rules vary.
 
 `library_search` was called `plex_search`. The old name still works but is
 deprecated: Kometa logs a warning the first time each file uses it.
@@ -28,7 +28,7 @@ level, use a YAML list of groups rather than duplicate dictionary keys.
     seasons, episodes, albums, or tracks. Filter and sort availability depends
     on the library and selected level; see the references below.
 
-## Plex builder attributes
+## Query options
 
 These options also apply to `smart_filter`:
 
@@ -160,8 +160,9 @@ collections:
 
 ## Building and checking a query
 
-Use Plex's Advanced Filters UI to check the rules you want to reproduce. For
-help, share filter settings in [Discussions](https://github.com/Kometa-Team/Kometa/discussions)
+Use your media server's search or filtering interface to inspect the fields and
+values it exposes; names and behavior can differ between servers. For help,
+share filter settings in [Discussions](https://github.com/Kometa-Team/Kometa/discussions)
 or [Discord](https://kometa.wiki/en/latest/discord/).
 
 {%

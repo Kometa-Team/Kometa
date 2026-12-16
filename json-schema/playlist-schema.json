@@ -124,6 +124,10 @@
                 "silo_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
                 "library_search": { "$ref": "#/definitions/plex-filter-block", "description": "Select items in the playlist's libraries with all/any conditions, sort_by and limit." },
                 "plex_search": { "$ref": "#/definitions/plex-filter-block", "deprecated": true, "description": "Deprecated: use library_search." },
+                "server_watchlist": {
+                    "type": "string",
+                    "enum": ["title.asc","title.desc","release.asc","release.desc","critic_rating.asc","critic_rating.desc","added.asc","added.desc"]
+                },
                 "plex_watchlist": {
                     "type": "string",
                     "enum": ["title.asc","title.desc","release.asc","release.desc","critic_rating.asc","critic_rating.desc","added.asc","added.desc"]
