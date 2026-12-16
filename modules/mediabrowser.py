@@ -25,7 +25,8 @@ import requests
 
 from modules import util
 from modules.library import Library
-from modules.local_search import video_resolution
+from modules.local_search import episode_boolean_values, video_resolution
+from modules.local_sort import sort_items, sort_metadata, validate_sort
 from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, register_media_server
 from modules.mediabrowser_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_media
 from modules.mediabrowser_search import values as search_values
@@ -1475,22 +1476,14 @@ class MediaBrowser(Library):
             items = [
                 item
                 for item in self._local_search_items(
-                    builder_level=builder_level, require_media=self._search_requires_media(definition), require_sources=self._search_requires_sources(definition), require_collections=self._search_requires_collections(definition)
+                    builder_level=builder_level,
+                    require_media=self._search_requires_media(definition),
+                    require_sources=self._search_requires_sources(sort_metadata(definition, "position_seconds")),
+                    require_collections=self._search_requires_collections(definition),
                 )
                 if predicate(self._search_metadata(item))
             ]
-            field, _, order = definition.get("sort_by", "title.asc").rpartition(".")
-
-            def sort_value(item):
-                if field == "title":
-                    return item.data.get("ForcedSortName") or item.data.get("SortName") or item.title
-                found = search_values(self._search_metadata(item), field)
-                return found[0] if found else None
-
-            known = [item for item in items if sort_value(item) is not None]
-            missing = [item for item in items if sort_value(item) is None]
-            known.sort(key=lambda item: float(cast("str | int | float", sort_value(item))) if FIELD_TYPES.get(field) == "number" else str(sort_value(item)).casefold(), reverse=order == "desc")
-            ordered = known + missing
+            ordered = sort_items(items, definition.get("sort_by", "title.asc"), FIELD_TYPES, self._local_sort_values, self._filter_episode_children, lambda episode: self.episode_state_values(episode, "episode_unplayed"), "position_seconds")
             if uri_args.get("parent_level") == "show":
                 shows = {str(show.ratingKey): show for show in self.get_all()}
                 parents = {}
@@ -1514,6 +1507,17 @@ class MediaBrowser(Library):
         self.require(Capability.PARSE_SMART_FILTER)
         return []
 
+    def _local_sort_values(self, item, field, load=False):
+        if field == "title":
+            return [item.data.get("ForcedSortName") or item.data.get("SortName") or item.title]
+        found = search_values(self._search_metadata(item), field)
+        loaded = vars(self).setdefault("_sort_details_loaded", set())
+        if load and not found and item.ratingKey not in loaded:
+            item.apply(self._item_detail(item.ratingKey))
+            loaded.add(item.ratingKey)
+            found = search_values(self._search_metadata(item), field)
+        return found
+
     def build_local_search(self, definition):
         if isinstance(definition, dict) and "local_collection_search" in definition:
             self.validate_collection_search(definition["local_collection_search"])
@@ -1532,15 +1536,15 @@ class MediaBrowser(Library):
         scope = definition.get("type")
         if scope and scope not in (("movie", "movies") if self.is_movie else ("show", "shows", "series", "episode", "episodes", "season", "seasons")):
             raise Failed(f"{self.server.type_label} Error: smart_filter type {scope} is not supported for this library")
-        if definition.get("sort_by", "title.asc") not in [f"{field}.{order}" for field in SORT_FIELDS for order in ("asc", "desc")]:
-            raise Failed(f"{self.server.type_label} Error: Unsupported smart_filter sort_by")
+        level = {"episodes": "episode", "seasons": "season", "shows": "show", "series": "show", "movies": "movie"}.get(scope, scope) if scope else "movie" if self.is_movie else "show"
+        validate_sort(definition.get("sort_by", "title.asc"), SORT_FIELDS, level, self.server.type_label)
         if "limit" in definition and (isinstance(definition["limit"], bool) or not isinstance(definition["limit"], int) or definition["limit"] <= 0):
             raise Failed(f"{self.server.type_label} Error: smart_filter limit must be a positive integer")
         return compile_selector({key: value for key, value in definition.items() if key in ("all", "any")}, self.server.type_label)
 
     @staticmethod
     def _search_requires_media(definition):
-        return requires_media(definition)
+        return requires_media(definition) or (isinstance(definition, dict) and requires_media(sort_metadata(definition, "position_seconds")))
 
     @staticmethod
     def _search_requires_sources(definition):
@@ -1647,16 +1651,29 @@ class MediaBrowser(Library):
 
     def get_rating_keys(self, method, data, is_playlist=False, target_keys=None):
         if method == f"{self.server.type_name}_all":
-            method = "plex_all"
-        if method == "plex_search":
+            method = "library_all"
+        if method == "server_watchlist":
+            raise Failed(f"{self.server.type_label} Error: server_watchlist is unsupported; this server has no native watchlist API")
+        if method == "library_search":
             items = self.fetchItems(data[2])
-        elif method == "plex_all":
+        elif method == "library_all":
             if data not in ("movie", "show", "item", "season", "episode") or data in ("season", "episode") and not self.is_show:
-                raise Failed(f"{self.server.type_label} Error: Local builder plex_all level {data} is not supported for this library")
+                raise Failed(f"{self.server.type_label} Error: Local builder library_all level {data} is not supported for this library")
             if target_keys is not None:
                 items = self.get_all(builder_level=data if data in ("season", "episode") else None, target_keys=target_keys)
             else:
                 items = self.get_all(builder_level=data) if data in ("season", "episode") else self.get_all()
+        elif method == "library_pilots":
+            if not self.is_show:
+                raise Failed(f"{self.server.type_label} Error: library_pilots requires a show library")
+            items = []
+            for show in self.get_all(target_keys=target_keys):
+                season = next((candidate for candidate in self.cached_item_subitems(show, "seasons") if str(candidate.data.get("IndexNumber")) == "1"), None)
+                episode = next((candidate for candidate in self.cached_item_subitems(season, "episodes") if str(candidate.data.get("IndexNumber")) == "1"), None) if season else None
+                if episode:
+                    items.append(episode)
+                else:
+                    logger.warning(f"{self.server.type_label} Warning: {show.title} has no Season 1 Episode 1")
         else:
             raise Failed(f"{self.server.type_label} Error: Unsupported local builder: {method}")
         return [(item.ratingKey, "ratingKey") for item in items if target_keys is None or item.ratingKey in target_keys]
@@ -1710,6 +1727,20 @@ class MediaBrowser(Library):
         else:
             compile_selector({name: value})
         return value
+
+    def episode_state_values(self, item, field):
+        episodes = [item] if item.type == "episode" else self._filter_episode_children(item)
+        native_field = {"unplayed_episodes": "unplayed", "episode_unplayed": "unplayed", "episode_progress": "progress", "episode_unmatched": "unmatched"}[field]
+        samples = []
+        loaded = vars(self).setdefault("_episode_state_details", set())
+        for episode in episodes:
+            sample = search_values(self._search_metadata(episode), native_field)
+            if not sample and episode.ratingKey not in loaded:
+                episode.apply(self._item_detail(episode.ratingKey))
+                loaded.add(episode.ratingKey)
+                sample = search_values(self._search_metadata(episode), native_field)
+            samples.append(sample)
+        return episode_boolean_values(samples, aggregate=field == "unplayed_episodes")
 
     def episode_duplicate_values(self, item):
         episodes = [item] if item.type == "episode" else self._filter_episode_children(item) if item.type in ("show", "season") else []

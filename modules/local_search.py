@@ -33,6 +33,23 @@ FIELDS = {
 }
 
 
+SHOW_BOOLEAN_FIELDS = {"unplayed_episodes", "episode_unplayed", "episode_progress", "episode_unmatched", "show_unmatched"}
+
+
+def episode_boolean_values(samples, aggregate=False):
+    """Keep existential episode tests separate from the show's unplayed flag.
+
+    Unknown episode state cannot prove that every episode has been played.
+    """
+    samples = [[value for value in sample if isinstance(value, bool)] for sample in samples]
+    known = [value for sample in samples for value in sample]
+    if not aggregate:
+        return known
+    if any(known):
+        return [True]
+    return [] if any(not sample for sample in samples) else [False]
+
+
 def video_resolution(width, height):
     """Classify video dimensions, allowing cropped HD without widening SD."""
     width, height = width or 0, height or 0

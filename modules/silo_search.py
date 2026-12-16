@@ -8,6 +8,7 @@ import math
 from datetime import datetime, timezone
 
 from modules.language_codes import normalize_language
+from modules.local_search import SHOW_BOOLEAN_FIELDS
 from modules.local_search import compile_selector as compile_local_selector
 from modules.local_search import values as common_values
 
@@ -73,6 +74,7 @@ TRACK_FIELDS = {
     "video_range": ("video_tracks", "video_range_type"),
 }
 BOOLEAN_FIELDS = {"duplicate", "hdr", "has_dolby_vision", "hdr10plus", "atmos", "interlaced", "has_edition", "unmatched", "watched", "is_favorite", "in_watchlist", "not_interested", "is_in_progress"}
+BOOLEAN_FIELDS |= SHOW_BOOLEAN_FIELDS
 FIELD_TYPES = {
     **dict.fromkeys(TEXT_FIELDS, "text"),
     **dict.fromkeys(TAG_FIELDS, "tags"),
@@ -126,6 +128,7 @@ DETAIL_FIELDS = (
     }
 )
 DETAIL_FIELDS |= {"original_title", "sort_title", "tagline", "first_episode_aired", "last_played", "user_rating", "seasons", "episodes", "season_number", "episode_number", "position_seconds", "critic_rating", "audience_rating"}
+DETAIL_FIELDS -= SHOW_BOOLEAN_FIELDS
 DETAIL_FIELDS -= {"unmatched", "watched", "is_favorite", "in_watchlist", "not_interested"}
 
 
@@ -174,6 +177,13 @@ def _rating(data, field):
 
 
 def values(item, field):
+    if field in SHOW_BOOLEAN_FIELDS:
+        original = item
+        if field == "show_unmatched":
+            return values(item, "unmatched") if original.type == "show" else []
+        if original.type not in ("show", "season", "episode"):
+            return []
+        return original.library.episode_state_values(original, field)
     data = item.data
     versions = data.get("versions") or []
     if getattr(item, "type", None) in ("show", "season") and not versions and field in {"resolution", "hdr", "has_dolby_vision", "filepath", "audio_language", "subtitle_language"}:

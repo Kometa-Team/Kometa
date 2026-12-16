@@ -595,6 +595,10 @@
   hyphens: none;
 }
 
+.md-typeset table td:has(img[alt$=" supported"]) {
+  white-space: nowrap;
+}
+
 /* Make content-tab controls visibly separate while keeping native behavior. */
 .md-typeset .tabbed-set {
   width: 100%;

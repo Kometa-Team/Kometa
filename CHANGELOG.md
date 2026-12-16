@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
+
+- Extend local search sorting on Jellyfin, Emby, and Silo with season/show ordering, last-viewed dates, episode added/release dates, unplayed episode counts, resolution, content ratings, progress, random order, and multiple sort fields. Unknown values stay last and sorting precedes limits.
+
+- Extend `unplayed_episodes`, `episode_unplayed`, `episode_progress`, `episode_unmatched`, and `show_unmatched` to Jellyfin, Emby, and Silo using native episode state and local evaluation.
+
+- Add `server_watchlist` for native Plex and Silo watchlists, with explicit unsupported errors on Jellyfin and Emby. Silo supports title, release, and critic rating sorts; watchlist-added dates are unavailable.
 - Add `server` as an image operation source for Plex, Silo, Jellyfin, and Emby, including supported season and episode artwork. Keep `plex` as an alias on every server type and resolve artwork from each server's image providers.
 - Add `tmdb` as a `mass_content_rating_update` source. It uses the TMDb certification for the TMDb `region` (`US` if not set), written as the media server stores it, for example `de/12` for Germany (`FSK-12` on Jellyfin and Emby). Combined with other sources, such as `[tmdb, mdb_commonsense]`, items without a TMDb certification keep using the next source. If TMDb is unavailable, the current rating is kept. Certifications are cached for the TMDb cache expiration.
 - Add Norwegian language ('no') to language overlay options, and clarification in tooltip about why it needs to be in quote marks
@@ -28,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added the `mdblist_userlist` builder, which collects movies or shows from your MDBList watchlist, watched history, collection, ratings, or dropped shows, sorted by date added, release, title, or rating. It replaces the removed `trakt_userlist` builder.
 - Added the `mdblist_list_details` builder, which works like `mdblist_list` and also uses the first list's MDBList description as the collection summary. It replaces the removed `trakt_list_details` builder.
 - Jellyfin collections now support `collection_order: custom` and `custom.desc`, so a collection built from a list, such as a chart or an MDBList list, keeps the list's order. Before, Kometa warned that custom ordering wasn't supported and kept the release-date or alphabetical order Jellyfin was set to. This needs Jellyfin 10.11.5 or later. Emby still doesn't support it.
+- Add the `library_all` and `library_search` builders, which select every item or search the library on any media server: Plex, Jellyfin, Emby or Silo. They replace `plex_all` and `plex_search`, and the shipped defaults now use them.
+- Add `library_pilots` to select Season 1, Episode 1 from each show on Plex, Jellyfin, Emby, and Silo. The old `plex_pilots` name remains as a deprecated alias.
+- Add linked server application icons to the `library_search` field tables, sort options, and server builder tables; generalize the server builder reference.
 
 ### Changed
 
@@ -40,6 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `<<title>>` in a collection's `sort_title` now moves a leading `The`, `A` or `An` to the end, as intended: `The Lord of the Rings` sorts as `Lord of the Rings, The`. The check never matched before, so the article stayed at the front. Default collections whose names start with an article use `<<title>>` in their sort title, so they will be re-sorted on the next run. #3955
 - A Jellyfin, Emby, or Silo server that redirects a request to another host, port, or scheme no longer receives `token` on the redirected request. Kometa logs one warning with the address to use as `url`, without the path of the request that was redirected.
 - On Jellyfin and Emby, a newly created collection is added to the collection list Kometa already holds, instead of Kometa reloading every collection and its item count. On servers with many collections this saved up to a minute for each new collection, so runs that create many collections, such as a first run, finish much sooner.
+
+### Deprecated
+
+- `plex_all`, `plex_search`, `jellyfin_all`, `emby_all` and `silo_all` are deprecated in favor of `library_all` and `library_search`. They still work. Kometa logs a warning the first time each file uses one, and using an old name together with its new name in one definition is an error.
+- `plex_pilots` is deprecated in favor of `library_pilots`. It still works on Plex, and Kometa logs a warning when a definition uses it.
 
 ### Fixed
 - Resolve FlickList list URLs from the list's web page when the public user-list API omits the list, as a temporary workaround for lists that are accessible by ID but missing from that endpoint.

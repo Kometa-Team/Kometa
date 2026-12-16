@@ -4,7 +4,7 @@ hide:
 ---
 # Collection Files
 
-Builders select the items used by collections, overlays, and playlists. Combine them with [filters](filters.md) to narrow the results. Start with [Plex builders](builders/plex/builders.md), [TMDb builders](builders/tmdb/builders.md), or [IMDb builders](builders/imdb/builders.md).
+Builders select the items used by collections, overlays, and playlists. Combine them with [filters](filters.md) to narrow the results. Start with [server builders](builders/plex/builders.md), [TMDb builders](builders/tmdb/builders.md), or [IMDb builders](builders/imdb/builders.md).
 
 Collection Files holds information on how Kometa should create collections. There are a large number of 
 builders available to build collections,

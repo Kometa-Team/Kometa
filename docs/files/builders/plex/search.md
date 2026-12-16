@@ -1,8 +1,11 @@
-# Plex Search
+# Library Search
 
-Use `plex_search` to select existing library items when Kometa runs. For
-Plex-maintained membership that updates as library data changes, use
-[Smart Filters](smart-filter.md).
+Use `library_search` to select existing library items when Kometa runs. For
+rule-based membership, use [Smart Filters](smart-filter.md); server behavior and
+supported rules vary.
+
+`library_search` was called `plex_search`. The old name still works but is
+deprecated: Kometa logs a warning the first time each file uses it.
 
 ## Query structure
 
@@ -25,7 +28,7 @@ level, use a YAML list of groups rather than duplicate dictionary keys.
     seasons, episodes, albums, or tracks. Filter and sort availability depends
     on the library and selected level; see the references below.
 
-## Plex builder attributes
+## Query options
 
 These options also apply to `smart_filter`:
 
@@ -50,13 +53,13 @@ and `sync_mode: sync` to synchronize membership on Kometa runs.
     ```yaml
     collections:
       Dave Chappelle Comedy:
-        plex_search:
+        library_search:
           all:
             actor: Dave Chappelle
             genre: Comedy
 
       Dave Chappelle or Comedy:
-        plex_search:
+        library_search:
           any:
             actor: Dave Chappelle
             genre: Comedy
@@ -70,7 +73,7 @@ and `sync_mode: sync` to synchronize membership on Kometa runs.
     ```yaml
     collections:
       Recent Action or Comedy:
-        plex_search:
+        library_search:
           all:
             year.gte: 2020
             any:
@@ -89,7 +92,7 @@ and `sync_mode: sync` to synchronize membership on Kometa runs.
       Highly Rated HDR Movies:
         collection_order: custom
         sync_mode: sync
-        plex_search:
+        library_search:
           all:
             hdr: true
             audience_rating.gte: 7.5
@@ -106,7 +109,7 @@ and `sync_mode: sync` to synchronize membership on Kometa runs.
     collections:
       Best Recent Movies by Year:
         collection_order: custom
-        plex_search:
+        library_search:
           all:
             year.gte: 2010
           sort_by:
@@ -126,7 +129,7 @@ and `sync_mode: sync` to synchronize membership on Kometa runs.
       Top 100 Simpsons Episodes:
         collection_order: custom
         builder_level: episode
-        plex_search:
+        library_search:
           type: episode
           sort_by: audience_rating.desc
           limit: 100
@@ -147,7 +150,7 @@ person ID; `tmdb` requests name resolution.
 collections:
   Quentin Tarantino:
     tmdb_person: 138
-    plex_search:
+    library_search:
       any:
         actor: tmdb
         director: tmdb
@@ -157,8 +160,9 @@ collections:
 
 ## Building and checking a query
 
-Use Plex's Advanced Filters UI to check the rules you want to reproduce. For
-help, share filter settings in [Discussions](https://github.com/Kometa-Team/Kometa/discussions)
+Use your media server's search or filtering interface to inspect the fields and
+values it exposes; names and behavior can differ between servers. For help,
+share filter settings in [Discussions](https://github.com/Kometa-Team/Kometa/discussions)
 or [Discord](https://kometa.wiki/en/latest/discord/).
 
 {%

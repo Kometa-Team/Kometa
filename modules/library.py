@@ -111,6 +111,7 @@ class Library(ABC):
         self.show_missing_episode_assets = params["show_missing_episode_assets"]
         self.show_asset_not_needed = params["show_asset_not_needed"]
         self.sync_mode = params["sync_mode"]
+        self.allow_smart_fallback = params.get("allow_smart_fallback", True)
         self.default_collection_order = params["default_collection_order"]
         self.minimum_items = params["minimum_items"]
         self.item_refresh_delay = params["item_refresh_delay"]

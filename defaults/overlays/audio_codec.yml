@@ -94,7 +94,7 @@ templates:
           - key: opus
             value: '(?i)\b(?<!-)OPUS(\b|\d)'
     ignore_blank_results: true
-    plex_all: true
+    library_all: true
     filters:
       - audio_track_title.regex: <<regex_<<key>>>>
       - filepath.regex: <<regex_<<key>>>>
