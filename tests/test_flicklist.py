@@ -35,7 +35,7 @@ def test_validate_lists_resolves_user_url_through_paginated_public_lists(path):
 
 @pytest.mark.parametrize("response", [FakeResponse(json_data=[]), FakeResponse(status_code=404)])
 def test_validate_lists_reports_missing_user_list(response):
-    flicklist = make_flicklist([response])
+    flicklist = make_flicklist([response, FakeResponse(status_code=404)])
     with pytest.raises(Failed, match="List missing not found for user Furglitch"):
         flicklist.validate_lists("Collection", "https://flicklist.tv/u/Furglitch/lists/missing")
 
@@ -44,6 +44,33 @@ def test_validate_lists_preserves_numeric_ids_and_legacy_urls():
     flicklist = make_flicklist([])
     assert flicklist.validate_lists("Collection", [4821, "9310", "https://flicklist.tv/list/123/"]) == [4821, 9310, 123]
     assert flicklist.requests.gets == []
+
+
+@pytest.mark.parametrize("api_lists", [[], [{"id": 1, "slug": "other"}]])
+def test_validate_lists_falls_back_to_page_source(api_lists):
+    page = '<script>data:{list:{description:"Contains } and ,id:999",id:3885,is_ranked:true,slug:"christmas"},items:[{id:99}]}</script>'
+    flicklist = make_flicklist([FakeResponse(json_data=api_lists), FakeResponse(text=page)])
+    assert flicklist.validate_lists("Collection", "https://flicklist.tv/u/example/lists/christmas?sort=rank") == [3885]
+    url, headers, _ = flicklist.requests.gets[1]
+    assert url == "https://flicklist.tv/u/example/lists/christmas"
+    assert "Authorization" not in headers
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        '<script>data:{list:{id:1,slug:"other"},items:[{id:3885,slug:"christmas"}]}</script>',
+        '<p>list:{id:3885,slug:"christmas"}</p>',
+        '<script>data:{list:{slug:"christmas"}}</script>',
+        '<script>data:{list:{id:"3885",slug:"christmas"}}</script>',
+        "<html>Page format changed</html>",
+        "",
+    ],
+)
+def test_validate_lists_page_fallback_rejects_unrelated_or_missing_ids(page):
+    flicklist = make_flicklist([FakeResponse(json_data=[]), FakeResponse(text=page)])
+    with pytest.raises(Failed, match="List christmas not found"):
+        flicklist.validate_lists("Collection", "https://flicklist.tv/u/example/lists/christmas")
 
 
 def test_test_connection_success_logs_username():
