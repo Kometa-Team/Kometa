@@ -1668,6 +1668,8 @@ class MediaBrowser(Library):
                 raise Failed(f"{self.server.type_label} Error: library_pilots requires a show library")
             items = []
             for show in self.get_all(target_keys=target_keys):
+                if show.type != "show":
+                    continue
                 season = next((candidate for candidate in self.cached_item_subitems(show, "seasons") if str(candidate.data.get("IndexNumber")) == "1"), None)
                 episode = next((candidate for candidate in self.cached_item_subitems(season, "episodes") if str(candidate.data.get("IndexNumber")) == "1"), None) if season else None
                 if episode:
@@ -1732,13 +1734,12 @@ class MediaBrowser(Library):
         episodes = [item] if item.type == "episode" else self._filter_episode_children(item)
         native_field = {"unplayed_episodes": "unplayed", "episode_unplayed": "unplayed", "episode_progress": "progress", "episode_unmatched": "unmatched"}[field]
         samples = []
-        loaded = vars(self).setdefault("_episode_state_details", set())
+        loaded = vars(self).setdefault("_episode_state_details", {})
         for episode in episodes:
+            if episode.ratingKey not in loaded:
+                loaded[episode.ratingKey] = self._item_detail(episode.ratingKey, force=True)
+            episode.apply(loaded[episode.ratingKey])
             sample = search_values(self._search_metadata(episode), native_field)
-            if not sample and episode.ratingKey not in loaded:
-                episode.apply(self._item_detail(episode.ratingKey))
-                loaded.add(episode.ratingKey)
-                sample = search_values(self._search_metadata(episode), native_field)
             samples.append(sample)
         return episode_boolean_values(samples, aggregate=field == "unplayed_episodes")
 

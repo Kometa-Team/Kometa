@@ -1430,8 +1430,15 @@ def gather_playlist_ids(builder):
     if is_library_method(method):
         ids = []
         logged_plex_search = False
+        watchlist_accounts = set()
         for pl_library in builder.libraries:
             try:
+                is_plex = getattr(getattr(pl_library, "server", None), "type_name", "plex") == "plex"
+                account = None
+                if method == "server_watchlist" and is_plex:
+                    account = (pl_library.PlexServer.machineIdentifier, pl_library.token)
+                    if account in watchlist_accounts:
+                        continue
                 if method == "library_search":
                     builder.library = pl_library
                     plex_search = builder.build_filter("library_search", value)
@@ -1439,9 +1446,11 @@ def gather_playlist_ids(builder):
                         search_details = "\n".join(plex_search[1].splitlines()[1:])
                         logger.info(f"Processing Plex Search{f'{chr(10)}{search_details}' if search_details else ''}")
                         logged_plex_search = True
-                    ids.extend(pl_library.get_rating_keys(method, plex_search, True, display=False))
+                    ids.extend(pl_library.get_rating_keys(method, plex_search, True, **({"display": False} if is_plex else {})))
                 else:
                     ids.extend(pl_library.get_rating_keys(method, value, True))
+                    if account is not None:
+                        watchlist_accounts.add(account)
             except Failed as e:
                 if builder.validate_builders:
                     raise

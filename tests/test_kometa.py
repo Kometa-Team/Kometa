@@ -700,3 +700,41 @@ def test_alternate_tmdb_lookup_summaries_keep_types_separate(severity):
 )
 def test_alternate_tmdb_rule_preserves_other_lookup_failures(message):
     assert normalize_summary_message(message) == message
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby", "silo"])
+def test_playlist_native_search_uses_shared_signature(kind):
+    from modules import util
+    from modules.builder import is_library_method
+
+    function = next(node for node in _module_ast().body if isinstance(node, ast.FunctionDef) and node.name == "gather_playlist_ids")
+    namespace = {"is_library_method": is_library_method, "Failed": util.Failed, "logger": MagicMock()}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(KOMETA_PY), "exec"), namespace)
+    calls = []
+
+    def get_rating_keys(method, data, is_playlist=False, target_keys=None):
+        calls.append((method, data, is_playlist))
+        return [(1, "ratingKey")]
+
+    library = SimpleNamespace(server=SimpleNamespace(type_name=kind), get_rating_keys=get_rating_keys)
+    search = (None, "Search", {})
+    builder = SimpleNamespace(builders=[("library_search", {})], libraries=[library], validate_builders=True, build_filter=lambda *args: search)
+    assert namespace["gather_playlist_ids"](builder) == [(1, "ratingKey")]
+    assert calls == [("library_search", search, True)]
+
+
+def test_playlist_watchlist_fetches_once_per_plex_server_and_account():
+    from modules import util
+    from modules.builder import is_library_method
+
+    function = next(node for node in _module_ast().body if isinstance(node, ast.FunctionDef) and node.name == "gather_playlist_ids")
+    namespace = {"is_library_method": is_library_method, "Failed": util.Failed, "logger": MagicMock()}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(KOMETA_PY), "exec"), namespace)
+
+    def library(kind, server, token, key):
+        return SimpleNamespace(server=SimpleNamespace(type_name=kind), PlexServer=SimpleNamespace(machineIdentifier=server), token=token, get_rating_keys=MagicMock(return_value=[(key, "ratingKey")]))
+
+    libraries = [library("plex", "one", "a", 1), library("plex", "one", "a", 1), library("plex", "two", "a", 2), library("plex", "one", "b", 3), library("silo", "one", "a", 4), library("silo", "one", "a", 5)]
+    builder = SimpleNamespace(builders=[("server_watchlist", "title.asc")], libraries=libraries, validate_builders=True)
+    assert namespace["gather_playlist_ids"](builder) == [(key, "ratingKey") for key in range(1, 6)]
+    assert [item.get_rating_keys.call_count for item in libraries] == [1, 0, 1, 1, 1, 1]

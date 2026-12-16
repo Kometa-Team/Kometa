@@ -137,7 +137,7 @@ def test_library_pilots_selects_season_one_episode_one_and_skips_missing():
         ({"items": [{"content_id": "no-pilot-season-1", "season_number": 1}]}, {}),
         ({"items": [{"content_id": "no-pilot-episode-2", "episode_number": 2}]}, {}),
     ]
-    library.get_all = MagicMock(return_value=[show, show_without_season, show_without_pilot])
+    library.get_all = MagicMock(return_value=[show, SiloItem({"content_id": "child", "type": "episode"}, library), show_without_season, show_without_pilot])
 
     assert library.get_rating_keys("library_pilots", "episode") == [("pilot", "ratingKey")]
     assert [call.args[1] for call in client.request.call_args_list] == [

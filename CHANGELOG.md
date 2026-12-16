@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plex_pilots` is deprecated in favor of `library_pilots`. It still works on Plex, and Kometa logs a warning when a definition uses it.
 
 ### Fixed
+
+- Fix native builder schema coverage, playlist search and watchlist dispatch, deprecated alias collisions and template precedence, pilot overlays with mixed targets, and stale native episode state and missing Silo sort dates. Preserve Silo validation errors for invalid sort options.
 - Preserve saved originals when migrating older Emby/Jellyfin overlay-cache records, and reapply unchanged overlays after Emby or Jellyfin poster resets, track the uploaded poster image tag, and preserve original backups when replacement downloads fail.
 - Align resolution overlays on Jellyfin and Emby: use the requested season or episode search level and classify widescreen SD correctly.
 - On Jellyfin and Emby, a show collection built from a `smart_filter` with `type: episodes` or `type: seasons`, such as the `New Episodes` collection of the `basic` default, now holds the shows of the matching episodes or seasons, each once, as on Plex. Before, Kometa rejected every match as not a show and the collection stayed empty (#3945).

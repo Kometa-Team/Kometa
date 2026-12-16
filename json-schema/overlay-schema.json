@@ -71,6 +71,13 @@
                 },
                 "limit": { "type": "integer", "minimum": 1 },
 
+                "library_pilots": { "type": "boolean", "description": "Get the first episode of every show. Requires builder_level: episode and a show library." },
+                "plex_pilots": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_pilots." },
+                "server_watchlist": {
+                    "type": "string",
+                    "enum": ["title.asc", "title.desc", "release.asc", "release.desc", "critic_rating.asc", "critic_rating.desc", "added.asc", "added.desc"],
+                    "description": "Get the native server watchlist. Plex supports all sorts; Silo supports title, release and critic_rating. Jellyfin and Emby are unsupported."
+                },
                 "library_all": { "type": "boolean", "description": "Get every item in the library." },
                 "plex_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
                 "jellyfin_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },

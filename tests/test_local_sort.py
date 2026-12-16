@@ -39,7 +39,7 @@ def catalog(request):
         return MediaBrowserItem(data, library)
 
     library._item_detail = MagicMock(return_value={})
-    library.reload = MagicMock(side_effect=lambda item: item)
+    library.reload = MagicMock(side_effect=lambda item, **kwargs: item)
     return kind, library, make
 
 
@@ -147,8 +147,30 @@ def test_child_dates_load_partial_details_once(catalog):
     kind, library, make = catalog
     show, episode = make("parent", "show"), make("child", series="parent")
     if kind == "silo":
-        library.reload.side_effect = lambda item: item.apply({"air_date": "2025-01-01", "added_at": "2026-01-01"})
+        library.reload.side_effect = lambda item, **kwargs: item.apply({"air_date": "2025-01-01", "added_at": "2026-01-01"})
     else:
         library._item_detail.return_value = {"PremiereDate": "2025-01-01", "DateCreated": "2026-01-01"}
     assert search(library, [show], ["episode_release.desc", "episode_added.desc"], "show", children=[episode]) == ["parent"]
     assert library._item_detail.call_count + library.reload.call_count == 1
+
+
+def test_silo_missing_sort_date_bypasses_partial_cache():
+    from modules.silo import Silo
+
+    library = silo_library(MagicMock())
+    item = SiloItem({"content_id": "partial", "type": "episode", "versions": []}, library)
+    library._search_details = {item.content_id: item}
+    library.require = MagicMock()
+    library.reload = Silo.reload.__get__(library)
+    library._item_detail = MagicMock(return_value={"air_date": "2026-01-01"})
+    assert library._local_sort_values(item, "release", load=True)
+    library._item_detail.assert_called_once_with("partial", force=True)
+
+
+@pytest.mark.parametrize("sort", ["typo.asc", "title.typo"])
+def test_silo_invalid_sort_is_a_validation_error(sort):
+    from modules.util import BuilderValidationError
+
+    library = silo_library(MagicMock())
+    with pytest.raises(BuilderValidationError):
+        library.validate_collection_search({"sort_by": sort})

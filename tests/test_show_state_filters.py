@@ -61,7 +61,7 @@ def catalog(request):
             episode.data["UserData"]["PlaybackPositionTicks"] = 0
     library.get_all = MagicMock(side_effect=lambda builder_level=None, **kwargs: episodes if builder_level == "episode" else shows)
     library._item_detail = MagicMock(return_value={})
-    library.reload = MagicMock(side_effect=lambda item: item)
+    library.reload = MagicMock(side_effect=lambda item, **kwargs: item)
     return kind, library, shows, episodes
 
 
@@ -84,9 +84,9 @@ def test_episode_flags_match_each_boolean_without_inventing_unknown_state(catalo
     _, library, _, _ = catalog
     assert select(library, field, True) == ["mixed"]
     assert select(library, field, False) == ["mixed", "unknown", "watched"]
-    # Missing fields are fetched at most once across repeated selectors.
+    # Each episode is refreshed once across repeated selectors.
     select(library, field, True)
-    assert library._item_detail.call_count + library.reload.call_count == 1
+    assert library._item_detail.call_count + library.reload.call_count == 5
 
 
 def test_show_unmatched_uses_show_metadata(catalog):
@@ -154,9 +154,34 @@ def test_partial_episode_metadata_is_loaded_before_matching(catalog):
     kind, library, _, episodes = catalog
     episode = episodes[4]
     if kind == "silo":
-        library.reload.side_effect = lambda item: item.apply({"user_state": {"played": False}, "user_data": {"is_in_progress": True}, "status": "unmatched"})
+        library.reload.side_effect = lambda item, **kwargs: item.apply({"user_state": {"played": False}, "user_data": {"is_in_progress": True}, "status": "unmatched"})
     else:
         library._item_detail.return_value = {"UserData": {"Played": False, "PlaybackPositionTicks": 100}, "ProviderIds": {}}
     for field in ("episode_unplayed", "episode_progress", "episode_unmatched", "unplayed_episodes"):
         assert library.check_filters(episode, [(field, True)], datetime.now())
     assert library._item_detail.call_count + library.reload.call_count == 1
+
+
+def test_known_cached_state_is_refreshed_once_and_reused(catalog):
+    kind, library, _, episodes = catalog
+    episode = episodes[0]  # Catalog says played; current server detail says unplayed.
+    if kind == "silo":
+        from modules.silo import Silo
+
+        library.reload = Silo.reload.__get__(library)
+        library.require = MagicMock()
+        library._search_details = {episode.content_id: episode}
+        library._item_detail.return_value = {"user_state": {"played": False}, "user_data": {"is_in_progress": True}}
+    else:
+        library._item_detail.return_value = {"UserData": {"Played": False, "PlaybackPositionTicks": 100}}
+    assert library.episode_state_values(episode, "episode_unplayed") == [True]
+    assert library.episode_state_values(episode, "episode_progress") == [True]
+    library._item_detail.assert_called_once_with(episode.ratingKey, force=True)
+    # Another wrapper of the same episode receives the refreshed details too.
+    duplicate = type(episode)(dict(episode.data), library)
+    if kind == "silo":
+        duplicate.data["user_state"] = {"played": True}
+    else:
+        duplicate.data["UserData"] = {"Played": True}
+    assert library.episode_state_values(duplicate, "episode_unplayed") == [True]
+    assert library._item_detail.call_count == 1

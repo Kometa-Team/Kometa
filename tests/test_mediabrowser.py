@@ -494,7 +494,7 @@ def test_library_pilots_selects_season_one_episode_one_and_skips_missing(kind):
         [{"Id": "no-pilot-season-1", "Name": "Season 1", "Type": "Season", "IndexNumber": 1}],
         [{"Id": "no-pilot-episode-2", "Name": "Episode 2", "Type": "Episode", "IndexNumber": 2}],
     ]
-    library.get_all = MagicMock(return_value=[show, show_without_season, show_without_pilot])
+    library.get_all = MagicMock(return_value=[show, MediaBrowserItem({"Id": "child", "Type": "Episode"}, library), show_without_season, show_without_pilot])
 
     assert library.get_rating_keys("library_pilots", "episode") == [("pilot", "ratingKey")]
     assert [call.args[0]["parentId"] for call in client.items.call_args_list] == ["show", "season-1", "empty", "no-pilot", "no-pilot-season-1"]

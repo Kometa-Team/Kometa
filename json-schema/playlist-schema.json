@@ -117,6 +117,8 @@
                 },
                 "tmdb_person_offset": { "type": "integer", "minimum": 0 },
 
+                "library_pilots": { "type": "boolean", "description": "Get the first episode of every show. Requires builder_level: episode and a show library." },
+                "plex_pilots": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_pilots." },
                 "library_all": { "type": "boolean", "description": "Get every item in the library." },
                 "plex_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
                 "jellyfin_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },

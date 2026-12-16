@@ -1597,7 +1597,7 @@ class Silo(Library):
         found = search_values(item, field)
         loaded = vars(self).setdefault("_sort_details_loaded", set())
         if load and not found and item.content_id not in loaded:
-            self.reload(item)
+            self.reload(item, force=True)
             loaded.add(item.content_id)
             found = search_values(item, field)
         return found
@@ -1626,7 +1626,10 @@ class Silo(Library):
         if scope and scope not in (("movie", "movies") if self.is_movie else ("series", "show", "shows", "episode", "episodes", "season", "seasons")):
             raise BuilderValidationError(f"Silo Error: Search type {scope} does not match this library")
         level = {"episodes": "episode", "seasons": "season", "shows": "show", "series": "show", "movies": "movie"}.get(scope, scope) if scope else "movie" if self.is_movie else "show"
-        validate_sort(definition.get("sort_by", "title.asc"), SORT_FIELDS, level, "Silo")
+        try:
+            validate_sort(definition.get("sort_by", "title.asc"), SORT_FIELDS, level, "Silo")
+        except Failed as e:
+            raise BuilderValidationError(str(e)) from e
         if "limit" in definition and (isinstance(definition["limit"], bool) or not isinstance(definition["limit"], int) or definition["limit"] <= 0):
             raise BuilderValidationError("Silo Error: Search limit must be a positive integer")
         return compile_selector({key: value for key, value in definition.items() if key in ("all", "any")}, country_names=self._country_names())
@@ -1665,13 +1668,14 @@ class Silo(Library):
         episodes = [item] if item.type == "episode" else self._filter_episode_children(item)
         native_field = {"unplayed_episodes": "watched", "episode_unplayed": "watched", "episode_progress": "is_in_progress", "episode_unmatched": "unmatched"}[field]
         samples = []
-        loaded = vars(self).setdefault("_episode_state_details", set())
+        loaded = vars(self).setdefault("_episode_state_details", {})
         for episode in episodes:
+            if episode.content_id not in loaded:
+                self.reload(episode, force=True)
+                loaded[episode.content_id] = dict(episode.data)
+            else:
+                episode.apply(loaded[episode.content_id])
             sample = search_values(episode, native_field)
-            if not sample and episode.content_id not in loaded:
-                self.reload(episode)
-                loaded.add(episode.content_id)
-                sample = search_values(episode, native_field)
             if native_field == "watched":
                 sample = [not value for value in sample if isinstance(value, bool)]
             samples.append(sample)
@@ -1739,6 +1743,8 @@ class Silo(Library):
                 raise BuilderValidationError("Silo Error: library_pilots requires a show library")
             items = []
             for show in self.get_all(target_keys=target_keys):
+                if show.type != "show":
+                    continue
                 season = next((candidate for candidate in self.cached_item_subitems(show, "seasons") if str(candidate.data.get("season_number")) == "1"), None)
                 episode = next((candidate for candidate in self.cached_item_subitems(season, "episodes") if str(candidate.data.get("episode_number")) == "1"), None) if season else None
                 if episode:

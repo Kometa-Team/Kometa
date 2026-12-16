@@ -1105,16 +1105,18 @@ class CollectionBuilder:
         if not isinstance(data, dict):
             return data, []
         deprecated = [str(key).lower() for key in data if str(key).lower() in deprecated_builders]
+        keys = {str(key).lower() for key in data}
+        for name in deprecated:
+            canonical = deprecated_builders[name]
+            if canonical in keys:
+                raise BuilderValidationError(f"{type_label} Error: {name} and {canonical} can't be used together; {name} is the deprecated name for {canonical}")
         if not any(name in renamed_builders for name in deprecated):
             return data, deprecated
-        keys = {str(key).lower() for key in data}
         renamed = {}
         for key, value in data.items():
             new = renamed_builders.get(str(key).lower())
             if new is None:
                 renamed[key] = value
-            elif new in keys:
-                raise BuilderValidationError(f"{type_label} Error: {key} and {new} can't be used together; {key} is the deprecated name for {new}")
             else:
                 renamed[new] = value
         return renamed, deprecated
@@ -1208,7 +1210,7 @@ class CollectionBuilder:
                 key = str(attr).lower()
                 # An old builder name from a template is renamed too; as with any key, the definition's own value wins.
                 target = renamed_builders.get(key, attr)
-                if str(target).lower() not in methods:
+                if deprecated_builders.get(key, key) not in {deprecated_builders.get(name, name) for name in methods}:
                     if key in deprecated_builders and key not in deprecated:
                         deprecated.append(key)
                     self.data[target] = new_attributes[attr]

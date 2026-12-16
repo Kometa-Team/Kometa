@@ -3152,7 +3152,7 @@ class TestDeprecatedBuilderNames:
         assert builder.builders == expected
         assert [message.split(";")[0] for message in logger.warning_messages] == [f"Collection Warning: {name} is deprecated" for name in warned]
 
-    @pytest.mark.parametrize("old, new", [("plex_all", "library_all"), ("plex_search", "LIBRARY_SEARCH"), ("plex_pilots", "library_pilots")])
+    @pytest.mark.parametrize("old, new", [("plex_all", "library_all"), ("plex_search", "LIBRARY_SEARCH"), ("plex_pilots", "library_pilots"), ("jellyfin_all", "library_all"), ("emby_all", "library_all"), ("silo_all", "library_all")])
     def test_deprecated_and_new_name_together_is_an_error(self, monkeypatch, old, new):
         with pytest.raises(builder_module.BuilderValidationError, match=f"{old} and {new.lower()} can't be used together"):
             self.build(monkeypatch, {old: True, new: True})
@@ -3173,3 +3173,10 @@ class TestDeprecatedBuilderNames:
     def test_library_builders_run_on_the_library_server(self, method):
         assert builder_module.is_library_method(method)
         assert builder_module._service_lock_key(method) == "plex"
+
+
+@pytest.mark.parametrize("alias", ["jellyfin_all", "emby_all", "silo_all"])
+def test_definition_overrides_server_alias_from_template(monkeypatch, alias):
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    builder = TestDeprecatedBuilderNames.build(monkeypatch, {"template": {"name": "Shared"}, "library_all": True}, template={alias: True})
+    assert builder.builders == [("library_all", "movie")]
