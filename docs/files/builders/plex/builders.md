@@ -151,7 +151,7 @@ collections:
 
 `server_watchlist` selects the configured server user's native watchlist. On Plex,
 it uses the Plex account watchlist, including titles outside the library. On Silo,
-it selects watchlisted movies or shows in the configured library. Jellyfin and Emby
+it selects movies or shows on the watchlist in the configured library. Jellyfin and Emby
 are unsupported and report an error; favorites are not treated as watchlists.
 
 It takes a sort string, defaulting to `added.asc` for invalid values, as with
