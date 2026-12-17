@@ -629,7 +629,7 @@ class Library(ABC):
             except people_posters.Missing as e:
                 logger.warning(e)
                 return False
-            except Failed as e:
+            except (Failed, OSError) as e:
                 error = str(e)
             else:
                 if image is None:
