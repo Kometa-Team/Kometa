@@ -589,6 +589,10 @@ class Library(ABC):
         ]
         return f"native:{hashlib.sha256(json.dumps(identity).encode()).hexdigest()}"
 
+    def overlay_bitrates(self, item):
+        """Return media bitrates in kilobits per second, in source order."""
+        return [getattr(media, "bitrate", None) for media in getattr(item, "media", [])]
+
     def fetch_overlay_value(self, item, variable_name):
         """Reuse provider rating lookup and its cache for non-Plex adapters."""
         from modules.plex import Plex

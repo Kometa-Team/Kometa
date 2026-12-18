@@ -85,17 +85,19 @@ class Overlays:
             else:
                 actual_attr = format_var
             if format_var == "bitrate":
-                actual_value = None
-                for media in item.media:  # type: ignore[union-attr]
-                    current = int(media.bitrate)
-                    if actual_value is None:
-                        actual_value = current
-                        if mod == "":
-                            break
-                    elif mod == "H" and current > actual_value:
-                        actual_value = current
-                    elif mod == "L" and current < actual_value:
-                        actual_value = current
+                rates = []
+                for value in self.library.overlay_bitrates(item):
+                    if value is None or isinstance(value, bool):
+                        continue
+                    try:
+                        current = int(value)
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if current >= 0:
+                        rates.append(current)
+                if not rates:
+                    raise OverlayError(f"Overlay Warning: No 'bitrate' found for '{item_title}'")
+                actual_value = max(rates) if mod == "H" else min(rates) if mod == "L" else rates[0]
             elif format_var in overlay.rating_sources:
                 found_rating = None
                 try:
