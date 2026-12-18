@@ -181,3 +181,14 @@ def test_builder_rejects_invalid_people_poster(logger):
     builder = make_builder(config=SimpleNamespace(PeoplePosters=Generator()), posters={})
     with pytest.raises(Failed, match="style sepia is invalid"):
         builder._poster("people_poster", {"name": "Tom Hanks", "style": "sepia"})
+
+
+@pytest.mark.parametrize("status,expected", [(200, "people_poster"), (404, "tmdb_person")])
+def test_generation_filesystem_error_uses_poster_fallback(logger, status, expected):
+    generator = Generator()
+    generator.image = MagicMock(side_effect=PermissionError("cache write denied"))
+    library, _, mock_head = _library(generator)
+    _head(mock_head, status)
+    image = library.pick_image("Tom Hanks", {"people_poster": {"name": "Tom Hanks", "style": "bw"}, "tmdb_person": TMDB_URL}, False, False, None)
+    assert image.attribute == expected
+    assert "cache write denied" in logger.warning.call_args.args[0]
