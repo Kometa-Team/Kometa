@@ -681,9 +681,10 @@ def test_bitrate_loads_missing_native_sources():
 
     library = _library(MagicMock())
     item = MediaBrowserItem({"Id": "one", "Type": "Movie"}, library)
-    library.reload = MagicMock(side_effect=lambda item, **kwargs: item.apply({"MediaSources": [{"Bitrate": 12000500}]}))
+    library._item_detail = MagicMock(return_value={"Id": "one", "Type": "Movie", "MediaSources": [{"Bitrate": 12000500}]})
     text_overlay = SimpleNamespace(name="text(<<bitrate>>)", level="movie")
     overlays = make_overlays(library=library)
     assert overlays._overlay_text(item, "Movie", text_overlay) == "12000"
     assert overlays._overlay_text(item, "Movie", text_overlay) == "12000"
-    library.reload.assert_called_once_with(item, force=True)
+    # The detail read may be served from the persistent native response cache.
+    library._item_detail.assert_called_once_with("one", force=False)

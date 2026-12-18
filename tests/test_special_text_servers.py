@@ -261,21 +261,47 @@ def test_native_media_details_are_loaded_once_for_multiple_variables(catalog, se
     engine, item = catalog(server, "movie")
     key = "versions" if server == "silo" else "MediaSources"
     sources = item.data.pop(key)
-    engine.library.reload = MagicMock(side_effect=lambda item, **kwargs: item.apply({key: sources}))
+    engine.library._item_detail = MagicMock(return_value={**item.data, key: sources})
     for variable, value in (("bitrate", "12000"), ("versions", "3"), ("bitrateH", "24000")):
         assert engine._overlay_text(item, item.title, SimpleNamespace(name=f"text(<<{variable}>>)", level="movie")) == value
-    engine.library.reload.assert_called_once_with(item, force=True)
+    # One detail read, allowed to come from the persistent native response cache.
+    engine.library._item_detail.assert_called_once_with(item.ratingKey, force=False)
 
 
 @pytest.mark.parametrize("server", ("jellyfin", "emby", "silo"))
 def test_missing_native_media_is_unknown_and_not_zero_versions(catalog, server):
     engine, item = catalog(server, "movie")
     item.data.pop("versions" if server == "silo" else "MediaSources")
-    engine.library.reload = MagicMock(return_value=item)
+    engine.library._item_detail = MagicMock(return_value=dict(item.data))
     for variable in ("bitrate", "versions"):
         with pytest.raises(OverlayError, match=f"No '{variable}' found"):
             engine._overlay_text(item, item.title, SimpleNamespace(name=f"text(<<{variable}>>)", level="movie"))
-    engine.library.reload.assert_called_once_with(item, force=True)
+    # A detail read that has no media sources is not repeated or forced.
+    engine.library._item_detail.assert_called_once_with(item.ratingKey, force=False)
+
+
+@pytest.mark.parametrize("server", ("jellyfin", "emby", "silo"))
+def test_native_media_already_loaded_this_run_is_not_read_again(catalog, server):
+    engine, item = catalog(server, "movie")
+    key = "versions" if server == "silo" else "MediaSources"
+    sources = item.data.pop(key)
+    cached = type(item)({**item.data, key: sources}, engine.library)
+    vars(engine.library)["_search_details"] = {item.ratingKey: cached}
+    vars(engine.library)["_loaded_search_details" if server == "silo" else "_media_details_loaded"] = set()
+    engine.library._item_detail = MagicMock(side_effect=AssertionError("cached detail should be reused"))
+    assert engine._overlay_text(item, item.title, SimpleNamespace(name="text(<<versions>>)", level="movie")) == "3"
+
+
+@pytest.mark.parametrize("server", ("jellyfin", "emby"))
+def test_catalog_row_without_media_sources_forces_one_detail_read(catalog, server):
+    engine, item = catalog(server, "movie")
+    sources = item.data.pop("MediaSources")
+    # The run cache holds the catalog row, which never had item detail loaded.
+    vars(engine.library)["_search_details"] = {item.ratingKey: type(item)(dict(item.data), engine.library)}
+    engine.library._item_detail = MagicMock(return_value={**item.data, "MediaSources": sources})
+    for variable in ("bitrate", "versions"):
+        engine._overlay_text(item, item.title, SimpleNamespace(name=f"text(<<{variable}>>)", level="movie"))
+    engine.library._item_detail.assert_called_once_with(item.ratingKey, force=True)
 
 
 @pytest.mark.parametrize("server", SERVERS)

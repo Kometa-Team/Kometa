@@ -248,18 +248,28 @@ class NativeItemMetadata:
         return self.data.get("original_title" if self.library.server.type_name == "silo" else "OriginalTitle")
 
     def media_sources(self):
-        """Return native media sources, loading missing detail once per run."""
-        key = "versions" if self.library.server.type_name == "silo" else "MediaSources"
+        """Return native media sources, loading missing detail at most once per run.
+
+        Prefer the adapter's run and persistent detail caches; force a server read only
+        when the cached copy is a catalog row that was never loaded as item detail.
+        """
+        silo = self.library.server.type_name == "silo"
+        key = "versions" if silo else "MediaSources"
         if key not in self.data:
-            loaded = vars(self.library).setdefault("_overlay_media_details", set())
+            # The adapter's reload() records each item whose detail it has read.
+            loaded = vars(self.library).setdefault("_loaded_search_details" if silo else "_media_details_loaded", set())
             if self.ratingKey not in loaded:
-                if self.library.server.type_name == "silo":
-                    cast("Silo", self.library).reload(cast("SiloItem", self), force=True)
-                else:
-                    cast("MediaBrowser", self.library).reload(self, force=True)
-                loaded.add(self.ratingKey)
+                self._reload_detail(force=False)
+                if key not in self.data and self.ratingKey not in loaded:
+                    self._reload_detail(force=True)
         sources = self.data.get(key)
         return sources if isinstance(sources, list) else None
+
+    def _reload_detail(self, force):
+        if self.library.server.type_name == "silo":
+            cast("Silo", self.library).reload(cast("SiloItem", self), force=force)
+        else:
+            cast("MediaBrowser", self.library).reload(self, force=force)
 
     @property
     def editionTitle(self):
@@ -350,6 +360,8 @@ def backup_metadata(config, library, logger):
             ("audience_rating", "audienceRating"),
             ("user_rating", "userRating"),
         ):
+            if name in ("critic_rating", "audience_rating") and library.server.type_name == "silo":
+                continue  # Silo ratings are read-only provider values; restore cannot write them back.
             value = getattr(item, attr, None)
             if name == "user_rating" and library.server.type_name == "silo":
                 value = float(value) * 2 if value is not None and 1 <= float(value) <= 5 else None
