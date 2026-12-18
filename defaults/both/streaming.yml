@@ -39,6 +39,12 @@ templates:
       final_tmdb_key:
         default: <<tmdb_key>>
         conditions:
+          - region: [US, us]
+            key: discovery
+            value: 520
+          - region: [US, us]
+            key: paramount
+            value: "2303|2616"
           - region.notdefault: [AT, DE, GB, JP, US]
             tmdb_key: [9]
             value: 119
