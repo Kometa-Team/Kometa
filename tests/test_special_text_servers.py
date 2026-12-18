@@ -380,13 +380,69 @@ def test_silo_episode_enumeration_preserves_distinct_parent_titles():
 @pytest.mark.parametrize("server", ("jellyfin", "emby", "silo"))
 def test_native_season_count_uses_direct_episode_count(catalog, server):
     engine, item = catalog(server, "season")
-    if server == "silo":
-        item.data["episode_count"] = 12
-    else:
-        item.data.pop("RecursiveItemCount")
-        item.data["ChildCount"] = 12
+    item.data["episode_count" if server == "silo" else "RecursiveItemCount"] = 12
     assert engine._overlay_text(item, item.title, SimpleNamespace(name="text(<<episode_count>>)", level="season")) == "12"
     engine.library.cached_item_subitems.assert_not_called()
+
+
+@pytest.mark.parametrize("server", ("jellyfin", "emby"))
+def test_native_season_count_does_not_use_child_count(catalog, server):
+    # A season's ChildCount can include virtual (missing) episodes; RecursiveItemCount does not.
+    engine, item = catalog(server, "season")
+    item.data.pop("RecursiveItemCount")
+    item.data["ChildCount"] = 12
+    assert engine._overlay_text(item, item.title, SimpleNamespace(name="text(<<episode_count>>)", level="season")) == "2"
+    engine.library.cached_item_subitems.assert_called_once_with(item, "episodes")
+
+
+@pytest.mark.parametrize("server", ("jellyfin", "emby", "silo"))
+@pytest.mark.parametrize("number,expected_title", [(0, "Specials"), (3, "Season 3")])
+def test_native_untitled_season_matches_plex_names(catalog, server, number, expected_title):
+    engine, item = catalog(server, "episode")
+    for key in ("season_title", "SeasonName"):
+        item.data.pop(key, None)
+    item.data["season_number" if server == "silo" else "ParentIndexNumber"] = number
+    if server == "silo":
+        item.data.pop("series_id", None)
+    assert engine._overlay_text(item, item.title, SimpleNamespace(name="text(<<season_title>>)", level="episode")) == expected_title
+
+
+@pytest.mark.parametrize("server", ("jellyfin", "emby", "silo"))
+def test_native_episode_without_season_is_an_overlay_warning(catalog, server):
+    engine, item = catalog(server, "episode")
+    for key in ("season_title", "SeasonName", "season_number", "ParentIndexNumber", "series_id"):
+        item.data.pop(key, None)
+    with pytest.raises(OverlayError, match="No 'season_title' found"):
+        engine._overlay_text(item, item.title, SimpleNamespace(name="text(<<season_title>>)", level="episode"))
+
+
+def _catalog_episode(library, identity, season):
+    # Catalog cards carry series and season numbers but no season title.
+    return SiloItem({"content_id": identity, "type": "episode", "series_id": "series", "series_title": "Series", "season_number": season, "episode_number": 1}, library)
+
+
+def test_silo_catalog_episodes_read_custom_season_titles_once_per_series():
+    client = MagicMock()
+    library = silo_library(client)
+    client.request.return_value = ({"items": [{"content_id": "s1", "season_number": 1, "title": "The First Season"}, {"content_id": "s0", "season_number": 0, "title": ""}]}, {})
+    engine = Overlays(SimpleNamespace(Cache=None), library)
+    text = SimpleNamespace(name="text(<<season_title>>)", level="episode")
+    assert engine._overlay_text(_catalog_episode(library, "e1", 1), "Episode", text) == "The First Season"
+    assert engine._overlay_text(_catalog_episode(library, "e2", 1), "Episode", text) == "The First Season"
+    assert engine._overlay_text(_catalog_episode(library, "e3", 0), "Episode", text) == "Specials"
+    client.request.assert_called_once_with("GET", "/catalog/series/series/seasons")
+
+
+def test_silo_unavailable_season_titles_warn_without_repeating_the_request():
+    client = MagicMock()
+    library = silo_library(client)
+    client.request.side_effect = Failed("Silo Error: unavailable")
+    engine = Overlays(SimpleNamespace(Cache=None), library)
+    text = SimpleNamespace(name="text(<<season_title>>)", level="episode")
+    for identity in ("e1", "e2"):
+        with pytest.raises(OverlayError, match="Season titles unavailable for 'Series'"):
+            engine._overlay_text(_catalog_episode(library, identity, 1), "Episode", text)
+    client.request.assert_called_once()
 
 
 @pytest.mark.parametrize(

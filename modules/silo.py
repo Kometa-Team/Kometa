@@ -29,7 +29,7 @@ from modules.native_metadata import NativeItemMetadata
 from modules.silo_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_details
 from modules.silo_search import values as search_values
 from modules.silo_sections import CollectionVisibility
-from modules.util import BuilderValidationError, CollectionNotFound, Failed
+from modules.util import BuilderValidationError, CollectionNotFound, Failed, OverlayError
 
 logger = util.logger
 
@@ -870,6 +870,31 @@ class Silo(Library):
     def overlay_version_count(self, item):
         sources = item.media_sources()
         return len(sources) if sources is not None else None
+
+    def overlay_season_title(self, item):
+        """Return an episode's season title, including custom names.
+
+        Catalog episode cards carry no season title, so read the series' season list
+        once per run (one request per series) and fall back to "Season N"/"Specials".
+        """
+        if item.data.get("season_title"):
+            return item.data["season_title"]
+        series_id = item.data.get("series_id")
+        season = item.data.get("season_number")
+        if series_id is not None and season is not None:
+            titles = vars(self).setdefault("_overlay_season_titles", {})
+            if series_id not in titles:
+                series = SiloItem({"content_id": series_id, "type": "series", "title": item.grandparentTitle}, self)
+                try:
+                    titles[series_id] = {str(row.data.get("season_number")): row.title for row in self.list_seasons(series)}
+                except Failed as err:
+                    titles[series_id] = err
+            found = titles[series_id]
+            if isinstance(found, Failed):
+                raise OverlayError(f"Overlay Warning: Season titles unavailable for '{item.grandparentTitle}': {found}")
+            if found.get(str(season)):
+                return found[str(season)]
+        return item.parentTitle
 
     def fetch_overlay_value(self, item, variable_name):
         if not variable_name.startswith("silo_"):

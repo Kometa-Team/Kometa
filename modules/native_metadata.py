@@ -285,9 +285,9 @@ class NativeItemMetadata:
         if self.library.server.type_name == "silo":
             count = self.data.get("episode_count")
         else:
+            # Jellyfin counts only episodes that exist here (no seasons, no virtual/missing
+            # episodes). A season's ChildCount can include virtual episodes, so it is not used.
             count = self.data.get("RecursiveItemCount")
-            if count is None and self.type == "season":
-                count = self.data.get("ChildCount")
         if count is not None:
             return count
         return len(self.library.cached_item_subitems(self, "episodes"))
@@ -321,7 +321,14 @@ class NativeItemMetadata:
     @property
     def parentTitle(self):
         if self.type == "episode":
-            return self.data.get("season_title") or self.data.get("SeasonName") or f"Season {self.seasonNumber}"
+            title = self.data.get("season_title") or self.data.get("SeasonName")
+            if title:
+                return title
+            number = self.data.get("season_number" if self.library.server.type_name == "silo" else "ParentIndexNumber")
+            if number is None:
+                return None
+            # Plex names season 0 "Specials"; match it when the server gives no title.
+            return "Specials" if int(number) == 0 else f"Season {int(number)}"
         return self.data.get("series_title") or self.data.get("SeriesName") or self.title
 
     @property

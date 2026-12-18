@@ -35,7 +35,10 @@ passing contracts. There are no expected-failure marks.
 Missing media sources trigger one detail refresh shared by bitrate and version
 count lookups. Explicitly empty media sources produce zero versions, while
 unavailable media details produce an overlay warning. Show episode counts use
-recursive episode counts or enumerate episodes, rather than counting seasons.
+recursive episode counts or enumerate episodes, rather than counting seasons;
+a season's `ChildCount`, which can include missing episodes, is not used.
+Untitled seasons render as `Season N`, or `Specials` for season 0. Silo catalog
+episodes read custom season titles from one season list request per series.
 Average and total runtime report overlay warnings when no durations exist.
 
 The variable registry accepts original_title for movies and shows, matching the

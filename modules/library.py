@@ -597,6 +597,10 @@ class Library(ABC):
         media = getattr(item, "media", None)
         return len(media) if media is not None else None
 
+    def overlay_season_title(self, item):
+        """Return an episode's season title, or None when it is unknown."""
+        return getattr(item, "parentTitle", None)
+
     def fetch_overlay_value(self, item, variable_name):
         """Reuse provider rating lookup and its cache for non-Plex adapters."""
         from modules.plex import Plex

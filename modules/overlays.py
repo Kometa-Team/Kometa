@@ -102,6 +102,10 @@ class Overlays:
                 actual_value = self.library.overlay_version_count(item)
                 if actual_value is None:
                     raise OverlayError(f"Overlay Warning: No 'versions' found for '{item_title}'")
+            elif format_var == "season_title":
+                actual_value = self.library.overlay_season_title(item)
+                if not actual_value:
+                    raise OverlayError(f"Overlay Warning: No 'season_title' found for '{item_title}'")
             elif format_var in overlay.rating_sources:
                 found_rating = None
                 try:
