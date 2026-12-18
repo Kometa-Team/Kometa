@@ -593,6 +593,10 @@ class Library(ABC):
         """Return media bitrates in kilobits per second, in source order."""
         return [getattr(media, "bitrate", None) for media in getattr(item, "media", [])]
 
+    def overlay_version_count(self, item):
+        media = getattr(item, "media", None)
+        return len(media) if media is not None else None
+
     def fetch_overlay_value(self, item, variable_name):
         """Reuse provider rating lookup and its cache for non-Plex adapters."""
         from modules.plex import Plex

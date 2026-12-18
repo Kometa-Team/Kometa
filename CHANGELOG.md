@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- Add offline synthetic coverage for special overlay text variables and modifiers across Plex, Jellyfin, Emby, and Silo, including missing metadata and native adapter contracts.
 - Add `server` as an image operation source for Plex, Silo, Jellyfin, and Emby, including supported season and episode artwork. Keep `plex` as an alias on every server type and resolve artwork from each server's image providers.
 - Add `tmdb` as a `mass_content_rating_update` source. It uses the TMDb certification for the TMDb `region` (`US` if not set), written as the media server stores it, for example `de/12` for Germany (`FSK-12` on Jellyfin and Emby). Combined with other sources, such as `[tmdb, mdb_commonsense]`, items without a TMDb certification keep using the next source. If TMDb is unavailable, the current rating is kept. Certifications are cached for the TMDb cache expiration.
 - Add Norwegian language ('no') to language overlay options, and clarification in tooltip about why it needs to be in quote marks
@@ -42,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Jellyfin and Emby, a newly created collection is added to the collection list Kometa already holds, instead of Kometa reloading every collection and its item count. On servers with many collections this saved up to a minute for each new collection, so runs that create many collections, such as a first run, finish much sooner.
 
 ### Fixed
+
+- Complete native overlay text support for version counts, episode counts, editions, season titles, Silo bitrates, runtimes, and generic critic/audience ratings. Warn when aggregate runtime has no usable durations, and restrict original-title variables to their documented movie/show scope. Reject registered text variables on unsupported item types instead of rendering their placeholders.
 
 - Fix bitrate text overlays on Jellyfin and Emby by reading native media sources in kilobits per second. Preserve first, highest, and lowest bitrate selections and report missing values as overlay warnings.
 - Resolve FlickList list URLs from the list's web page when the public user-list API omits the list, as a temporary workaround for lists that are accessible by ID but missing from that endpoint.

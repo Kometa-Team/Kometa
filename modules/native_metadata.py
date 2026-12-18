@@ -9,7 +9,7 @@ from modules.util import Failed
 
 if TYPE_CHECKING:
     from modules.mediabrowser import MediaBrowser
-    from modules.silo import Silo
+    from modules.silo import Silo, SiloItem
 
 SILO_FIELDS = {"title": "title", "originalTitle": "original_title", "summary": "overview", "genre": "genres", "studio": "studios", "contentRating": "content_rating", "originallyAvailableAt": "release_date"}
 BROWSER_FIELDS = {
@@ -227,6 +227,7 @@ class NativeItemMetadata:
     data: dict[str, Any]
     type: str
     title: str
+    ratingKey: str | None
     studios: list[str]
 
     @property
@@ -245,6 +246,41 @@ class NativeItemMetadata:
     @property
     def originalTitle(self):
         return self.data.get("original_title" if self.library.server.type_name == "silo" else "OriginalTitle")
+
+    def media_sources(self):
+        """Return native media sources, loading missing detail once per run."""
+        key = "versions" if self.library.server.type_name == "silo" else "MediaSources"
+        if key not in self.data:
+            loaded = vars(self.library).setdefault("_overlay_media_details", set())
+            if self.ratingKey not in loaded:
+                if self.library.server.type_name == "silo":
+                    cast("Silo", self.library).reload(cast("SiloItem", self), force=True)
+                else:
+                    cast("MediaBrowser", self.library).reload(self, force=True)
+                loaded.add(self.ratingKey)
+        sources = self.data.get(key)
+        return sources if isinstance(sources, list) else None
+
+    @property
+    def editionTitle(self):
+        if self.library.server.type_name != "silo":
+            return self.data.get("EditionName")
+        editions = [source.get("edition_raw") or source.get("edition_key") for source in self.media_sources() or []]
+        return next((edition for edition in editions if edition), None) or (self.data.get("overlay_summary") or {}).get("edition")
+
+    @property
+    def leafCount(self):
+        if self.type not in ("show", "season"):
+            return None
+        if self.library.server.type_name == "silo":
+            count = self.data.get("episode_count")
+        else:
+            count = self.data.get("RecursiveItemCount")
+            if count is None and self.type == "season":
+                count = self.data.get("ChildCount")
+        if count is not None:
+            return count
+        return len(self.library.cached_item_subitems(self, "episodes"))
 
     @property
     def studio(self):
@@ -274,9 +310,13 @@ class NativeItemMetadata:
 
     @property
     def parentTitle(self):
+        if self.type == "episode":
+            return self.data.get("season_title") or self.data.get("SeasonName") or f"Season {self.seasonNumber}"
         return self.data.get("series_title") or self.data.get("SeriesName") or self.title
 
-    grandparentTitle = parentTitle
+    @property
+    def grandparentTitle(self):
+        return self.data.get("series_title") or self.data.get("SeriesName") or self.title
 
     def editOriginalTitle(self, value):
         return apply_edit(self.library, self, {"originalTitle": value})

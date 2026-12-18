@@ -98,6 +98,10 @@ class Overlays:
                 if not rates:
                     raise OverlayError(f"Overlay Warning: No 'bitrate' found for '{item_title}'")
                 actual_value = max(rates) if mod == "H" else min(rates) if mod == "L" else rates[0]
+            elif format_var == "versions":
+                actual_value = self.library.overlay_version_count(item)
+                if actual_value is None:
+                    raise OverlayError(f"Overlay Warning: No 'versions' found for '{item_title}'")
             elif format_var in overlay.rating_sources:
                 found_rating = None
                 try:
@@ -110,24 +114,27 @@ class Overlays:
                 else:
                     raise OverlayError(f"Overlay Warning: No '{format_var}' found for '{item_title}'")
             elif format_var == "runtime" and text_overlay.level in ["show", "season", "artist", "album"]:
-                if hasattr(item, "duration") and item.duration:
-                    actual_value = item.duration
+                duration = getattr(item, "duration", None)
+                if duration:
+                    actual_value = duration
                 else:
                     with timings.track("overlay_runtime_lookup", library=self.library.name):
                         sub_items = self.library.cached_item_subitems(item, "episodes") if text_overlay.level in ["show", "season"] else self.library.cached_item_subitems(item, "tracks")
                         sub_items = [ep.duration for ep in sub_items if hasattr(ep, "duration") and ep.duration]  # type: ignore[union-attr]
+                    if not sub_items:
+                        raise OverlayError(f"Overlay Warning: No 'runtime' found for '{item_title}'")
                     actual_value = sum(sub_items) / len(sub_items)
             elif format_var == "total_runtime":
                 with timings.track("overlay_runtime_lookup", library=self.library.name):
                     sub_items = self.library.cached_item_subitems(item, "episodes") if text_overlay.level in ["show", "season"] else self.library.cached_item_subitems(item, "tracks")
                     sub_items = [ep.duration for ep in sub_items if hasattr(ep, "duration") and ep.duration]  # type: ignore[union-attr]
+                if not sub_items:
+                    raise OverlayError(f"Overlay Warning: No 'total_runtime' found for '{item_title}'")
                 actual_value = sum(sub_items)
             else:
-                if not hasattr(item, actual_attr) or getattr(item, actual_attr) is None:
+                actual_value = getattr(item, actual_attr, None)
+                if actual_value is None:
                     raise OverlayError(f"Overlay Error: No '{full_text}' found")
-                actual_value = getattr(item, actual_attr)
-                if format_var == "versions":
-                    actual_value = len(actual_value)
             sub_value = None
             if format_var == "originally_available":
                 if mod:

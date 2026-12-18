@@ -960,10 +960,8 @@ class MediaBrowser(Library):
         return poster
 
     def overlay_bitrates(self, item):
-        if "MediaSources" not in item.data:
-            self.reload(item, force=True)
         rates = []
-        for source in item.data.get("MediaSources") or []:
+        for source in item.media_sources() or []:
             value = source.get("Bitrate")
             if value is None or isinstance(value, bool):
                 continue
@@ -972,6 +970,10 @@ class MediaBrowser(Library):
             except (TypeError, ValueError):
                 continue
         return rates
+
+    def overlay_version_count(self, item):
+        sources = item.media_sources()
+        return len(sources) if sources is not None else None
 
     def split_item_versions(self, item):
         if item.type not in ("movie", "episode", "video"):
