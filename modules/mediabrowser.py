@@ -959,6 +959,22 @@ class MediaBrowser(Library):
             raise Failed(f"{self.server.type_label} Error: No poster found to restore")
         return poster
 
+    def overlay_bitrates(self, item):
+        rates = []
+        for source in item.media_sources() or []:
+            value = source.get("Bitrate")
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                rates.append(float(value) / 1000)
+            except (TypeError, ValueError):
+                continue
+        return rates
+
+    def overlay_version_count(self, item):
+        sources = item.media_sources()
+        return len(sources) if sources is not None else None
+
     def split_item_versions(self, item):
         if item.type not in ("movie", "episode", "video"):
             raise Failed(f"{self.server.type_label} Error: Version splitting is not supported for {item.type}")

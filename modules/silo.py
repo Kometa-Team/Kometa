@@ -29,7 +29,7 @@ from modules.native_metadata import NativeItemMetadata
 from modules.silo_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_details
 from modules.silo_search import values as search_values
 from modules.silo_sections import CollectionVisibility
-from modules.util import BuilderValidationError, CollectionNotFound, Failed
+from modules.util import BuilderValidationError, CollectionNotFound, Failed, OverlayError
 
 logger = util.logger
 
@@ -523,8 +523,8 @@ class SiloItem(NativeItemMetadata):
         self.guid = f"silo://{self.content_id}"
         self.summary = self.data.get("overview") or self.data.get("description") or ""
         self.contentRating = self.data.get("content_rating")
-        self.rating = None
-        self.audienceRating = None
+        self.rating = next(iter(search_values(self, "critic_rating")), None)
+        self.audienceRating = next(iter(search_values(self, "audience_rating")), None)
         self.userRating = self.data.get("user_rating")
         poster_url = self.data.get("poster_url")
         self.poster_url = urljoin(f"{self.library.client.server.url.rstrip('/')}/", poster_url) if poster_url else None
@@ -547,6 +547,17 @@ class SiloItem(NativeItemMetadata):
             "producers": {"producer", "executive producer", "co-producer", "associate producer"},
         }.items():
             setattr(self, role, self._people([credit for credit in crew if isinstance(credit, dict) and str(credit.get("job") or "").strip().casefold() in jobs]))
+
+    @property
+    def duration(self):
+        seconds = next(iter(search_values(self, "duration_seconds")), None)
+        if seconds is None or isinstance(seconds, bool):
+            return None
+        try:
+            milliseconds = int(float(seconds) * 1000)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return milliseconds if milliseconds >= 0 else None
 
     def seasons(self):
         return self.library.list_seasons(self)
@@ -852,6 +863,38 @@ class Silo(Library):
 
     def item_reload(self, item, exclude_elements=None):
         return self.reload(item)
+
+    def overlay_bitrates(self, item):
+        return [source.get("bitrate") for source in item.media_sources() or []]
+
+    def overlay_version_count(self, item):
+        sources = item.media_sources()
+        return len(sources) if sources is not None else None
+
+    def overlay_season_title(self, item):
+        """Return an episode's season title, including custom names.
+
+        Catalog episode cards carry no season title, so read the series' season list
+        once per run (one request per series) and fall back to "Season N"/"Specials".
+        """
+        if item.data.get("season_title"):
+            return item.data["season_title"]
+        series_id = item.data.get("series_id")
+        season = item.data.get("season_number")
+        if series_id is not None and season is not None:
+            titles = vars(self).setdefault("_overlay_season_titles", {})
+            if series_id not in titles:
+                series = SiloItem({"content_id": series_id, "type": "series", "title": item.grandparentTitle}, self)
+                try:
+                    titles[series_id] = {str(row.data.get("season_number")): row.title for row in self.list_seasons(series)}
+                except Failed as err:
+                    titles[series_id] = err
+            found = titles[series_id]
+            if isinstance(found, Failed):
+                raise OverlayError(f"Overlay Warning: Season titles unavailable for '{item.grandparentTitle}': {found}")
+            if found.get(str(season)):
+                return found[str(season)]
+        return item.parentTitle
 
     def fetch_overlay_value(self, item, variable_name):
         if not variable_name.startswith("silo_"):
@@ -1296,7 +1339,7 @@ class Silo(Library):
         series_id = item.data.get("series_id") or item.content_id
         data, _headers = self.client.request("GET", f"/catalog/series/{_path_id(series_id)}/seasons/{season}/episodes")
         rows = data.get("items") if isinstance(data, dict) else data
-        return [SiloItem({**row, "type": "episode", "series_id": series_id, "season_number": season, "series_title": item.parentTitle}, self) for row in rows or []]
+        return [SiloItem({**row, "type": "episode", "series_id": series_id, "season_number": season, "series_title": item.parentTitle, "season_title": item.title}, self) for row in rows or []]
 
     def map_guids(self, items):
         for item in items:
