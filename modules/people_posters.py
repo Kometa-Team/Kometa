@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+from contextlib import suppress
 from io import BytesIO
 from urllib.parse import quote, unquote
 
@@ -128,13 +129,19 @@ class PeoplePosters:
         return os.path.join(self._tree_dir(repo), f"{sha}.json")
 
     @staticmethod
+    def _touch_cache_file(path):
+        # Updating cache usage is best effort; a readable file is still usable.
+        with suppress(OSError):
+            os.utime(path)
+
+    @staticmethod
     def _read_json(path):
         try:
             with open(path, encoding="utf-8") as handle:
                 data = json.load(handle)
         except (OSError, ValueError):
             return None
-        os.utime(path)
+        PeoplePosters._touch_cache_file(path)
         return data
 
     @staticmethod
@@ -276,7 +283,7 @@ class PeoplePosters:
             with open(source_path, "rb") as handle:
                 content = handle.read()
             if git_blob_sha(content) == sha:
-                os.utime(source_path)
+                self._touch_cache_file(source_path)
                 return self._open_source(content, source_path, sha)
             self._discard_source(source_path)
         url = f"{raw_url}/{self.transparent_repo}/{self.branch}/{quote(path)}"

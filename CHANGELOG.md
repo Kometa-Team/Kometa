@@ -46,8 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Complete native overlay text support for version counts, episode counts, editions, season titles, Silo bitrates, runtimes, and generic critic/audience ratings. Warn when aggregate runtime has no usable durations, and restrict original-title variables to their documented movie/show scope. Reject registered text variables on unsupported item types instead of rendering their placeholders.
-
 - Fix bitrate text overlays on Jellyfin and Emby by reading native media sources in kilobits per second. Preserve first, highest, and lowest bitrate selections and report missing values as overlay warnings.
+- Keep readable People Poster cache files usable when their timestamps cannot be updated, and use the published poster fallback when generation encounters a filesystem error.
 - Resolve FlickList list URLs from the list's web page when the public user-list API omits the list, as a temporary workaround for lists that are accessible by ID but missing from that endpoint.
 - Preserve saved originals when migrating older Emby/Jellyfin overlay-cache records, and reapply unchanged overlays after Emby or Jellyfin poster resets, track the uploaded poster image tag, and preserve original backups when replacement downloads fail.
 - Align resolution overlays on Jellyfin and Emby: use the requested season or episode search level and classify widescreen SD correctly.
