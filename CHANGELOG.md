@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A text overlay that uses a special text variable on an item type that variable does not support, such as `<<bitrate>>` on a show or `<<episode_count>>` on a movie, is now a config error for that overlay. Before, the overlay rendered the placeholder text literally. `<<original_title>>` now works only on movies and shows, as documented; on a season overlay it is now a config error.
 
 ### Fixed
-
+- Restore discovery+ and Paramount+ streaming collections in the U.S. by using current TMDb watch provider IDs, including when the region is not set.
 - Accept uppercase region codes such as `DE` or `GB` for the `streaming` overlay's `region` template variable in the config schema. It only allowed a copy of the lowercase language codes (`us`, `de`, `pt-br`), so valid configs were flagged in editors and `--validate`.
 - Complete native overlay text support for version counts, episode counts, editions, season titles, Silo bitrates, runtimes, and generic critic/audience ratings. Warn when aggregate runtime has no usable durations. Episode counts on Jellyfin and Emby count only episodes that exist, not missing ones. `<<season_title>>` on Silo episodes uses custom season names, and an untitled season 0 shows `Specials`, as on Plex.
 - Fix bitrate text overlays on Jellyfin and Emby by reading native media sources in kilobits per second. Preserve first, highest, and lowest bitrate selections and report missing values as overlay warnings.
