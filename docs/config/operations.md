@@ -77,7 +77,7 @@ Several of these operations perform **mass** updates; these are just that, **mas
     | `original_title`       | Updates original titles.                                                                                                       |
     | `originally_available` | Updates originally available dates.                                                                                            |
     | `poster`               | Updates posters.                                                                                                               |
-    | `ratings`              | Updates item and episode ratings using `audience`, `critic`, `user`, `episode_audience`, `episode_critic`, and `episode_user`. |
+    | `ratings`              | Updates item and episode ratings. Plex, Jellyfin, and Emby use audience/critic/user targets; Silo uses named provider targets. See the Ratings tab below. |
     | `square_art`           | Updates square art. Seasons and episodes are not supported.                                                                    |
     | `studio`               | Update studios.                                                                                                                             |
 
@@ -530,9 +530,43 @@ Several of these operations perform **mass** updates; these are just that, **mas
 
     === "Ratings"
 
-        Use `ratings.audience`, `ratings.critic`, and `ratings.user` for item ratings. Use `ratings.episode_audience`, `ratings.episode_critic`, and `ratings.episode_user` for episode ratings.
+        Mass rating updates work on Plex, Jellyfin, Emby, and Silo. Choose the destination field under `ratings`, then set the source used to populate it. The available destinations depend on the library's server:
 
-        This does not affect the icons displayed in the Plex UI. This places the number of your choice in the relevant field in the Plex database. One primary use of this feature is to put ratings overlays on posters. More information on ratings can be found [here](../kometa/guides/ratings.md).
+        | Server | Item rating targets | Episode rating targets |
+        | --- | --- | --- |
+        | Plex | `audience`, `critic`, `user` | `episode_audience`, `episode_critic`, `episode_user` |
+        | Jellyfin / Emby | `audience` → community score, `critic` → critic score, `user` → configured user's personal score | `episode_audience`, `episode_critic`, `episode_user` |
+        | Silo | `silo_imdb`, `silo_tmdb`, `silo_tomatoes`, `silo_tomatoesaudience`, `silo_user` | Unsupported |
+
+        Silo also accepts `user` as an alias for `silo_user`; generic `audience` and `critic` targets are unsupported. If both personal-rating targets are configured, `silo_user` takes precedence.
+
+        Sources use Kometa's 0–10 scale. Jellyfin and Emby store critic scores as 0–100 and community/personal scores as 0–10. Silo stores IMDb/TMDb scores as 0–10, Rotten Tomatoes scores as integer percentages, and personal ratings as whole 1–5 stars. Kometa converts scores when writing them. A Jellyfin/Emby community score does not identify its provider; it is only a Rotten Tomatoes audience score if populated from that source.
+
+        For example, to populate Rotten Tomatoes critic and audience scores on Plex, Jellyfin, or Emby:
+
+        ```yaml
+        operations:
+          mass_metadata_update:
+            ratings:
+              critic: mdb_tomatoes
+              audience: mdb_tomatoesaudience
+        ```
+
+        On Silo, choose the corresponding named destinations:
+
+        ```yaml
+        operations:
+          mass_metadata_update:
+            ratings:
+              silo_tomatoes: mdb_tomatoes
+              silo_tomatoesaudience: mdb_tomatoesaudience
+        ```
+
+        External sources such as IMDb, TMDb, and MDBList can be used across all four servers, subject to their item-type and authentication requirements. Sources beginning with `plex_`, `jellyfin_`, `emby_`, or `silo_` read stored scores and require the matching server type. For these stored-score sources, omit the overlay variable's `_rating` suffix.
+
+        Locking and clearing also depend on the server. Jellyfin cannot individually lock community/critic scores or clear numeric personal ratings. Emby supports community/critic locks and clearing personal ratings. Silo does not support `random`, `lock`, `unlock`, `remove`, or `reset`; use `clear` to delete a score. See [native mass metadata operations](native_metadata.md#lock-and-clear-controls) and [Silo mass rating updates](silo_metadata.md#mass-rating-updates) for the full conversion and control rules.
+
+        These operations write rating values used by overlays and other features. On Plex, they do not change the icons displayed in the Plex UI. See [Kometa Ratings Explained](../kometa/guides/ratings.md) for more background.
 
         ???+ tip "Note on `mdb` sources"
 
@@ -570,6 +604,8 @@ Several of these operations perform **mass** updates; these are just that, **mas
         | `anidb_score` | Use AniDB review score. |
         | `flicklist_user` | Use FlickList user's personal rating. Requires [FlickList key](flicklist.md). |
         | `imdb` | Use IMDb rating. |
+        | `jellyfin_community`, `jellyfin_audience`, `jellyfin_critic`, `jellyfin_user` | Read stored Jellyfin scores; `audience` aliases `community`. Requires a Jellyfin library. |
+        | `emby_community`, `emby_audience`, `emby_critic`, `emby_user` | Read stored Emby scores; `audience` aliases `community`. Requires an Emby library. |
         | `mal` | Use MyAnimeList score. Requires [MyAnimeList authentication](myanimelist.md). |
         | `mdb` | Use MDBList score. Requires [MDBList key](mdblist.md). |
         | `mdb_average` | Use MDBList average score. Requires [MDBList key](mdblist.md). |
@@ -584,10 +620,11 @@ Several of these operations perform **mass** updates; these are just that, **mas
         | `omdb` | Use IMDb rating through OMDb. Requires [OMDB key](omdb.md). |
         | `omdb_metascore` | Use Metacritic metascore through OMDb. Requires [OMDB key](omdb.md). |
         | `omdb_tomatoes` | Use Rotten Tomatoes rating through OMDb. Requires [OMDB key](omdb.md). |
-        | `plex_imdb` | Use IMDb rating through Plex. |
-        | `plex_tmdb` | Use TMDb rating through Plex. |
-        | `plex_tomatoes` | Use Rotten Tomatoes rating through Plex. |
-        | `plex_tomatoesaudience` | Use Rotten Tomatoes audience rating through Plex. |
+        | `plex_imdb` | Use IMDb rating through Plex. Requires a Plex library. |
+        | `plex_tmdb` | Use TMDb rating through Plex. Requires a Plex library. |
+        | `plex_tomatoes` | Use Rotten Tomatoes rating through Plex. Requires a Plex library. |
+        | `plex_tomatoesaudience` | Use Rotten Tomatoes audience rating through Plex. Requires a Plex library. |
+        | `silo_imdb`, `silo_tmdb`, `silo_tomatoes`, `silo_tomatoesaudience`, `silo_user` | Read stored Silo provider scores or the active profile's personal rating. Requires a Silo library. |
         | `serializd` | Use the Serializd community show rating. Requires [Serializd authentication](serializd.md) and is only available for show libraries. |
         | `tmdb` | Use TMDb rating. |
         | `wetrakr_user` | Use WeTrakr user's personal rating. Requires [WeTrakr authorization](wetrakr.md). |
@@ -595,7 +632,10 @@ Several of these operations perform **mass** updates; these are just that, **mas
         | `unlock` | Unlock the rating field. |
         | `remove` | Remove rating and lock the field. |
         | `reset` | Remove rating and unlock the field. |
+        | `clear` | Clear a native Jellyfin, Emby, or Silo rating. Unsupported for Jellyfin personal ratings and Plex. |
         | Number from `0.0` to `10.0` | Set an explicit rating value. |
+
+        Silo does not support episode rating updates. On Jellyfin and Emby, the matching server's stored-rating sources listed above are also available for episodes. The same server restrictions on locking and clearing apply to episode ratings.
 
         | Episode Rating Value | Description |
         | --- | --- |

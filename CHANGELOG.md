@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Include documentation dependencies in the direnv development environment and contributor setup so docs tests and builds are available when entering the project.
+- Document mass rating update destinations, stored-rating sources, score conversions, and control restrictions for Plex, Jellyfin, Emby, and Silo in the main operations reference.
 - Ordered image-source lists now continue to later sources when `server` or its `plex` alias has no suitable image. Previously, `plex` stopped the list even when it found no image.
 - Plex now accepts a `db_cache` from 8 to 1024 MB. Kometa uses 1024 for a larger value, such as the 4096 or 8192 in earlier documentation examples, and 8 for a value from 1 to 7, and logs a warning. A negative value is a config error. `0` still leaves the server's setting alone. When Kometa changes the setting, it now logs a warning that Plex must be restarted for the change to take effect. Before, Kometa sent the configured value as is. A `db_cache` in a `media_servers` entry must now be an integer.
 - Reorganize the Jellyfin and Emby documentation into a shorter setup guide and linked guides for collections, filtering, artwork and overlays, and troubleshooting, with advanced details in expandable sections.

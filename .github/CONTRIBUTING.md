@@ -31,14 +31,16 @@ The `VERSION` file in the repo root drives the build numbering. When the team de
 ## Setting up your environment
 
 ```bash
-# Clone and install the locked runtime + dev dependencies (needs uv: https://docs.astral.sh/uv/)
-uv sync --group dev
+# Clone and install the locked runtime, dev, and docs dependencies (needs uv: https://docs.astral.sh/uv/)
+uv sync --locked --group dev --group docs
 
 # Install pre-commit hooks (runs black, isort, flake8, and spellcheck automatically)
 pre-commit install
 ```
 
 Python 3.12+ is required.
+
+If you use `direnv` with its shell hook enabled, run `direnv allow` in the project directory. The project's `.envrc` syncs these dependencies and adds `.venv/bin` to your path whenever you enter the project. Changes to `pyproject.toml` or `uv.lock` trigger another sync. Documentation tests and builds use this same environment.
 
 ## Code style
 
