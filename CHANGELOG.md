@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Support descending Jellyfin collection orders for titles, release dates, years, dates added, runtime, content ratings, audience/critic/user ratings, play counts, last played dates, and playback progress through custom ordering on Jellyfin 10.11.5 or later. All library members are sorted, including earlier append results; missing values go last and other libraries' items keep their places in shared collections.
 - Add `server` as an image operation source for Plex, Silo, Jellyfin, and Emby, including supported season and episode artwork. Keep `plex` as an alias on every server type and resolve artwork from each server's image providers.
 - Add `tmdb` as a `mass_content_rating_update` source. It uses the TMDb certification for the TMDb `region` (`US` if not set), written as the media server stores it, for example `de/12` for Germany (`FSK-12` on Jellyfin and Emby). Combined with other sources, such as `[tmdb, mdb_commonsense]`, items without a TMDb certification keep using the next source. If TMDb is unavailable, the current rating is kept. Certifications are cached for the TMDb cache expiration.
 - Add Norwegian language ('no') to language overlay options, and clarification in tooltip about why it needs to be in quote marks
@@ -44,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Restore discovery+ and Paramount+ streaming collections in the U.S. by using current TMDb watch provider IDs, including when the region is not set.
+- Accept uppercase region codes such as `DE` or `GB` for the `streaming` overlay's `region` template variable in the config schema. It only allowed a copy of the lowercase language codes (`us`, `de`, `pt-br`), so valid configs were flagged in editors and `--validate`.
 - Complete native overlay text support for version counts, episode counts, editions, season titles, Silo bitrates, runtimes, and generic critic/audience ratings. Warn when aggregate runtime has no usable durations. Episode counts on Jellyfin and Emby count only episodes that exist, not missing ones. `<<season_title>>` on Silo episodes uses custom season names, and an untitled season 0 shows `Specials`, as on Plex.
 - Fix bitrate text overlays on Jellyfin and Emby by reading native media sources in kilobits per second. Preserve first, highest, and lowest bitrate selections and report missing values as overlay warnings.
 - Keep readable People Poster cache files usable when their timestamps cannot be updated, and use the published poster fallback when generation encounters a filesystem error.
