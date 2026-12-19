@@ -413,3 +413,15 @@ def test_server_image_source_schema_accepts_canonical_name_and_alias(source, ope
     options = {"source": source}
     value = {operation: options if operation in ("mass_poster_update", "mass_background_update") else {key: options for key in ("poster", "background", "logo", "square_art")}}
     validator.validate(value)
+
+
+@pytest.mark.parametrize(("region", "valid"), [("DE", True), ("GB", True), ("US", True), ("de", False), ("pt-br", False)])
+def test_streaming_overlay_region_accepts_uppercase_country_codes(config_validator, region, valid) -> None:
+    """defaults/overlays/streaming.yml compares region against GB, CA, ES and passes it to TMDb as watch_region."""
+    config = {
+        "plex": {"url": "http://localhost:32400", "token": "test"},
+        "tmdb": {"apikey": "test"},
+        "libraries": {"Movies": {"overlay_files": [{"default": "streaming", "template_variables": {"region": region}}]}},
+    }
+    errors = list(config_validator.iter_errors(config))
+    assert (errors == []) is valid, [error.message for error in errors]
