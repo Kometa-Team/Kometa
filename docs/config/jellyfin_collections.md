@@ -32,17 +32,20 @@ media_servers:
 | Release date (`release` or `release.asc`) | Supported | Supported |
 | Ascending `added`, `year`, `duration`, or `content_rating` | Supported | Unsupported |
 | Builder/list order (`custom` or `custom.desc`) | Requires Jellyfin 10.11.5 or later | Unsupported |
-| Other descending sorts or multiple sort fields | Unsupported | Unsupported |
+| Descending metadata sorts (listed below) | Requires Jellyfin 10.11.5 or later | Unsupported |
+| Multiple sort fields | Unsupported | Unsupported |
 
 Your app's browsing preferences may override the collection's default display order. Unsupported orders produce a warning; metadata and artwork updates still run.
 
 On Jellyfin 10.11.5 or later, `collection_order: custom` and `custom.desc` put a collection's items in the order the builders returned them. Kometa sets the collection's display order to `Default`, which shows items in the order they were added. Jellyfin can't move an item within a collection, so Kometa removes the items that are out of place and adds them back in order. While that runs, those items are briefly missing from the collection. A collection already in order is left alone. Items in the collection that this run didn't return, such as earlier `append` results, go after the ordered items. In a [shared collection](#collections-shared-between-libraries), another library's items keep their places and this library's items are ordered around them, so libraries that order the same collection don't move each other's items. If the server doesn't keep the order, Kometa logs a warning.
 
+Descending orders use the same remove-and-add mechanism: `title.desc`, `release.desc` (or `originally_available.desc`), `year.desc`, `added.desc`, `duration.desc`, `content_rating.desc`, `audience_rating.desc`, `critic_rating.desc`, `user_rating.desc`, `plays.desc`, `viewed.desc`, and `progress.desc`. Kometa sorts all of this library's collection members, including earlier `append` results, using their current Jellyfin metadata. Missing values go last, equal values keep their current relative order, and other libraries' members keep their places. Personal ratings and play history use the configured Jellyfin user. These orders are refreshed when Kometa runs.
+
 ??? info "How display order is saved"
 
     `collection_order: release` and `alpha` apply the native `DisplayOrder` field on both Jellyfin and Emby. Ascending `release.asc` and `title.asc` expressions are also supported. Jellyfin additionally supports ascending `added`, `year`, `duration`, and `content_rating` expressions. Existing metadata is preserved, and matching display orders are not rewritten. Client browsing preferences may override this default.
 
-    Emby doesn't support `custom` or `custom.desc`. Descending sort defaults and multiple sort fields aren't supported on either server. In those cases Kometa warns and keeps the server's display order; it doesn't change membership or sort titles to imitate the order. Collection metadata and artwork updates still apply.
+    Emby doesn't support `custom` or `custom.desc`. Descending sorts aren't supported on Emby, and multiple sort fields aren't supported on either server. Unsupported sorts warn and keep the server's display order. Collection metadata and artwork updates still apply.
 
 ## Smart collections update when Kometa runs
 
