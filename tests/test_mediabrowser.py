@@ -814,7 +814,7 @@ def test_jellyfin_native_sort_runs_through_builder(monkeypatch, field, expected)
     assert session.calls[-1]["json"]["DisplayOrder"] == expected
 
 
-@pytest.mark.parametrize("kind,order", [("emby", "added.asc"), ("jellyfin", "title.desc"), ("emby", "release.desc")])
+@pytest.mark.parametrize("kind,order", [("emby", "added.asc"), ("jellyfin", "unsupported.desc"), ("emby", "release.desc")])
 def test_unsupported_display_order_does_not_mutate_members(kind, order):
     session = FakeSession([])
     library = _library(MediaBrowserClient(_server(kind), session=session), kind=kind)
@@ -1169,8 +1169,11 @@ def test_rebuilt_smart_filter_preserves_explicit_settings(kind, monkeypatch):
     CollectionBuilder._adapt_local_smart_filter(library, data, methods)
     assert data[methods["sync_mode"]] == "append"
     assert data[methods["collection_order"]] == "release.desc"
+    sort_items = MagicMock()
+    monkeypatch.setattr(library, "sort_collection_items", sort_items)
     assert library.collection_order_query(library._wrap_collection({"Id": "col-1"}), data[methods["collection_order"]]) is False
-    assert len(logger.warning_messages) == 1
+    assert len(logger.warning_messages) == (0 if kind == "jellyfin" else 1)
+    assert sort_items.call_count == (1 if kind == "jellyfin" else 0)
     assert library.client.session.calls == []
 
 
@@ -3348,3 +3351,38 @@ def test_reset_poster_reapplies_unchanged_overlays_and_tracks_applied_tag(tmp_pa
         assert backup.getpixel((0, 0)) == (0, 0, 255)
     assert logger.error_messages == []
     cache.connection.close()
+
+
+@pytest.mark.parametrize("field", list(browser_module.DESCENDING_COLLECTION_SORTS))
+@pytest.mark.parametrize("through_query", [False, True])
+def test_jellyfin_descending_collection_sorts_all_members(monkeypatch, field, through_query):
+    from tests.factories import make_builder
+
+    logger = FakeLogger()
+    monkeypatch.setattr(browser_module, "logger", logger)
+    monkeypatch.setattr("modules.builder.logger", logger)
+    client = FakeOrderedCollectionClient(["missing", "low", "other", "high", "tie"])
+    library = _library(client)
+    library._library_item_ids = {"missing", "low", "high", "tie"}
+    text = field in browser_module.TEXT_COLLECTION_SORTS
+    low, high = ("a", "z") if text else (2, 10)
+    rows = {key: {"Id": key, "Name": key, "Type": "Movie"} for key in client.members}
+    for key, value in (("low", low), ("high", high), ("tie", high)):
+        source = rows[key].setdefault("UserData", {}) if field in browser_module.USER_COLLECTION_SORTS else rows[key]
+        source[browser_module.DESCENDING_COLLECTION_SORTS[field]] = value
+    if field == "title":
+        rows["missing"].pop("Name")
+    original_items = client.items
+    client.items = lambda params: [rows[row["Id"]] for row in original_items(params)]
+    collection = _ordered_collection(library)
+    if through_query:
+        library.collection_order_query(collection, f"{field}.desc")
+    else:
+        # The low item is the only builder result: append-mode members must also be sorted.
+        make_builder(library=library, obj=collection, found_items=_items(library, "low"), custom_sort=[f"{field}.desc"]).sort_collection()
+    assert client.members == ["high", "tie", "other", "low", "missing"]
+    assert client.display_order == "Default"
+    mutations = [call for call in client.calls if call[0] in ("remove", "add")]
+    library.sort_collection_items(collection, [], [f"{field}.desc"])
+    assert [call for call in client.calls if call[0] in ("remove", "add")] == mutations
+    assert logger.warning_messages == []
