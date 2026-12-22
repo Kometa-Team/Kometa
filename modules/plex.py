@@ -739,7 +739,7 @@ searches = (
     + float_attributes
     + [f"{f}{m}" for f in float_attributes for m in float_modifiers if f != "duration" or m != ".rated"]
 )
-shared_music_searches = ["year", "unmatched", "trash"]
+shared_music_searches = [search for search in dict.fromkeys(searches) if search == "year" or search.startswith("year.")] + ["unmatched", "trash"]
 music_searches = [a for a in searches if a.startswith(("artist", "album", "track", "date_album"))] + [f"date_artist_added{modifier}" for modifier in date_modifiers] + [f"record_label{modifier}" for modifier in string_modifiers]
 track_only_searches = ["folder_location", "folder_location.not", "folder_location.regex"] + [f"audio_codec{modifier}" for modifier in string_modifiers]
 movie_sorts = {
@@ -1991,7 +1991,10 @@ class Plex(Library):
     def get_smart_filter_from_uri(self, uri):
         smart_filter = parse_qs(urlparse(uri.replace("/#!/", "/")).query)["key"][0]  # noqa
         args = smart_filter[smart_filter.index("?") :]
-        return args, int(args[args.index("type=") + 5 : args.index("type=") + 6])
+        smart_type = parse_qs(urlparse(args).query).get("type")
+        if not smart_type:
+            raise ValueError
+        return args, int(smart_type[0])
 
     def build_smart_filter(self, uri_args):
         return f"{self.PlexServer._uriRoot()}/library/sections/{self.Plex.key}/all{uri_args}"
@@ -2024,6 +2027,28 @@ class Plex(Library):
         key += f"&promotedToOwnHome={1 if (home is None and visibility['home']) or home else 0}"
         key += f"&promotedToSharedHome={1 if (shared is None and visibility['shared']) or shared else 0}"
         self._query(key, post=True)
+
+    def _continue_watching_identifier(self, hubs):
+        """Identifier of the hidden Continue Watching row in this manage list, or None when that row is absent.
+
+        Movies use ``movie.inprogress`` (or a ``movie.inprogress.`` id when that is the only form present).
+        Shows use ``tv.ondeck``, then ``tv.inprogress`` or a ``tv.inprogress.`` id when On Deck is absent.
+        """
+        identifiers = [(elem.attrib.get("identifier") or "") for elem in hubs or []]
+
+        def exact_or_prefixed(name):
+            if name in identifiers:
+                return name
+            prefix = f"{name}."
+            return next((identifier for identifier in identifiers if identifier.startswith(prefix)), None)
+
+        if self.is_movie:
+            return exact_or_prefixed("movie.inprogress")
+        if self.is_show:
+            if "tv.ondeck" in identifiers:
+                return "tv.ondeck"
+            return exact_or_prefixed("tv.inprogress")
+        return None
 
     def sort_collection_hubs(self, hub_priorities, auto_sort_hubs, hub_config_order=None, hub_title_sorts=None):
         # Sort hub rows: prioritised (hub_priority set) first by priority then auto_sort_hubs tiebreak, then unprioritised by auto_sort_hubs. Uses raw XML (_query()) — plexapi Hub has no ratingKey.
@@ -2108,7 +2133,8 @@ class Plex(Library):
         sorted_hubs = prioritised + unprioritised
 
         logger.info(f"Sorting {len(sorted_hubs)} Recommendation Hub(s)")
-        previous_identifier = None
+        # First custom hub is placed after Continue Watching when that hidden row is in the manage list. Later hubs still follow the previous custom hub, including after a failed move.
+        previous_identifier = self._continue_watching_identifier(response)
         for h in sorted_hubs:
             try:
                 key = f"/hubs/sections/{self.Plex.key}/manage/{h['identifier']}/move"

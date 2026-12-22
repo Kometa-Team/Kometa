@@ -291,6 +291,8 @@ logger = MyLogger("Kometa", default_dir, run_args["width"], run_args["divider"][
 from modules import util  # noqa: E402
 
 util.logger = logger
+if hasattr(time, "tzset"):
+    util.warn_unresolvable_tz(os.environ.get("TZ"), logger)
 from modules import timings  # noqa: E402
 
 # Must be set before modules.cache/modules.request are imported below - both read this at import/decoration time, not per-call.

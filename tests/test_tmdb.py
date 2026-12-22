@@ -857,3 +857,149 @@ def test_get_content_rating_raises_while_tmdb_is_unavailable_without_a_cached_en
 
     with pytest.raises(ServiceError):
         t.get_content_rating(603, True)
+
+
+def _fake_api_movie(title="Example Movie", collection_id=None, collection_name=None):
+    collection = SimpleNamespace(id=collection_id, name=collection_name) if collection_id is not None else None
+    return SimpleNamespace(
+        title=title,
+        original_title=title,
+        tagline="",
+        overview="Overview",
+        imdb_id="tt0123456",
+        poster_url="",
+        backdrop_url="",
+        logos=[],
+        vote_count=100,
+        vote_average=7.5,
+        original_language=SimpleNamespace(iso_639_1="en", english_name="English"),
+        genres=[SimpleNamespace(name="Action")],
+        keywords=[],
+        release_date=None,
+        companies=[SimpleNamespace(name="Studio")],
+        collection=collection,
+    )
+
+
+def test_tmdb_movie_tracks_collection_id_from_cache(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.language = "en"
+    t.TMDb.movie.side_effect = [
+        _fake_api_movie("Cached Franchise Movie", collection_id=999, collection_name="Old Franchise"),
+        _fake_api_movie("Standalone Movie", collection_id=None, collection_name=None),
+    ]
+
+    fresh = tmdb.TMDbMovie(t, 100)
+    assert fresh.collection_id == 999
+    assert fresh.collection_id_from_cache is False
+
+    cached = tmdb.TMDbMovie(t, 100)
+    assert cached.collection_id == 999
+    assert cached.collection_id_from_cache is True
+    assert t.TMDb.movie.call_count == 1
+
+    standalone_fresh = tmdb.TMDbMovie(t, 200)
+    assert standalone_fresh.collection_id is None
+    assert standalone_fresh.collection_id_from_cache is False
+
+    standalone_cached = tmdb.TMDbMovie(t, 200)
+    assert standalone_cached.collection_id is None
+    assert standalone_cached.collection_id_from_cache is False
+    assert t.TMDb.movie.call_count == 2
+
+
+def test_validate_tmdb_ids_drops_cached_movie_rows_on_collection_404_and_refreshes(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.language = "en"
+    tmdb.logger.is_trace = False
+
+    t.TMDb.movie.side_effect = [
+        _fake_api_movie("Movie 100", collection_id=999, collection_name="Deleted Franchise"),
+        _fake_api_movie("Movie 101", collection_id=999, collection_name="Deleted Franchise"),
+        _fake_api_movie("Movie 200", collection_id=555, collection_name="Live Franchise"),
+        _fake_api_movie("Movie 100 Refreshed", collection_id=None, collection_name=None),
+    ]
+    movie_100 = tmdb.TMDbMovie(t, 100)
+    t.cache.update_tmdb_movie(True, movie_100, "de", 60)
+    tmdb.TMDbMovie(t, 101)
+    tmdb.TMDbMovie(t, 200)
+
+    t.TMDb.collection.side_effect = TMDbApiNotFound("Requested resource not found")
+
+    with pytest.raises(tmdb.NotFound) as excinfo:
+        t.validate_tmdb_ids([999], "tmdb_collection", cached_collection_ids={999})
+
+    assert excinfo.value.from_cache is True
+    assert tmdb.logger.error_messages == []
+    assert tmdb.logger.warning_messages == ["TMDb Warning: Collection ID 999 from the movie cache is no longer on TMDb. Removed the cached movie rows so the next run can refresh them."]
+    assert t.cache.query_tmdb_movie(100, "en", 60) == ({}, None)
+    assert t.cache.query_tmdb_movie(100, "de", 60) == ({}, None)
+    assert t.cache.query_tmdb_movie(101, "en", 60) == ({}, None)
+    kept, _ = t.cache.query_tmdb_movie(200, "en", 60)
+    assert kept["collection_id"] == 555
+
+    refreshed = tmdb.TMDbMovie(t, 100)
+    assert refreshed.title == "Movie 100 Refreshed"
+    assert refreshed.collection_id is None
+    assert refreshed.collection_id_from_cache is False
+
+
+def test_validate_tmdb_ids_keeps_error_and_cache_for_configured_collection_404(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.language = "en"
+    tmdb.logger.is_trace = False
+
+    t.TMDb.movie.return_value = _fake_api_movie("Movie 100", collection_id=999, collection_name="Configured Franchise")
+    tmdb.TMDbMovie(t, 100)
+
+    t.TMDb.collection.side_effect = TMDbApiNotFound("Requested resource not found")
+
+    with pytest.raises(tmdb.NotFound) as excinfo:
+        t.validate_tmdb_ids([999], "tmdb_collection")
+
+    assert excinfo.value.from_cache is False
+    assert tmdb.logger.warning_messages == []
+    assert len(tmdb.logger.error_messages) == 1
+    assert "TMDb Error: Collection ID 999 missing on TMDb" in tmdb.logger.error_messages[0]
+    kept, _ = t.cache.query_tmdb_movie(100, "en", 60)
+    assert kept["collection_id"] == 999
+
+
+def test_validate_tmdb_ids_handles_mixed_cached_404_and_valid_collection(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.language = "en"
+    tmdb.logger.is_trace = False
+
+    t.TMDb.movie.return_value = _fake_api_movie("Movie 100", collection_id=999, collection_name="Deleted Franchise")
+    tmdb.TMDbMovie(t, 100)
+
+    def _collection_lookup(cid, **_kwargs):
+        if cid == 999:
+            raise TMDbApiNotFound("Requested resource not found")
+        return SimpleNamespace(id=cid, name="Live Franchise")
+
+    t.TMDb.collection.side_effect = _collection_lookup
+
+    assert t.validate_tmdb_ids([999, 555], "tmdb_collection", cached_collection_ids={999}) == [555]
+    assert t.cache.query_tmdb_movie(100, "en", 60) == ({}, None)
+    assert tmdb.logger.error_messages == []
+    assert len(tmdb.logger.warning_messages) == 1
+
+
+def test_validate_tmdb_ids_keeps_from_cache_false_when_configured_id_also_404s(monkeypatch, tmp_path):
+    t = _cached_tmdb(monkeypatch, tmp_path)
+    t.language = "en"
+    tmdb.logger.is_trace = False
+
+    t.TMDb.movie.return_value = _fake_api_movie("Movie 100", collection_id=999, collection_name="Deleted Franchise")
+    tmdb.TMDbMovie(t, 100)
+    t.TMDb.collection.side_effect = TMDbApiNotFound("Requested resource not found")
+
+    with pytest.raises(tmdb.NotFound) as excinfo:
+        t.validate_tmdb_ids([999, 888], "tmdb_collection", cached_collection_ids={999})
+
+    assert excinfo.value.from_cache is False
+    assert t.cache.query_tmdb_movie(100, "en", 60) == ({}, None)
+    assert len(tmdb.logger.warning_messages) == 1
+    assert len(tmdb.logger.error_messages) == 1
+    assert "Collection ID 888 missing on TMDb" in tmdb.logger.error_messages[0]
