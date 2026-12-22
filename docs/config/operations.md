@@ -462,9 +462,24 @@ Several of these operations perform **mass** updates; these are just that, **mas
         | `logo` | Updates item logos. Seasons and episodes are not supported. | Dictionary of logo options. |
         | `square_art` | Updates item square art. Seasons and episodes are not supported. | Dictionary of square art options. |
 
+        Use `source: server` to select artwork offered by the connected Plex, Silo, Jellyfin, or Emby server. Kometa uses the server's image choices and configured providers, including season and episode choices when available. The legacy `plex` source is an alias for `server` on every server type. Artwork types unsupported by the server remain unsupported.
+
+        For example, to use the server's episode and season artwork:
+
+        ```yaml
+        operations:
+          mass_metadata_update:
+            poster:
+              source: server
+              seasons: true
+              episodes: true
+        ```
+
+        The server source chooses an available original image rather than copying the current displayed poster. On Silo, previous uploaded images are excluded to avoid selecting an overlaid poster. With ordered sources such as `[server, tmdb]`, Kometa tries the next source when the server has no suitable image. This also applies to the `plex` alias; previously, a `plex` entry stopped the source list even when no image was available.
+
         | Poster Option | Description | Values |
         | --- | --- | --- |
-        | `source` | Source of the poster update. Can be a single source or an ordered list of fallback sources. `tvdb` applies to top-level movie and show posters. `ytmusic` applies to top-level artists | `tmdb`, `tvdb`, `plex`, `ytmusic`, `lock`, or `unlock` |
+        | `source` | Source of the poster update. Can be a single source or an ordered list of fallback sources. `tvdb` applies to top-level movie and show posters. `ytmusic` applies to top-level artists | `tmdb`, `tvdb`, `server`, `plex`, `ytmusic`, `lock`, or `unlock` |
         | `language` | Override the TMDb language for poster fetching. Only applies when `source` is `tmdb`. | ISO 639-1 language code, such as `en`, `de`, or `xx` for textless. |
         | `seasons` | Update season posters while updating shows. Ignored when `source` is `tvdb`. **Default:** `true` | `true` or `false` |
         | `episodes` | Update episode posters while updating shows. Ignored when `source` is `tvdb`. **Default:** `true` | `true` or `false` |
@@ -473,7 +488,7 @@ Several of these operations perform **mass** updates; these are just that, **mas
 
         | Background Option | Description | Values |
         | --- | --- | --- |
-        | `source` | Source of the background update. Can be a single source or an ordered list of fallback sources. `ytmusic` applies to top-level artists. | `tmdb`, `tvdb`, `plex`, `ytmusic`, `lock`, or `unlock` |
+        | `source` | Source of the background update. Can be a single source or an ordered list of fallback sources. `ytmusic` applies to top-level artists. | `tmdb`, `tvdb`, `server`, `plex`, `ytmusic`, `lock`, or `unlock` |
         | `language` | Override the TMDb language for background fetching. Only applies when `source` is `tmdb`. | ISO 639-1 language code, such as `en`, `de`, or `xx` for textless. |
         | `seasons` | Update season backgrounds while updating shows. Ignored when `source` is `tvdb`. **Default:** `true` | `true` or `false` |
         | `episodes` | Update episode backgrounds while updating shows. Ignored when `source` is `tvdb`. **Default:** `true` | `true` or `false` |
@@ -482,13 +497,13 @@ Several of these operations perform **mass** updates; these are just that, **mas
 
         | Logo Option | Description | Values |
         | --- | --- | --- |
-        | `source` | Source of the logo update. Can be a single source or an ordered list of fallback sources. | `tmdb`, `tvdb`, `plex`, `lock`, or `unlock` |
+        | `source` | Source of the logo update. Can be a single source or an ordered list of fallback sources. | `tmdb`, `tvdb`, `server`, `plex`, `lock`, or `unlock` |
         | `language` | Override the TMDb language for logo fetching. Only applies when `source` is `tmdb`. | ISO 639-1 language code, such as `en`, `de`, or `xx` for language-neutral. |
         | `ignore_locked` | Skip updating if the logo field is locked. **Default:** `false` | `true` or `false` |
 
         | Square Art Option | Description | Values |
         | --- | --- | --- |
-        | `source` | Source of the square art update. Can be a single source or an ordered list of fallback sources. | `tvdb`, `plex`, `lock`, or `unlock` |
+        | `source` | Source of the square art update. Can be a single source or an ordered list of fallback sources. | `tvdb`, `server`, `plex`, `lock`, or `unlock` |
         | `ignore_locked` | Skip updating if the square art field is locked. **Default:** `false` | `true` or `false` |
 
 

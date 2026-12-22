@@ -403,3 +403,25 @@ def test_silo_mass_rating_configuration_matches_schema():
     operation_schema = {"$ref": "#/definitions/operations", "definitions": schema["definitions"]}
     value = {"mass_metadata_update": {"ratings": {"silo_imdb": 0, "silo_tmdb": {"source": ["tmdb", 8], "schedule": "daily"}, "silo_tomatoes": "mdb_tomatoes", "silo_tomatoesaudience": "clear", "silo_user": 7}}}
     Draft7Validator(operation_schema).validate(value)
+
+
+@pytest.mark.parametrize("source", ["server", "plex", ["tvdb", "server"], ["plex", "tvdb"]])
+@pytest.mark.parametrize("operation", ["mass_poster_update", "mass_background_update", "mass_image_update", "mass_metadata_update"])
+def test_server_image_source_schema_accepts_canonical_name_and_alias(source, operation):
+    schema = json.loads((SCHEMA_DIR / "config-schema.json").read_text())
+    validator = Draft7Validator({"$ref": "#/definitions/operations", "definitions": schema["definitions"]})
+    options = {"source": source}
+    value = {operation: options if operation in ("mass_poster_update", "mass_background_update") else {key: options for key in ("poster", "background", "logo", "square_art")}}
+    validator.validate(value)
+
+
+@pytest.mark.parametrize(("region", "valid"), [("DE", True), ("GB", True), ("US", True), ("de", False), ("pt-br", False)])
+def test_streaming_overlay_region_accepts_uppercase_country_codes(config_validator, region, valid) -> None:
+    """defaults/overlays/streaming.yml compares region against GB, CA, ES and passes it to TMDb as watch_region."""
+    config = {
+        "plex": {"url": "http://localhost:32400", "token": "test"},
+        "tmdb": {"apikey": "test"},
+        "libraries": {"Movies": {"overlay_files": [{"default": "streaming", "template_variables": {"region": region}}]}},
+    }
+    errors = list(config_validator.iter_errors(config))
+    assert (errors == []) is valid, [error.message for error in errors]

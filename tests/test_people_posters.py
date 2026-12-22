@@ -492,3 +492,31 @@ def test_unreadable_cached_source_is_deleted(tmp_path):
     with pytest.raises(Failed, match="not a usable image"):
         posters.get("Tom Hanks", "bw")
     assert not os.path.exists(source_path)
+
+
+def test_readable_tree_cache_survives_timestamp_permission_error(tmp_path, monkeypatch):
+    path = tmp_path / "HEAD.root.json"
+    path.write_text('{"folders": {"N": "tree"}}', encoding="utf-8")
+
+    def denied(*args, **kwargs):
+        raise PermissionError("timestamp denied")
+
+    monkeypatch.setattr(people_posters_module.os, "utime", denied)
+    assert PeoplePosters._read_json(path) == {"folders": {"N": "tree"}}
+
+
+def test_readable_source_cache_survives_timestamp_permission_error(tmp_path, monkeypatch):
+    requests = Requests()
+    posters = _make(tmp_path, requests)
+    path = posters._source_path(PNG_SHA)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(PNG)
+
+    def denied(*args, **kwargs):
+        raise PermissionError("timestamp denied")
+
+    monkeypatch.setattr(people_posters_module.os, "utime", denied)
+    image = posters._source("T/Images/Tom Hanks.png", PNG_SHA)
+    assert image.size == (1000, 1500)
+    assert requests.calls == []

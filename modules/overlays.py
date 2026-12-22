@@ -85,17 +85,27 @@ class Overlays:
             else:
                 actual_attr = format_var
             if format_var == "bitrate":
-                actual_value = None
-                for media in item.media:  # type: ignore[union-attr]
-                    current = int(media.bitrate)
-                    if actual_value is None:
-                        actual_value = current
-                        if mod == "":
-                            break
-                    elif mod == "H" and current > actual_value:
-                        actual_value = current
-                    elif mod == "L" and current < actual_value:
-                        actual_value = current
+                rates = []
+                for value in self.library.overlay_bitrates(item):
+                    if value is None or isinstance(value, bool):
+                        continue
+                    try:
+                        current = int(value)
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if current >= 0:
+                        rates.append(current)
+                if not rates:
+                    raise OverlayError(f"Overlay Warning: No 'bitrate' found for '{item_title}'")
+                actual_value = max(rates) if mod == "H" else min(rates) if mod == "L" else rates[0]
+            elif format_var == "versions":
+                actual_value = self.library.overlay_version_count(item)
+                if actual_value is None:
+                    raise OverlayError(f"Overlay Warning: No 'versions' found for '{item_title}'")
+            elif format_var == "season_title":
+                actual_value = self.library.overlay_season_title(item)
+                if not actual_value:
+                    raise OverlayError(f"Overlay Warning: No 'season_title' found for '{item_title}'")
             elif format_var in overlay.rating_sources:
                 found_rating = None
                 try:
@@ -108,24 +118,27 @@ class Overlays:
                 else:
                     raise OverlayError(f"Overlay Warning: No '{format_var}' found for '{item_title}'")
             elif format_var == "runtime" and text_overlay.level in ["show", "season", "artist", "album"]:
-                if hasattr(item, "duration") and item.duration:
-                    actual_value = item.duration
+                duration = getattr(item, "duration", None)
+                if duration:
+                    actual_value = duration
                 else:
                     with timings.track("overlay_runtime_lookup", library=self.library.name):
                         sub_items = self.library.cached_item_subitems(item, "episodes") if text_overlay.level in ["show", "season"] else self.library.cached_item_subitems(item, "tracks")
                         sub_items = [ep.duration for ep in sub_items if hasattr(ep, "duration") and ep.duration]  # type: ignore[union-attr]
+                    if not sub_items:
+                        raise OverlayError(f"Overlay Warning: No 'runtime' found for '{item_title}'")
                     actual_value = sum(sub_items) / len(sub_items)
             elif format_var == "total_runtime":
                 with timings.track("overlay_runtime_lookup", library=self.library.name):
                     sub_items = self.library.cached_item_subitems(item, "episodes") if text_overlay.level in ["show", "season"] else self.library.cached_item_subitems(item, "tracks")
                     sub_items = [ep.duration for ep in sub_items if hasattr(ep, "duration") and ep.duration]  # type: ignore[union-attr]
+                if not sub_items:
+                    raise OverlayError(f"Overlay Warning: No 'total_runtime' found for '{item_title}'")
                 actual_value = sum(sub_items)
             else:
-                if not hasattr(item, actual_attr) or getattr(item, actual_attr) is None:
+                actual_value = getattr(item, actual_attr, None)
+                if actual_value is None:
                     raise OverlayError(f"Overlay Error: No '{full_text}' found")
-                actual_value = getattr(item, actual_attr)
-                if format_var == "versions":
-                    actual_value = len(actual_value)
             sub_value = None
             if format_var == "originally_available":
                 if mod:
@@ -285,7 +298,10 @@ class Overlays:
             # Items freshly composed this run - flushed every plex_bulk_edit_batch_size items (if set), else once at the end.
             overlay_label_items = []
             # Pre-warms reload data for every item in this overlay pass in batched requests instead of one per item - see plex.py's bulk_reload().
-            self.library.bulk_reload([item for item, _ in key_to_overlays.values()], force=self.library.reapply_overlays)
+            # Native poster identities must be current here; other bulk-reload
+            # callers can still reuse their cached metadata.
+            force_reload = self.library.reapply_overlays or getattr(self.library, "overlay_requires_fresh_metadata", False) is True
+            self.library.bulk_reload([item for item, _ in key_to_overlays.values()], force=force_reload)
             for i, (over_key, (item, over_names)) in enumerate(sorted(key_to_overlays.items(), key=lambda io: self.library.get_item_display_title(io[1][0], sort=True)), 1):
                 item_title = self.library.get_item_display_title(item)
 
@@ -490,6 +506,9 @@ class Overlays:
                                     new_poster.save(temp, exif=exif_tags)
                                 with timings.track("overlay_plex_upload", library=self.library.name):
                                     self.library.upload_poster(item, temp)
+                                    refresh_poster = getattr(self.library, "refresh_overlay_poster", None)
+                                    if callable(refresh_poster):
+                                        refresh_poster(item)
                                 if uses_labels:
                                     overlay_label_items.append(item)
                                 if self.library.plex_bulk_edit_batch_size and len(overlay_label_items) >= self.library.plex_bulk_edit_batch_size:
@@ -504,7 +523,7 @@ class Overlays:
                         logger.info(f"  Overlay Update Not Needed (Current Overlays: {', '.join(over_names)})")
 
                     if self.cache and poster_compare:
-                        self.cache.update_overlay_poster(item.ratingKey, f"{self.library.image_table_name}_overlays", item.thumb, poster_compare)
+                        self.cache.update_overlay_poster(item.ratingKey, f"{self.library.image_table_name}_overlays", self.library.overlay_poster_location(item), poster_compare)
                         state_table = f"{self.library.image_table_name}_overlay_state"
                         write_overlay_state(self.cache, item.ratingKey, state_table, current_hashes, current_texts)
                 except Failed as e:

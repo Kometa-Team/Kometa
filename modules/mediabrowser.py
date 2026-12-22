@@ -25,6 +25,7 @@ import requests
 
 from modules import util
 from modules.library import Library
+from modules.local_search import video_resolution
 from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, register_media_server
 from modules.mediabrowser_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_media
 from modules.mediabrowser_search import values as search_values
@@ -47,6 +48,19 @@ COLLECTION_BATCH_SIZE = 100
 # Jellyfin's DisplayOrder that leaves collection members in the order they were added (10.11.5 and later).
 CUSTOM_DISPLAY_ORDER = "Default"
 LOCAL_COLLECTION_SORTS = {"title": "SortName", "release": "PremiereDate", "added": "DateCreated", "year": "ProductionYear", "audience_rating": "CommunityRating", "critic_rating": "CriticRating"}
+# Scalar collection sorts that can be saved through Jellyfin's insertion order.
+DESCENDING_COLLECTION_SORTS = {
+    **LOCAL_COLLECTION_SORTS,
+    "originally_available": "PremiereDate",
+    "duration": "RunTimeTicks",
+    "content_rating": "OfficialRating",
+    "user_rating": "Rating",
+    "plays": "PlayCount",
+    "viewed": "LastPlayedDate",
+    "progress": "PlaybackPositionTicks",
+}
+USER_COLLECTION_SORTS = {"user_rating", "plays", "viewed", "progress"}
+TEXT_COLLECTION_SORTS = {"title", "release", "originally_available", "added", "content_rating", "viewed"}
 IMAGE_TYPES = {"poster": "Primary", "background": "Backdrop", "backdrop": "Backdrop", "logo": "Logo", "banner": "Banner", "square_art": "Thumb"}
 CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
 TAG_FIELDS = {"genre": "Genres", "studio": "Studios", "label": "Tags", "labels": "Tags"}
@@ -689,6 +703,7 @@ class MediaBrowser(Library):
 
     server_class = JellyfinMediaServer
     overlay_backup_fallback = True
+    overlay_requires_fresh_metadata = True
 
     def __init__(self, config, params, client=None):
         super().__init__(config, params)
@@ -788,6 +803,12 @@ class MediaBrowser(Library):
         self._apply_image(item, "Logo", image, url=url)
         return True
 
+    def get_server_image(self, item, image_type="poster"):
+        kind = self._image_type(image_type)
+        result = self.client.request("GET", f"/Items/{_path_id(_item_id(item))}/RemoteImages", params={"type": kind, "limit": 20})
+        choices = (result.get("Images") or []) if isinstance(result, dict) else []
+        return next((entry["Url"] for entry in choices if entry.get("Url") and entry.get("Type", kind) == kind), None)
+
     def image_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
         image_type = image_type or ("poster" if poster else "background")
         display_type = {"poster": "Poster", "background": "Background", "backdrop": "Background", "logo": "Logo", "banner": "Banner", "square_art": "Square Art"}.get(image_type, str(image_type).replace("_", " ").title())
@@ -807,10 +828,15 @@ class MediaBrowser(Library):
         elif isinstance(tmdb, tuple):
             source = {"tmdb": "TMDb", "tvdb": "TVDb", "trakt": "Trakt"}.get(tmdb[0], str(tmdb[0] or "URL"))
             candidate = tmdb[1]
+        if image is None and isinstance(tmdb, tuple) and tmdb[0] in ("server", "plex"):
+            source = self._server().type_label
+            candidate = tmdb[1] or self.get_server_image(item, image_type=image_type)
         if candidate is None or (isinstance(candidate, str) and not candidate):
             logger.warning(f"{text} | No Image URL")
             return "Reset", source, "Missing"
         self._apply_image(item, kind, candidate)
+        if kind == "Primary":
+            self.record_poster_reset(item)
         logger.info(f"{text} | Set from {source}")
         return "Reset", source, "Updated"
 
@@ -838,6 +864,12 @@ class MediaBrowser(Library):
     def bulk_reload(self, items, force=False):
         for item in items:
             self.reload(item, force=force)
+
+    def refresh_overlay_poster(self, item):
+        # Image uploads return no identity. Read the new Primary tag before
+        # the overlay engine saves its poster comparison record.
+        self.reload(item, force=True)
+        vars(self).setdefault("_reset_posters", set()).discard(str(item.ratingKey))
 
     def get_legacy_overlay_labels(self):
         # Plex's historical '<name> Overlay' labels are not MediaBrowser tags.
@@ -911,13 +943,50 @@ class MediaBrowser(Library):
             return None
         return f"{self.url}/Items/{item.ratingKey}/Images/Primary?tag={quote(str(tags['Primary']))}"
 
+    def overlay_poster_location(self, item):
+        poster = self.find_poster_url(item)
+        return f"mediabrowser-artwork-v1:{poster}" if poster else None
+
     def item_posters(self, item, providers=None):
         if providers == []:
+            poster = self.find_poster_url(item)
+            if not poster:
+                return None
+            if str(item.ratingKey) in vars(self).get("_reset_posters", set()):
+                return poster
+            cache = getattr(self.config, "Cache", None)
+            table = getattr(self, "image_table_name", None)
+            if cache and table:
+                previous, compare = cache.query_overlay_poster(item.ratingKey, f"{table}_overlays")
+                identity = self.overlay_poster_location(item)
+                if previous and not previous.startswith("mediabrowser-artwork-v1:"):
+                    # Nightly recorded the pre-upload tag. Adopt the current tag
+                    # without downloading artwork that may already be overlaid.
+                    cache.update_overlay_poster(item.ratingKey, f"{table}_overlays", identity, compare)
+                    return None
+                if previous and previous != identity:
+                    return poster
             return None
         poster = self.find_poster_url(item)
         if not poster:
             raise Failed(f"{self.server.type_label} Error: No poster found to restore")
         return poster
+
+    def overlay_bitrates(self, item):
+        rates = []
+        for source in item.media_sources() or []:
+            value = source.get("Bitrate")
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                rates.append(float(value) / 1000)
+            except (TypeError, ValueError):
+                continue
+        return rates
+
+    def overlay_version_count(self, item):
+        sources = item.media_sources()
+        return len(sources) if sources is not None else None
 
     def split_item_versions(self, item):
         if item.type not in ("movie", "episode", "video"):
@@ -1567,15 +1636,7 @@ class MediaBrowser(Library):
             video = next((stream for stream in streams if stream.get("Type") == "Video"), {})
             width = video.get("Width") or 0
             height = video.get("Height") or 0
-            resolution = (
-                "4320p"
-                if width >= 7600 or height >= 4200
-                else (
-                    "2160p"
-                    if width >= 3800 or height >= 2100
-                    else "1440p" if width >= 2500 or height >= 1400 else "1080p" if width >= 1900 or height >= 1000 else "720p" if width >= 1200 or height >= 700 else "576p" if width > 720 or height > 480 else "480p" if width or height else None
-                )
-            )
+            resolution = video_resolution(width, height)
             video_range = video.get("VideoRangeType") or video.get("VideoRange")
             version = {"file_path": source.get("Path") or item.data.get("Path"), "resolution": resolution, "edition_raw": item.data.get("EditionName")}
             for stream_type, field in (("Audio", "audio_tracks"), ("Subtitle", "subtitle_tracks")):
@@ -1785,6 +1846,9 @@ class MediaBrowser(Library):
     def collection_order_query(self, collection, data):
         if data in ("custom", "custom.asc", "custom.desc"):
             return False
+        if self._descending_collection_sort(data):
+            self.sort_collection_items(collection, [], [data])
+            return False
         display_order = self.collection_order_options.get(data)
         if display_order is None:
             logger.warning(f"{self._server().type_label} Warning: Collection order {data} is not supported; keeping the server's display order")
@@ -1797,6 +1861,24 @@ class MediaBrowser(Library):
 
     def sort_collection_items(self, collection, items, order):
         if isinstance(order, list) and len(order) == 1:
+            field = self._descending_collection_sort(order[0])
+            if field:
+                rows = self._collection_member_rows(collection)
+                if self.collection_scope == "shared":
+                    own = self._library_member_ids(rows)
+                    rows = [row for row in rows if str(row.get("Id")) in own]
+
+                def value(row):
+                    if field == "title":
+                        return row.get("ForcedSortName") or row.get("SortName") or row.get("Name")
+                    source = (row.get("UserData") or {}) if field in USER_COLLECTION_SORTS else row
+                    return source.get(DESCENDING_COLLECTION_SORTS[field])
+
+                known = [row for row in rows if value(row) is not None]
+                missing = [row for row in rows if value(row) is None]
+                known.sort(key=lambda row: str(value(row)).casefold() if field in TEXT_COLLECTION_SORTS else float(cast("str | int | float", value(row))), reverse=True)
+                self._custom_order_collection(collection, [MediaBrowserItem(row, self) for row in known + missing])
+                return
             if self.collection_order_query(collection, order[0]):
                 logger.info(f"Collection display order updated: {order[0]}")
             return
@@ -1804,6 +1886,10 @@ class MediaBrowser(Library):
             self._custom_order_collection(collection, items, reverse=order == "custom.desc")
             return
         logger.warning(f"Collection Warning: Custom item ordering is not supported by {self.server.display_name}; keeping the server's display order")
+
+    def _descending_collection_sort(self, order):
+        field, _, direction = str(order).rpartition(".")
+        return field if self.server.type_name == "jellyfin" and direction == "desc" and field in DESCENDING_COLLECTION_SORTS else None
 
     def _collection_member_ids(self, collection):
         rows = self.client.items({"parentId": collection.ratingKey, "recursive": "false", "fields": "ParentId", "enableUserData": "false"})

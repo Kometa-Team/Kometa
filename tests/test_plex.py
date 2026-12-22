@@ -1219,6 +1219,44 @@ class TestCheckFiltersReloadDedup:
         assert plex.check_filter.call_count == 1
 
 
+class TestResolutionFilters:
+    @pytest.mark.parametrize("resolution", ["sd", "480", "576", "720", "1080", "2k", "4k", "8k"])
+    @pytest.mark.parametrize("item_class", [Movie, Episode])
+    def test_validated_resolution_keys_match_media(self, resolution, item_class):
+        plex = make_plex()
+        title = f"{resolution}p" if resolution.isdigit() else resolution.upper()
+        plex.get_tags = MagicMock(return_value=[SimpleNamespace(title=title, key=resolution)])
+        choices, _ = plex.get_search_choices("resolution")
+        values = [choices[title]]
+        item = MagicMock(spec=item_class)
+        item.media = [SimpleNamespace(videoResolution=resolution, parts=[])]
+        plex.reload = MagicMock(return_value=item)
+
+        assert plex.check_filter(item, "resolution", "", "resolution", values, None) is True
+        assert plex.check_filter(item, "resolution", ".not", "resolution.not", values, None) is False
+        item.media = [SimpleNamespace(videoResolution="other", parts=[])]
+        assert plex.check_filter(item, "resolution", "", "resolution", values, None) is False
+        assert plex.check_filter(item, "resolution", ".not", "resolution.not", values, None) is True
+
+    @pytest.mark.parametrize("resolution,pattern", [("480", "^480p$"), ("576", "^576p$"), ("720", "^720p$"), ("1080", "^1080p$"), ("4k", "^4k$"), (None, "^1080p$")])
+    def test_regex_keeps_display_resolution(self, resolution, pattern):
+        plex = make_plex()
+        item = MagicMock(spec=Movie)
+        item.media = [SimpleNamespace(videoResolution=resolution, parts=[])]
+        plex.reload = MagicMock(return_value=item)
+
+        assert plex.check_filter(item, "resolution", ".regex", "resolution.regex", [pattern], None) is (resolution is not None)
+
+    def test_matches_any_media_version(self):
+        plex = make_plex()
+        item = MagicMock(spec=Movie)
+        item.media = [SimpleNamespace(videoResolution=value, parts=[]) for value in [None, "4k", "1080"]]
+        plex.reload = MagicMock(return_value=item)
+
+        assert plex.check_filter(item, "resolution", "", "resolution", ["1080", "720"], None) is True
+        assert plex.check_filter(item, "resolution", ".not", "resolution.not", ["1080", "720"], None) is False
+
+
 class TestDolbyVisionNumberFilters:
     @pytest.mark.parametrize("attribute,stream_attribute", [("dovi_level", "DOVILevel"), ("dovi_profile", "DOVIProfile")])
     def test_matches_video_streams_and_requires_metadata(self, attribute, stream_attribute):
@@ -2472,3 +2510,45 @@ class TestNoItemsFound:
             plex.get_rating_keys("plex_all", "movie")
 
         assert isinstance(raised.value, Failed)
+
+
+@pytest.mark.parametrize("source", ["server", "plex"])
+def test_server_image_source_preserves_plex_picker_behavior(source):
+    plex = make_plex(mass_poster_update={"source": source, "language": None})
+    plex.upload_poster = MagicMock()
+    plex.item_labels = MagicMock(return_value=[])
+    item = make_plex_item()
+    item.posters.return_value = [SimpleNamespace(key="https://provider.example/poster.jpg")]
+    assert plex.image_update(item, None, tmdb=(source, None)) == ("Reset", "Plex", "Updated")
+    plex.upload_poster.assert_called_once_with(item, "https://provider.example/poster.jpg", url=True)
+
+
+def test_rejected_overlaid_download_preserves_original_backup(tmp_path):
+    from PIL import Image
+
+    library = make_plex()
+    backup = tmp_path / "original.png"
+    Image.new("RGB", (10, 15), "red").save(backup)
+
+    def download(title, url, path, **kwargs):
+        image = Image.new("RGB", (10, 15), "blue")
+        exif = image.getexif()
+        exif[0x04BC] = "overlay"
+        image.save(path + ".png", exif=exif)
+        return SimpleNamespace(location=path + ".png")
+
+    library.config.Requests = SimpleNamespace(download_image=download)
+    with pytest.raises(Failed, match="already has an Overlay"):
+        library.check_image_for_overlay("https://example.com/already-overlaid.png", str(tmp_path / "original"))
+    with Image.open(backup) as image:
+        assert image.getpixel((0, 0)) == (255, 0, 0)
+    assert not list(tmp_path.glob("*.refresh*"))
+
+
+def test_server_source_warns_and_fails_when_plex_image_type_is_unavailable():
+    import modules.plex as plex_module
+
+    plex = make_plex(mass_logo_update={"source": "server", "language": None})
+    item = SimpleNamespace(title="Unsupported")
+    assert plex.image_update(item, None, tmdb=("server", None), image_type="logo") == ("Reset", "Plex", "Failed")
+    assert "Logo | Plex Image Type Not Supported" in plex_module.logger.warning_messages

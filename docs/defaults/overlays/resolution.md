@@ -17,6 +17,8 @@ hide:
 Recommendations: Editions overlay is designed to use the Editions field within Plex [which requires Plex Pass to use] or the
 [TRaSH Guides](https://trash-guides.info/) filename naming scheme.
 
+On Silo, Jellyfin, and Emby, season and episode searches use the configured `builder_level`. Show and season technical filters aggregate their own episodes. Resolution categories use video dimensions: for example, 854×480 is 480p, while cropped HD retains its HD category. Silo file versions are limited to the selected library's configured paths, even when the server returns additional versions from other libraries. Filename-based HDR and edition matches still depend on the names of those files.
+
 ## Supported resolutions
 
 | Resolution      | Key               | Weight |

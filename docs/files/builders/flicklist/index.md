@@ -36,6 +36,8 @@ comma-separated string. The sources are combined, rather than used as AND/OR fil
 
 User list URLs are resolved to numeric IDs through the user's public lists. Legacy `/list/<id>` URLs remain accepted as numeric IDs even if the website no longer serves those pages.
 
+If a list is missing from the user's public-list API response, Kometa temporarily falls back to reading its ID from the list's web page and logs a warning. This depends on FlickList's page format; if it fails, use the numeric list ID directly.
+
 Use `flicklist_list_details` to also copy the list description to the collection
 summary. With multiple lists, **only the first list supplies the description**.
 

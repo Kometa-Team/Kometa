@@ -140,6 +140,7 @@ ENV
 env
 eventartworks
 ExecutionPolicy
+EXIF
 Favorited
 fbca
 FFFFFF
@@ -295,6 +296,7 @@ metacritic
 metacriticuser
 Metascore
 metascore
+MiB
 minikube
 minimalistic
 mkdir

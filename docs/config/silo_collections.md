@@ -72,7 +72,7 @@ Collection summaries, posters, and backdrops are supported. Collection logos and
 
     Collection summary updates use Silo's native description field. Kometa does not add its automatic collection label on Silo. Collection `sort_title` is skipped with a warning. Explicit collection label, content rating, Plex collection mode, and filtering options are skipped with warnings.
 
-    Collection artwork supports posters and backdrops. Collection logos and square artwork are skipped with warnings; local files for those unsupported types are not published. Item logos remain supported.
+    Collection artwork supports posters and backdrops. Collection logos and square artwork are skipped with warnings; local files for those unsupported types are not uploaded. Item logos remain supported.
 
     Collections using the `separator` template are skipped with a note on Silo because collection sort titles are unavailable. Other collections in the same defaults file continue to run. Existing separators are not automatically deleted.
 

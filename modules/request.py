@@ -251,6 +251,10 @@ class Requests:
         """One request that returns HTTP 429 instead of retrying it. Callers apply their own Retry-After cap."""
         return self.session.get(url, json=json, headers=get_header(headers, header, language), params=params, timeout=DEFAULT_TIMEOUT)
 
+    def post_once(self, url, data=None, json=None, headers=None, header=None, language=None):
+        """One request that returns HTTP 429 instead of retrying it. Callers apply their own Retry-After cap."""
+        return self.session.post(url, data=data, json=json, headers=get_header(headers, header, language), timeout=DEFAULT_TIMEOUT)
+
     @_request_retry()
     def head(self, url, headers=None, header=None, language=None):
         return _raise_for_rate_limit(self.session.head(url, headers=get_header(headers, header, language), timeout=DEFAULT_TIMEOUT, allow_redirects=True))

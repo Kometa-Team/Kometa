@@ -3021,3 +3021,31 @@ class TestDeleteNotScheduled:
         assert builder._delete_not_scheduled() == " but could not be deleted"
         assert str(refusal) in builder_module.logger.error_messages
         assert builder.deleted is False
+
+
+@pytest.mark.parametrize("kind", ["silo", "jellyfin", "emby"])
+@pytest.mark.parametrize("level", ["season", "episode"])
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_native_overlay_resolution_search_uses_builder_level(kind, level, wrapped):
+    from modules.mediabrowser import MediaBrowserClient, MediaBrowserItem
+    from modules.silo import SiloClient, SiloItem
+    from tests.test_mediabrowser import _library as browser_library
+    from tests.test_mediabrowser import _server as browser_server
+    from tests.test_silo import _library as silo_library
+    from tests.test_silo import _server as silo_server
+
+    if kind == "silo":
+        library = silo_library(SiloClient(silo_server()), is_movie=False, is_show=True, type="Show")
+        library._country_names = lambda: {}
+        child = SiloItem({"content_id": "child", "type": level, "title": "Example", "versions": [{"resolution": "720p"}]}, library)
+    else:
+        library = browser_library(MediaBrowserClient(browser_server(kind)), kind=kind)
+        library.is_movie, library.is_show, library.type = False, True, "Show"
+        child = MediaBrowserItem({"Id": "child", "Type": level.title(), "Name": "Example", "MediaSources": [{"MediaStreams": [{"Type": "Video", "Width": 1280, "Height": 720}]}]}, library)
+    library.get_all = MagicMock(return_value=[child])
+    builder = make_builder(library=library, builder_level=level)
+    definition = {"all": {"any": {"resolution.regex": "(?i)720|hd"}}}
+    builder._plex("plex_search", {"local_collection_search": definition} if wrapped else definition)
+    method, search = builder.builders[0]
+    assert library.get_rating_keys(method, search) == [("child", "ratingKey")]
+    assert library.get_all.call_args.kwargs["builder_level"] == level
