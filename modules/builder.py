@@ -132,7 +132,7 @@ def _default_music_level(methods, data=None):
         return "album"
     if "tautulli_top" in methods or "tautulli_watched" in methods:
         return "album"
-    if any(method in methods for method in (*lastfm_track_builders, *ytmusic_track_builders)):
+    if any(method in methods for method in (*lastfm_track_builders, *ytmusic_track_builders, *textfile.builders)):
         return "track"
     return "artist"
 
@@ -962,6 +962,8 @@ music_attributes = (
         "item_refresh_delay",
         "plex_search",
         "plex_all",
+        "plex_id",
+        "plex_rating_key",
         *native_all_builders,
         "filters",
     ]
@@ -971,6 +973,7 @@ music_attributes = (
     + background_details
     + logo_details
     + square_art_details
+    + textfile.builders
     + lidarr.builders
     + lastfm.builders
     + ytmusic.builders
@@ -1421,7 +1424,7 @@ class CollectionBuilder:
                     else:
                         options = "\n    album (Collection at the Album Level)\n    track (Collection at the Track Level)"
                     raise BuilderValidationError(f"{self.Type} Error: builder_level '{self.data[methods['builder_level']]}' is invalid. Options: {options}")
-        elif self.library.is_music:
+        elif self._is_music_only_builder():
             self.builder_level = _default_music_level(methods, self.data)
         if self.music_playlist_smart and self.library.is_music and self.builder_level == "album":
             self._warn_smart_playlist_album_tracks()
@@ -4534,9 +4537,15 @@ class CollectionBuilder:
                 ids = self.config.Letterboxd.get_tmdb_ids(method, value, self.language)
             elif method == "text_file":
                 # is_movie: True=movie-only, False=show-only, None=playlist mode (both) - get_ids must handle all three.
-                ids = self.config.TextFile.get_ids(value, self.library.is_movie if not self.playlist else None)
+                if self._is_music_only_builder():
+                    ids = self.config.TextFile.get_ids(value, None, is_music=True)
+                else:
+                    ids = self.config.TextFile.get_ids(value, self.library.is_movie if not self.playlist else None)
             elif method == "text":
-                ids = self.config.TextFile.get_text_ids(value, self.library.is_movie if not self.playlist else None)
+                if self._is_music_only_builder():
+                    ids = self.config.TextFile.get_text_ids(value, None, is_music=True)
+                else:
+                    ids = self.config.TextFile.get_text_ids(value, self.library.is_movie if not self.playlist else None)
             elif "stevenlu" in method:
                 ids = self.config.StevenLu.get_imdb_ids(method, value)
             elif "mojo" in method:
@@ -4616,6 +4625,10 @@ class CollectionBuilder:
             self.mdb_list_arr_removal_types.add(mdb_list_arr_types[method])
         return ids
 
+    def _is_music_only_builder(self):
+        libraries = self.libraries or ([self.library] if self.library else [])
+        return bool(libraries) and all(getattr(pl_library, "is_music", False) for pl_library in libraries)
+
     def _find_plex_keys(self, input_id):
         plex_id = str(input_id).lower()
         for pl_library in self.libraries:
@@ -4628,6 +4641,20 @@ class CollectionBuilder:
                         return pl_library.plex_map[plex_id]
                 if plex_id.startswith("plex://episode/") or self.builder_level == "episode" or self.playlist:
                     pl_library.ensure_plex_map("episode")
+                    if plex_id in pl_library.plex_map:
+                        return pl_library.plex_map[plex_id]
+            elif getattr(pl_library, "is_music", False):
+                music_level = None
+                if plex_id.startswith("plex://artist/"):
+                    music_level = "artist"
+                elif plex_id.startswith("plex://album/"):
+                    music_level = "album"
+                elif plex_id.startswith("plex://track/"):
+                    music_level = "track"
+                elif textfile.plex_id_pattern.match(plex_id) and self.builder_level in ("artist", "album", "track"):
+                    music_level = self.builder_level
+                if music_level:
+                    pl_library.ensure_plex_map(music_level)
                     if plex_id in pl_library.plex_map:
                         return pl_library.plex_map[plex_id]
         return None
@@ -4665,6 +4692,13 @@ class CollectionBuilder:
         total_ids = len(ids)
         items = []
         music_artist_matcher = None
+        music_matchers = {}
+
+        def get_music_matcher(level):
+            if level not in music_matchers:
+                music_matchers[level] = plex.MusicMatcher(self.libraries, level)
+            return music_matchers[level]
+
         if len(ids) > 0:
             logger.debug("")
             logger.debug(f"{total_ids} IDs Found")
@@ -4764,6 +4798,23 @@ class CollectionBuilder:
                                 self._record_missing_music("artist", {"name": artist_name, "mbid": input_id, "reason": reason})
                             continue
                         rating_keys = artist.ratingKey
+                    elif id_type == "music_mbid" and self._is_music_only_builder():
+                        music_level = self.builder_level if self.builder_level in ("artist", "album", "track") else "track"
+                        match, reason = get_music_matcher(music_level).match(mbid=input_id)
+                        if match is None:
+                            logger.warning(f"{self.Type} Warning: Music MBID: {input_id} skipped ({reason})")
+                            continue
+                        rating_keys = match.ratingKey
+                    elif id_type == "music_track" and self._is_music_only_builder():
+                        track_info = json.loads(input_id) if isinstance(input_id, str) else input_id
+                        artist_name = track_info["artist"]
+                        album_name = track_info["album"]
+                        track_name = track_info["title"]
+                        track, reason = get_music_matcher("track").match(artist=artist_name, album=album_name, track=track_name)
+                        if track is None:
+                            logger.warning(f"{self.Type} Warning: Music Track: {artist_name} - {album_name} - {track_name} skipped ({reason})")
+                            continue
+                        rating_keys = track.ratingKey
                     elif id_type == "tmdb" and not self.parts_collection:
                         if not isinstance(input_id, list):
                             input_id = [input_id]

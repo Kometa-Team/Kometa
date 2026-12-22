@@ -10,6 +10,7 @@ builders = ["text_file", "text"]
 
 imdb_pattern = re.compile(r"^(tt\d+)$", re.IGNORECASE)
 plex_guid_pattern = re.compile(r"^plex://[a-z_]+/[0-9a-f]{24}$", re.IGNORECASE)
+music_plex_guid_pattern = re.compile(r"^plex://(?:artist|album|track)/[0-9a-f]{24}$", re.IGNORECASE)
 plex_id_pattern = re.compile(r"^[0-9a-f]{24}$", re.IGNORECASE)
 tvdb_season_pattern = re.compile(r"^([0-9]+)\s*[_/:-]\s*([0-9]+)$")
 tvdb_episode_pattern = re.compile(r"^([0-9]+)\s*[_/:-]\s*([0-9]+)\s*[_/:-]\s*([0-9]+)$")
@@ -105,6 +106,49 @@ class TextFile:
             return [(plex_value, "plex")]
         raise Failed(f"{error_name} Error: Plex ID not supported in {source}: {value}")
 
+    def _log_music_skip(self, source, entry, error_name="Text File"):
+        if util.logger:
+            util.logger.warning(f"{error_name} Warning: Skipping unsupported music line in {source}: {entry}")
+
+    def _normalize_music_mbid(self, value, source, entry, error_name="Text File"):
+        from modules.plex import music_mbid_pattern
+
+        mbid = str(value).strip().lower()
+        if music_mbid_pattern.fullmatch(mbid):
+            return [(mbid, "music_mbid")]
+        self._log_music_skip(source, entry, error_name=error_name)
+        return []
+
+    def _normalize_music_plex(self, value, source, entry, error_name="Text File"):
+        plex_value = str(value).strip().lower()
+        if music_plex_guid_pattern.match(plex_value) or plex_id_pattern.match(plex_value):
+            return [(plex_value, "plex")]
+        self._log_music_skip(source, entry, error_name=error_name)
+        return []
+
+    def _parse_music_line(self, entry, source, error_name="Text File"):
+        lower_entry = entry.lower()
+        if lower_entry.startswith("mbid:"):
+            return self._normalize_music_mbid(entry.split(":", 1)[1], source, entry, error_name=error_name)
+        if lower_entry.startswith("plex://"):
+            return self._normalize_music_plex(entry, source, entry, error_name=error_name)
+        if lower_entry.startswith("plex:"):
+            return self._normalize_music_plex(entry.split(":", 1)[1], source, entry, error_name=error_name)
+        if plex_id_pattern.match(entry):
+            return [(lower_entry, "plex")]
+        if lower_entry.startswith("url:"):
+            return self._parse_json_url(entry.split(":", 1)[1].strip(), is_movie=None, is_music=True, error_name=error_name)
+        if entry.startswith(("http://", "https://")):
+            return self._parse_json_url(entry, is_movie=None, is_music=True, error_name=error_name)
+        if entry.isdigit():
+            return [(int(entry), "ratingKey")]
+        parts = [part.strip() for part in entry.split(" - ")]
+        if len(parts) == 3 and all(parts):
+            artist, album, title = parts
+            return [(json.dumps({"artist": artist, "album": album, "title": title}), "music_track")]
+        self._log_music_skip(source, entry, error_name=error_name)
+        return []
+
     def _first_value(self, data, keys):
         for key in keys:
             if key in data and data[key] is not None:
@@ -161,7 +205,45 @@ class TextFile:
             return self._parse_json_url(value, is_movie=is_movie, error_name=error_name)
         raise Failed(f"{error_name} Error: {value_type} is not a supported ID type in {source}")
 
-    def _parse_json_item(self, item, source, is_movie=None, error_name="Text File"):
+    def _parse_music_json_item(self, item, source, error_name="Text File"):
+        if isinstance(item, (str, int)) and not isinstance(item, bool):
+            return self._parse_line(str(item), source, is_movie=None, is_music=True, error_name=error_name)
+        if not isinstance(item, dict):
+            self._log_music_skip(source, item, error_name=error_name)
+            return []
+        if "type" in item and any(k in item for k in ["id", "value"]):
+            item_type = str(item["type"]).lower()
+            item_value = item["id"] if "id" in item else item["value"]
+            if item_type == "mbid":
+                return self._normalize_music_mbid(item_value, source, item, error_name=error_name)
+            if item_type in ("plex", "plex_id", "plex_guid"):
+                return self._normalize_music_plex(item_value, source, item, error_name=error_name)
+            if item_type in ("rating_key", "plex_rating_key") and str(item_value).strip().isdigit():
+                return [(int(str(item_value).strip()), "ratingKey")]
+            if item_type == "url":
+                return self._parse_json_url(item_value, is_movie=None, is_music=True, error_name=error_name)
+        if "mbid" in item:
+            return self._normalize_music_mbid(item["mbid"], source, item, error_name=error_name)
+        for key in ("plex", "plex_id", "plex_guid"):
+            if key in item:
+                return self._normalize_music_plex(item[key], source, item, error_name=error_name)
+        for key in ("rating_key", "plex_rating_key"):
+            if key in item and str(item[key]).strip().isdigit():
+                return [(int(str(item[key]).strip()), "ratingKey")]
+        artist = self._first_value(item, ["artist"])
+        album = self._first_value(item, ["album"])
+        title = self._first_value(item, ["title", "track"])
+        artist = str(artist).strip() if artist is not None else ""
+        album = str(album).strip() if album is not None else ""
+        title = str(title).strip() if title is not None else ""
+        if artist and album and title:
+            return [(json.dumps({"artist": artist, "album": album, "title": title}), "music_track")]
+        self._log_music_skip(source, item, error_name=error_name)
+        return []
+
+    def _parse_json_item(self, item, source, is_movie=None, is_music=False, error_name="Text File"):
+        if is_music:
+            return self._parse_music_json_item(item, source, error_name=error_name)
         if isinstance(item, (str, int)):
             return self._parse_line(str(item), source, is_movie=is_movie, error_name=error_name)
         if not isinstance(item, dict):
@@ -184,28 +266,30 @@ class TextFile:
             return self._normalize_value(typed_id_keys[item_type], item_value, source, is_movie=is_movie, error_name=error_name)
         raise Failed(f"{error_name} Error: No supported IDs found in {source}: {item}")
 
-    def _parse_json_url(self, url, is_movie=None, error_name="Text File"):
+    def _parse_json_url(self, url, is_movie=None, is_music=False, error_name="Text File"):
         url = str(url).strip()
         ids = []
         for i, item in enumerate(self._request_list(url, name=error_name), 1):
-            ids.extend(self._parse_json_item(item, f"{url} item {i}", is_movie=is_movie, error_name=error_name))
+            ids.extend(self._parse_json_item(item, f"{url} item {i}", is_movie=is_movie, is_music=is_music, error_name=error_name))
         if not ids:
             raise Failed(f"{error_name} Error: No IDs found at {url}")
         return ids
 
-    def _parse_text_url(self, url, is_movie=None):
+    def _parse_text_url(self, url, is_movie=None, is_music=False):
         try:
-            return self._parse_json_url(url, is_movie=is_movie)
+            return self._parse_json_url(url, is_movie=is_movie, is_music=is_music)
         except Failed:
-            ids = self._parse_source_lines(((line, f"{url}:{line_number}") for line_number, line in enumerate(self._request_text(url).splitlines(), 1)), is_movie=is_movie)
+            ids = self._parse_source_lines(((line, f"{url}:{line_number}") for line_number, line in enumerate(self._request_text(url).splitlines(), 1)), is_movie=is_movie, is_music=is_music)
             if not ids:
                 raise Failed(f"Text File Error: No IDs found at {url}")
             return ids
 
-    def _parse_line(self, line, source, is_movie=None, error_name="Text File"):
+    def _parse_line(self, line, source, is_movie=None, is_music=False, error_name="Text File"):
         entry = self._clean_line(line)
         if not entry:
             return []
+        if is_music:
+            return self._parse_music_line(entry, source, error_name=error_name)
         type_match = re.match(r"^([a-z_]+):(.*)$", entry, re.IGNORECASE)
         if type_match and not entry.lower().startswith(("http://", "https://", "plex://")):
             entry_type = type_match.group(1).lower()
@@ -226,10 +310,10 @@ class TextFile:
             return [(numeric_id, "number")]
         raise Failed(f"{error_name} Error: Line not supported in {source}: {entry}")
 
-    def _parse_source_lines(self, source_lines, is_movie=None, error_name="Text File"):
+    def _parse_source_lines(self, source_lines, is_movie=None, is_music=False, error_name="Text File"):
         ids = []
         for line, source in source_lines:
-            ids.extend(self._parse_line(line, source, is_movie=is_movie, error_name=error_name))
+            ids.extend(self._parse_line(line, source, is_movie=is_movie, is_music=is_music, error_name=error_name))
         return ids
 
     def _inline_source_lines(self, data):
@@ -271,25 +355,25 @@ class TextFile:
                 valid_files.append(file_path)
         return valid_files
 
-    def get_ids(self, data, is_movie=None):
+    def get_ids(self, data, is_movie=None, is_music=False):
         ids = []
         for file_path in util.get_list(data, split=False, return_none=False) or []:
             if util.logger:
                 util.logger.info(f"Processing Text File: {file_path}")
             if self._is_url(file_path):
-                ids.extend(self._parse_text_url(file_path, is_movie=is_movie))
+                ids.extend(self._parse_text_url(file_path, is_movie=is_movie, is_music=is_music))
             else:
                 with open(str(file_path), encoding="utf-8") as handle:
-                    ids.extend(self._parse_source_lines(((line, f"{file_path}:{line_number}") for line_number, line in enumerate(handle, 1)), is_movie=is_movie))
+                    ids.extend(self._parse_source_lines(((line, f"{file_path}:{line_number}") for line_number, line in enumerate(handle, 1)), is_movie=is_movie, is_music=is_music))
         if not ids:
             raise Failed("Text File Error: No IDs found.")
         return ids
 
-    def get_text_ids(self, data, is_movie=None):
+    def get_text_ids(self, data, is_movie=None, is_music=False):
         self.validate_text(data)
         if util.logger:
             util.logger.info("Processing Inline Text")
-        ids = self._parse_source_lines(self._inline_source_lines(data), is_movie=is_movie, error_name="Text")
+        ids = self._parse_source_lines(self._inline_source_lines(data), is_movie=is_movie, is_music=is_music, error_name="Text")
         if not ids:
             raise Failed("Text Error: No IDs found.")
         return ids
