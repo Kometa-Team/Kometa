@@ -380,8 +380,10 @@ if not uuid_num:
         handle.write(str(uuid_num))
 
 plexapi.BASE_HEADERS["X-Plex-Client-Identifier"] = str(uuid_num)
-plexapi.BASE_HEADERS["X-Plex-Provides"] = "sync"
 plexapi.BASE_HEADERS["X-Plex-Product"] = "Kometa"
+# With a server token, plex.tv copies these headers onto the server even on GET /api/v2/user.
+plexapi.BASE_HEADERS.pop("X-Plex-Provides", None)
+plexapi.BASE_HEADERS.pop("X-Plex-Version", None)
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
