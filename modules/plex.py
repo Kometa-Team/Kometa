@@ -3528,7 +3528,8 @@ class Plex(Library):
                 for media in item.media:
                     if filter_attr == "resolution":
                         res = str(media.videoResolution) if media.videoResolution else ""
-                        if res.isdigit():
+                        # Exact filters are validated to Plex's resolution keys; regex filters use display values.
+                        if modifier == ".regex" and res.isdigit():
                             res = f"{res}p"
                         attrs.append(res)
                     for part in media.parts:
