@@ -58,4 +58,4 @@ hide:
 {% include-markdown "./../../templates/defaults/base/values.md" rewrite-relative-urls=false %}
 
 
-    The Runtimes overlays use the [`plex_all` Builder](../../files/builders/plex/builders.md#plex-all) to apply to all items in the library.
+    The Runtimes overlays use the [`library_all` Builder](../../files/builders/plex/builders.md#library-all) to apply to all items in the library.

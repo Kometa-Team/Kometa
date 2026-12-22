@@ -61,7 +61,7 @@ is different from the YAML mapping key.
 collections:
   Weekly Action:
     name: Action Picks
-    plex_search:
+    library_search:
       all:
         genre: Action
     limit: 50
@@ -89,7 +89,7 @@ or `false`; names, IDs, and paths use the value forms indicated.
 |:----------|:------|:--------|:--------|
 | `blank_collection` | Boolean | `false` | Create an empty collection without builders or added items. |
 | `build_collection` | Boolean | `true` | If false, do not create the collection; Radarr/Sonarr additions can still run. Not supported for playlists. |
-| <span id="builder-level"></span>`builder_level` | `season`, `episode`, `album`, `track` | - | Select the item level for compatible collections/overlays, builders, and filters; originally supported by `plex_all`, `plex_search`, and `imdb_list`. Check individual builders for other supported levels. |
+| <span id="builder-level"></span>`builder_level` | `season`, `episode`, `album`, `track` | - | Select the item level for compatible collections/overlays, builders, and filters; originally supported by `library_all`, `library_search`, and `imdb_list`. Check individual builders for other supported levels. |
 | `limit` | Positive number | - | Maximum items in the definition. |
 | `minimum_items` | Positive number | Inherited | Minimum items required before adding to the definition. |
 | `sync_mode` | `sync`, `append` | Inherited | Control builder membership syncing; see [sync mode](../config/settings.md#sync-mode). |
@@ -166,14 +166,14 @@ download behaviour.
 
 This collection uses the specified directory for its own artwork. Replace it
 with an existing directory; the dictionary does not relocate artwork for the
-movies selected by `plex_all`.
+movies selected by `library_all`.
 
 ```yaml
 collections:
   My Collection:
     asset_directory:
       collections: config/assets/my_collection_artwork
-    plex_all: true
+    library_all: true
 ```
 
 ## Scheduling and run conditions
@@ -231,7 +231,7 @@ present. `append` adds without removing existing entries.
     ```yaml
     collections:
       Recently Added:
-        plex_search:
+        library_search:
           all:
             added: 30
         sync_to_mdb_list: "Recently Added"
@@ -245,7 +245,7 @@ present. `append` adds without removing existing entries.
     ```yaml
     collections:
       Favourites:
-        plex_search:
+        library_search:
           all:
             user_rating.gte: 8.0
         sync_to_mdb_list:
@@ -264,7 +264,7 @@ Selects recently added items and syncs them to the named list. The boolean
 ```yaml
 collections:
   Recent FlickList Picks:
-    plex_search:
+    library_search:
       all:
         added: 30
     sync_to_flicklist_list: "Recently Added"
@@ -284,7 +284,7 @@ with one of your own list IDs. Missing items are included when the boolean is en
 ```yaml
 collections:
   Recent WeTrakr Picks:
-    plex_search:
+    library_search:
       all:
         added: 30
     sync_to_wetrakr_list: 13255
@@ -374,7 +374,7 @@ The option belongs in the definition file, not `config.yml`.
 ```yaml
 collections:
   Shows With Rated Episodes:
-    plex_all: true
+    library_all: true
     default_percent: 35
     filters:
       episodes:
