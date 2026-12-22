@@ -23,7 +23,7 @@ from modules.library import Library
 from modules.media_server import Capability, PlexMediaServer
 from modules.poster import ImageData
 from modules.request import parse_qs, quote_plus, urlparse
-from modules.util import Failed, LimitReached, MappingConvertError, OverlayError, PlexImageUploadError, ServiceError, filter_items
+from modules.util import Failed, LimitReached, MappingConvertError, NoItemsFound, OverlayError, PlexImageUploadError, ServiceError, filter_items
 
 logger = util.logger
 
@@ -993,15 +993,7 @@ class Plex(Library):
             logger.info(f"Connected to server {self.PlexServer.friendlyName} version {self.PlexServer.version}")
             logger.info(f"Running on {self.PlexServer.platform} version {self.PlexServer.platformVersion}")
             srv_settings = self.PlexServer.settings
-            try:
-                db_cache = srv_settings.get("DatabaseCacheSize")
-                logger.info(f"Plex DB cache setting: {db_cache.value} MB")
-                if server.db_cache and server.db_cache != db_cache.value:
-                    db_cache.set(server.db_cache)
-                    self.PlexServer.settings.save()
-                    logger.info(f"Plex DB Cache updated to {server.db_cache} MB")
-            except NotFound:
-                logger.info("Plex DB cache setting: Unknown")
+            self._apply_db_cache(server.db_cache)
             try:
                 chl_num = srv_settings.get("butlerUpdateChannel").value
                 if chl_num == "16":
@@ -1258,6 +1250,20 @@ class Plex(Library):
         result = self.delete(obj, notify=notify, delete_message=delete_message)
         self.stats["deleted"] += 1
         return result
+
+    def _apply_db_cache(self, wanted):
+        """Sets the server's DatabaseCacheSize to ``db_cache`` when it differs. No value or 0 leaves the setting alone."""
+        try:
+            db_cache = self.PlexServer.settings.get("DatabaseCacheSize")
+        except NotFound:
+            logger.info("Plex DB cache setting: Unknown")
+            return
+        logger.info(f"Plex DB cache setting: {db_cache.value} MB")
+        if wanted and wanted != db_cache.value:
+            db_cache.set(wanted)
+            self.PlexServer.settings.save()
+            logger.info(f"Plex DB Cache updated to {wanted} MB")
+            logger.warning(f"Plex Warning: The new DB cache size of {wanted} MB takes effect after Plex Media Server is restarted")
 
     @PLEX_RETRY
     def query_data(self, method, data):
@@ -2311,7 +2317,7 @@ class Plex(Library):
         else:
             raise Failed(f"Plex Error: Method {method} not supported")
         if not items and target_keys is None and not getattr(self, "has_schedule_scope", False):
-            raise Failed("Plex Error: No Items found in Plex")
+            raise NoItemsFound("Plex Error: No Items found in Plex")
         elif not items:
             logger.info("No target item matches search criteria" if target_keys is not None else f"No items in scope for schedule mode {self.schedule_mode}")
             return []
@@ -2393,6 +2399,15 @@ class Plex(Library):
                 logger.info(final)
         return final[28:] if final else final
 
+    def get_server_image(self, item, image_type="poster"):
+        method = {"poster": "posters", "background": "arts", "logo": "logos", "square_art": "squareArts"}[image_type]
+        if not hasattr(item, method):
+            return None
+        choice = next(iter(getattr(item, method)()), None)
+        if choice:
+            return f"{self.url}{choice.key}&X-Plex-Token={self.token}" if choice.key.startswith("/") else choice.key
+        return None
+
     def image_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
         image_type = image_type or ("poster" if poster else "background")
         display_type = {"poster": "Poster", "background": "Background", "logo": "Logo", "square_art": "Square Art"}[image_type]
@@ -2424,13 +2439,13 @@ class Plex(Library):
             return "Unlock", "Plex", "Updated"
         else:
             location = "the Assets Directory" if image else ""
-            source = "Assets" if image else {"tmdb": "TMDb", "tvdb": "TVDb", "plex": "Plex", "ytmusic": "YouTube Music"}.get(attr, str(attr).title())
+            source = "Assets" if image else {"tmdb": "TMDb", "tvdb": "TVDb", "plex": "Plex", "server": "Plex", "ytmusic": "YouTube Music"}.get(attr, str(attr).title())
             image_url = False if image else True
             image = image.location if image else None
             if not image:
-                if attr in ["tmdb", "tvdb", "ytmusic"] and tmdb:
+                if attr in ["tmdb", "tvdb", "ytmusic", "server", "plex"] and tmdb:
                     image = tmdb
-                    source_name = {"tmdb": "TMDb", "tvdb": "TVDb", "ytmusic": "YouTube Music"}[attr]
+                    source_name = {"tmdb": "TMDb", "tvdb": "TVDb", "ytmusic": "YouTube Music", "server": "Plex", "plex": "Plex"}[attr]
                     source = source_name
                     location = f"{source_name} (language: {lang})" if lang and attr == "tmdb" else source_name
                 if not image and attr not in ["tmdb", "tvdb", "ytmusic", "lock", "unlock"]:
@@ -2438,15 +2453,8 @@ class Plex(Library):
                     if not hasattr(item, images_method):
                         logger.warning(f"{text} | Plex Image Type Not Supported")
                         return "Reset", "Plex", "Failed"
-                    images_method = getattr(item, images_method)
-                    images = images_method()
-                    temp_image = next((p for p in images), None)
-                    if temp_image:
-                        if temp_image.key.startswith("/"):
-                            image = f"{self.url}{temp_image.key}&X-Plex-Token={self.token}"
-                        else:
-                            image = temp_image.key
-                        location = "Plex"
+                    image = self.get_server_image(item, image_type=image_type)
+                    location = "Plex"
             if image:
                 updated = True
                 if image_type == "poster":
@@ -3517,7 +3525,8 @@ class Plex(Library):
                 for media in item.media:
                     if filter_attr == "resolution":
                         res = str(media.videoResolution) if media.videoResolution else ""
-                        if res.isdigit():
+                        # Exact filters are validated to Plex's resolution keys; regex filters use display values.
+                        if modifier == ".regex" and res.isdigit():
                             res = f"{res}p"
                         attrs.append(res)
                     for part in media.parts:

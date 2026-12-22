@@ -93,7 +93,7 @@ These are the attributes which can be utilized within the Playlist File:
 [vote for the feature here](https://forums.plex.tv/t/playlists-remember-position-for-subsequent-resume/84866/39)
 
 
-Each regular playlist requires its own section within `playlists` and, unlike collections, can only be built using one Builder because its ordering is inherited from that Builder.
+Each regular playlist requires its own section within `playlists`.
 
 ```yaml
 playlists:
@@ -103,6 +103,44 @@ playlists:
     # ... builder, details, and filters for this playlist
   etc:
     # ... builder, details, and filters for this playlist
+```
+
+### One builder per playlist
+
+Unlike a collection, a playlist can use only one builder, because a playlist keeps the order its builder returns. A playlist with more than one builder is skipped with `Playlists can only be used with a single builder per playlist`.
+
+That includes giving one builder several lists: `imdb_list` with two URLs counts as two builders.
+
+```yaml
+playlists:
+  Not Allowed:
+    imdb_list:
+      - https://www.imdb.com/list/ls566667558/
+      - https://www.imdb.com/list/ls527553583/
+```
+
+A playlist can still:
+
+* use several libraries, such as `libraries: Movies, TV Shows`; the one builder is matched against each of them
+* use [filters](filters.md) alongside its builder
+* use one builder that combines several conditions, such as a single `plex_search` with `any` or `all`
+
+To combine several lists, combine them into one list on the list's site, such as MDBList or Trakt, or make one playlist for each list.
+
+### Smart playlists
+
+Smart playlists, which Plex updates from a filter without waiting for Kometa, are only available for Music libraries, under [`music_playlists`](#music-playlists). A playlist under `playlists` can't use `smart_filter`, `smart_label` or `smart_url`; Kometa skips it with `'smart_filter' is only supported for music_playlists`.
+
+For a playlist of movies and shows that follows a search, use `plex_search` with `sync_mode: sync`. Kometa rebuilds it each time it runs, adding items that now match and removing ones that no longer do.
+
+```yaml
+playlists:
+  Holiday Favorites:
+    libraries: Movies, TV Shows
+    sync_mode: sync
+    plex_search:
+      any:
+        genre: Holiday
 ```
 
 ## Music playlists

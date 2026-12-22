@@ -364,10 +364,19 @@
           "minimum": 0
         },
         "db_cache": {
-          "description": "Sets DB Cache value for this Plex server in MB",
+          "description": "Sets DB Cache value for this Plex server in MB. Plex accepts 8 to 1024; Kometa uses 1024 for a larger value and 8 for a smaller one. 0 leaves the server's setting alone.",
           "oneOf": [
             {
-              "type": "integer"
+              "type": "integer",
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 8,
+                  "maximum": 1024
+                }
+              ]
             },
             {
               "type": "string",
@@ -446,10 +455,19 @@
           ]
         },
         "db_cache": {
-          "description": "Plex database cache size in MB. Used when type is plex.",
+          "description": "Plex database cache size in MB. Used when type is plex. Plex accepts 8 to 1024; Kometa uses 1024 for a larger value and 8 for a smaller one. 0 leaves the server's setting alone.",
           "oneOf": [
             {
-              "type": "integer"
+              "type": "integer",
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 8,
+                  "maximum": 1024
+                }
+              ]
             },
             {
               "type": "string",
@@ -537,10 +555,19 @@
           "minimum": 0
         },
         "db_cache": {
-          "description": "Sets DB Cache value for this Plex server in MB",
+          "description": "Sets DB Cache value for this Plex server in MB. Plex accepts 8 to 1024; Kometa uses 1024 for a larger value and 8 for a smaller one. 0 leaves the server's setting alone.",
           "oneOf": [
             {
-              "type": "integer"
+              "type": "integer",
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 8,
+                  "maximum": 1024
+                }
+              ]
             },
             {
               "type": "string",
@@ -6600,13 +6627,13 @@
                   "oneOf": [
                     {
                       "type": "string",
-                      "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                      "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                     },
                     {
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                        "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                       }
                     }
                   ]
@@ -6636,13 +6663,13 @@
                   "oneOf": [
                     {
                       "type": "string",
-                      "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                      "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                     },
                     {
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                        "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                       }
                     }
                   ]
@@ -6676,6 +6703,7 @@
                         "tmdb",
                         "trakt",
                         "tvdb",
+                        "server",
                         "plex",
                         "ytmusic",
                         "lock",
@@ -6689,13 +6717,13 @@
                           "oneOf": [
                             {
                               "type": "string",
-                              "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                              "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                             },
                             {
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                                "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                               }
                             }
                           ]
@@ -6728,6 +6756,7 @@
                         "tmdb",
                         "trakt",
                         "tvdb",
+                        "server",
                         "plex",
                         "ytmusic",
                         "lock",
@@ -6741,13 +6770,13 @@
                           "oneOf": [
                             {
                               "type": "string",
-                              "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                              "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                             },
                             {
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": ["tmdb", "trakt", "tvdb", "plex", "ytmusic", "lock", "unlock"]
+                                "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "ytmusic", "lock", "unlock"]
                               }
                             }
                           ]
@@ -6780,6 +6809,7 @@
                         "tmdb",
                         "trakt",
                         "tvdb",
+                        "server",
                         "plex",
                         "lock",
                         "unlock"
@@ -6792,13 +6822,13 @@
                           "oneOf": [
                             {
                               "type": "string",
-                              "enum": ["tmdb", "trakt", "tvdb", "plex", "lock", "unlock"]
+                              "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "lock", "unlock"]
                             },
                             {
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": ["tmdb", "trakt", "tvdb", "plex", "lock", "unlock"]
+                                "enum": ["tmdb", "trakt", "tvdb", "server", "plex", "lock", "unlock"]
                               }
                             }
                           ]
@@ -6820,6 +6850,7 @@
                       "type": "string",
                       "enum": [
                         "tvdb",
+                        "server",
                         "plex",
                         "lock",
                         "unlock"
@@ -6832,13 +6863,13 @@
                           "oneOf": [
                             {
                               "type": "string",
-                              "enum": ["tvdb", "plex", "lock", "unlock"]
+                              "enum": ["tvdb", "server", "plex", "lock", "unlock"]
                             },
                             {
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": ["tvdb", "plex", "lock", "unlock"]
+                                "enum": ["tvdb", "server", "plex", "lock", "unlock"]
                               }
                             }
                           ]
@@ -16664,18 +16695,9 @@
           ]
         },
         "region": {
+          "description": "Region for the streaming overlay, as an uppercase ISO 3166-1 code such as `US`, `GB` or `DE`. Picks the regional streaming services and the TMDb watch region.\nDefault: US",
           "type": "string",
-          "enum": [
-            "us",
-            "uk",
-            "ca",
-            "da",
-            "de",
-            "es",
-            "fr",
-            "it",
-            "pt-br"
-          ]
+          "pattern": "^[A-Z]{2}$"
         },
         "remove_overlays": {
           "type": "boolean"

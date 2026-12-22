@@ -878,7 +878,7 @@ plex:                                               # Can be individually specif
   clean_bundles: true
   empty_trash: true
   optimize: true
-  db_cache: 2048                                    # 2048 MB is 2GB which is what I use. Adjust for your system as 2048 MB (2 GB) is probably a good starting point compared to the default Plex value of 40 MB
+  db_cache: 1024                                    # Plex accepts 8 to 1024 MB; the Plex default is 40 MB. Kometa uses 1024 for a larger value
   verify_ssl: true
 tmdb:                                               # REQUIRED for the script to run
   apikey: (redacted)

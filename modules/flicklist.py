@@ -1,4 +1,8 @@
+import json
+import re
 from urllib.parse import quote, unquote, urlsplit
+
+from lxml import html
 
 from modules import tracker, util
 from modules.util import Failed
@@ -144,6 +148,27 @@ class FlickList(tracker.TrackerAPI):
             return int(candidate)
         raise Failed(f"FlickList Error: Could not parse a list id from {value}")
 
+    def _page_list_id(self, username, slug):
+        # Temporary workaround: public lists can be absent from the v3 user-list endpoint.
+        url = f"https://flicklist.tv/u/{quote(username, safe='')}/lists/{quote(slug, safe='')}"
+        response = self.requests.get(url, headers=self._headers(anonymous=True))
+        if response.status_code != 200 or not response.text.strip():
+            return None
+        try:
+            scripts = html.fromstring(response.text).xpath("//script/text()")
+        except (ValueError, html.etree.ParserError):
+            return None
+        # Read only the embedded list object, never unrelated item IDs or visible page text.
+        string = r'"(?:\\.|[^"\\])*"'
+        for script in scripts:
+            for match in re.finditer(r"\blist:\s*\{((?:" + string + r'|[^{}"])*)\}', script):
+                fields = dict(re.findall(r"(?:^|,)\s*(\w+):\s*(" + string + r"|[^,]*)\s*(?=,|$)", match[1]))
+                if fields.get("id", "").isdigit() and fields.get("slug", "").startswith('"') and json.loads(fields["slug"]) == slug:
+                    if logger:
+                        logger.warning(f"FlickList Warning: Using page source to resolve list {slug}; it was missing from the user-list API")
+                    return int(fields["id"])
+        return None
+
     def validate_lists(self, err_type, method_data):
         valid_ids = []
         for value in util.get_list(method_data, split=False, return_none=False):
@@ -155,9 +180,10 @@ class FlickList(tracker.TrackerAPI):
                 username, slug = unquote(parts[1]), unquote(parts[3])
                 lists = self._request_paginated(f"/users/{quote(username, safe='')}/lists", anonymous=True, ignore_404=True) or []
                 entry = next((item for item in lists if item.get("slug") == slug and item.get("id") is not None), None)
-                if entry is None:
+                list_id = self._parse_list_id(entry["id"]) if entry is not None else self._page_list_id(username, slug)
+                if list_id is None:
                     raise Failed(f"FlickList Error: List {slug} not found for user {username}")
-                valid_ids.append(self._parse_list_id(entry["id"]))
+                valid_ids.append(list_id)
             else:
                 valid_ids.append(self._parse_list_id(value))
         if not valid_ids:

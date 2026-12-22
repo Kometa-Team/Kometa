@@ -9,7 +9,7 @@ from modules.util import Failed
 
 if TYPE_CHECKING:
     from modules.mediabrowser import MediaBrowser
-    from modules.silo import Silo
+    from modules.silo import Silo, SiloItem
 
 SILO_FIELDS = {"title": "title", "originalTitle": "original_title", "summary": "overview", "genre": "genres", "studio": "studios", "contentRating": "content_rating", "originallyAvailableAt": "release_date"}
 BROWSER_FIELDS = {
@@ -50,6 +50,12 @@ def is_native(library):
 
 
 def configure_metadata_operations(params, server_type, logger):
+    for option in IMAGE_OPERATIONS:
+        value = params.get(option)
+        if value:
+            sources = value.get("sources") or [value.get("source")]
+            sources = list(dict.fromkeys("server" if source == "plex" else source for source in sources))
+            params[option] = {**value, "source": sources[0], "sources": sources}
     if server_type == "plex":
         return
 
@@ -98,7 +104,7 @@ def configure_metadata_operations(params, server_type, logger):
         sources = value.get("sources") or [value.get("source")]
         accepted = []
         for source in sources:
-            if source in ("plex", "lock", "unlock", "ytmusic"):
+            if source in ("lock", "unlock", "ytmusic"):
                 unsupported(f"{option} source {source}", "this provider or per-image lock control is not supported by the native adapter")
             else:
                 accepted.append(source)
@@ -221,6 +227,7 @@ class NativeItemMetadata:
     data: dict[str, Any]
     type: str
     title: str
+    ratingKey: str | None
     studios: list[str]
 
     @property
@@ -239,6 +246,51 @@ class NativeItemMetadata:
     @property
     def originalTitle(self):
         return self.data.get("original_title" if self.library.server.type_name == "silo" else "OriginalTitle")
+
+    def media_sources(self):
+        """Return native media sources, loading missing detail at most once per run.
+
+        Prefer the adapter's run and persistent detail caches; force a server read only
+        when the cached copy is a catalog row that was never loaded as item detail.
+        """
+        silo = self.library.server.type_name == "silo"
+        key = "versions" if silo else "MediaSources"
+        if key not in self.data:
+            # The adapter's reload() records each item whose detail it has read.
+            loaded = vars(self.library).setdefault("_loaded_search_details" if silo else "_media_details_loaded", set())
+            if self.ratingKey not in loaded:
+                self._reload_detail(force=False)
+                if key not in self.data and self.ratingKey not in loaded:
+                    self._reload_detail(force=True)
+        sources = self.data.get(key)
+        return sources if isinstance(sources, list) else None
+
+    def _reload_detail(self, force):
+        if self.library.server.type_name == "silo":
+            cast("Silo", self.library).reload(cast("SiloItem", self), force=force)
+        else:
+            cast("MediaBrowser", self.library).reload(self, force=force)
+
+    @property
+    def editionTitle(self):
+        if self.library.server.type_name != "silo":
+            return self.data.get("EditionName")
+        editions = [source.get("edition_raw") or source.get("edition_key") for source in self.media_sources() or []]
+        return next((edition for edition in editions if edition), None) or (self.data.get("overlay_summary") or {}).get("edition")
+
+    @property
+    def leafCount(self):
+        if self.type not in ("show", "season"):
+            return None
+        if self.library.server.type_name == "silo":
+            count = self.data.get("episode_count")
+        else:
+            # Jellyfin counts only episodes that exist here (no seasons, no virtual/missing
+            # episodes). A season's ChildCount can include virtual episodes, so it is not used.
+            count = self.data.get("RecursiveItemCount")
+        if count is not None:
+            return count
+        return len(self.library.cached_item_subitems(self, "episodes"))
 
     @property
     def studio(self):
@@ -268,9 +320,20 @@ class NativeItemMetadata:
 
     @property
     def parentTitle(self):
+        if self.type == "episode":
+            title = self.data.get("season_title") or self.data.get("SeasonName")
+            if title:
+                return title
+            number = self.data.get("season_number" if self.library.server.type_name == "silo" else "ParentIndexNumber")
+            if number is None:
+                return None
+            # Plex names season 0 "Specials"; match it when the server gives no title.
+            return "Specials" if int(number) == 0 else f"Season {int(number)}"
         return self.data.get("series_title") or self.data.get("SeriesName") or self.title
 
-    grandparentTitle = parentTitle
+    @property
+    def grandparentTitle(self):
+        return self.data.get("series_title") or self.data.get("SeriesName") or self.title
 
     def editOriginalTitle(self, value):
         return apply_edit(self.library, self, {"originalTitle": value})
@@ -304,6 +367,8 @@ def backup_metadata(config, library, logger):
             ("audience_rating", "audienceRating"),
             ("user_rating", "userRating"),
         ):
+            if name in ("critic_rating", "audience_rating") and library.server.type_name == "silo":
+                continue  # Silo ratings are read-only provider values; restore cannot write them back.
             value = getattr(item, attr, None)
             if name == "user_rating" and library.server.type_name == "silo":
                 value = float(value) * 2 if value is not None and 1 <= float(value) <= 5 else None

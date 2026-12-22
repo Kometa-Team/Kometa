@@ -46,10 +46,6 @@ or remove leading zeroes.
 `text` accepts a single string or integer, a literal multiline string, or a YAML
 list of strings and integers. Entries are processed in their declared order.
 
-<span id="single-value"></span>
-<span id="multiline-string"></span>
-<span id="yaml-list"></span>
-
 === "Single value"
 
     Selects Star Trek: The Motion Picture by IMDb ID. For a movie library,
@@ -208,6 +204,26 @@ collections:
     builder_level: episode
     text_file: config/lists/tracker-episodes.txt
     collection_order: custom
+    sync_mode: sync
+```
+
+### Episodes in a playlist {#playlist-episodes}
+
+A playlist can mix movies and episodes in one list. Playlists don't use
+`builder_level`: `tvdb_season:` adds every episode of the season,
+`tvdb_episode:` and IMDb episode IDs add one episode, and a show ID such as
+`tvdb:361702` adds the whole show. List a library for each kind of item.
+
+```yaml
+playlists:
+  Movie and Episode Night:
+    libraries: Movies, TV Shows
+    text: |-
+      tt0079945               # Star Trek: The Motion Picture
+      tvdb_episode:383275_1_2 # Tracker season 1, episode 2
+      tmdb:154                # Star Trek II
+      tvdb_season:383275/2    # every episode of Tracker season 2
+      tt22408116              # an IMDb episode ID
     sync_mode: sync
 ```
 

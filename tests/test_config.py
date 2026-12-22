@@ -235,6 +235,61 @@ def test_per_library_plex_block_is_the_media_server(tmp_path, monkeypatch):
     assert seen[0]["plex"]["token"] == server.token
 
 
+def _capture_plex(monkeypatch):
+    seen = []
+    original = config_module.Plex
+
+    def capture(*args, **kwargs):
+        seen.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(config_module, "Plex", capture)
+    return seen
+
+
+def _db_cache_errors(logger):
+    messages = [str(message) for name in ("error_messages", "warning_messages") for message in getattr(logger, name, [])]
+    return [message for message in messages if "db_cache" in message and "greater than or equal to 0" in message]
+
+
+def test_negative_global_plex_db_cache_is_a_config_error(tmp_path, monkeypatch):
+    """A negative global db_cache is reported and ignored, so Plex's setting is left alone, as the schema and media_servers entries reject it too."""
+    seen = _capture_plex(monkeypatch)
+    make_config(tmp_path, config_yaml=BASE_CONFIG.replace("plex:\n", "plex:\n  db_cache: -1\n", 1))
+
+    assert seen[0]["server"].db_cache is None
+    assert _db_cache_errors(config_module.logger)
+
+
+def test_negative_library_plex_db_cache_is_a_config_error(tmp_path, monkeypatch):
+    """A negative library db_cache is reported and the global value is used."""
+    seen = _capture_plex(monkeypatch)
+    config_yaml = BASE_CONFIG.replace("plex:\n", "plex:\n  db_cache: 64\n", 1).replace(
+        "libraries:\n  Movies:\n    collection_files: []",
+        "libraries:\n  Movies:\n    collection_files: []\n    plex:\n      db_cache: -1",
+    )
+    make_config(tmp_path, config_yaml=config_yaml)
+
+    assert seen[0]["server"].db_cache == 64
+    assert _db_cache_errors(config_module.logger)
+
+
+def test_global_plex_db_cache_above_what_plex_accepts_becomes_1024(tmp_path, monkeypatch):
+    seen = []
+    original = config_module.Plex
+
+    def capture(*args, **kwargs):
+        seen.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(config_module, "Plex", capture)
+    config_yaml = BASE_CONFIG.replace("plex:\n", "plex:\n  db_cache: 8192\n", 1)
+    assert config_yaml != BASE_CONFIG
+    make_config(tmp_path, config_yaml=config_yaml)
+
+    assert seen[0]["server"].db_cache == 1024
+
+
 def _library_double(mapping_name):
     library = MagicMock()
     library.collections = []
@@ -1326,11 +1381,13 @@ tmdb:
     assert params["mass_genre_update"] == [["Comedy"]]
     assert params["mass_original_title_update"] == ["tmdb"]
     assert params["mass_collection_mode"] is None
-    assert params["mass_poster_update"]["sources"] == ["tmdb"]
+    assert params["mass_poster_update"]["sources"] == ["server", "tmdb"]
     assert bool(params["mass_added_at_update"]) is (kind != "silo")
     assert bool(params["mass_imdb_parental_labels"]) is (kind != "silo")
     assert bool(params["mass_square_art_update"]) is (kind != "silo")
-    assert any("not supported" in message for message in config_module.logger.warning_messages)
+    if kind == "silo":
+        assert any("not supported" in message for message in config_module.logger.warning_messages)
+    assert not any("source plex is not supported" in message for message in config_module.logger.warning_messages)
 
 
 @pytest.mark.parametrize("value,expected", [("all", "all"), ("5", 5), ("99999", 99999)])
@@ -1523,3 +1580,36 @@ def test_plex_block_without_maintenance_settings_still_warns(tmp_path):
     warnings = config_module.logger.warning_messages
     for attr in ("clean_bundles", "empty_trash", "optimize"):
         assert any(message.startswith(f"Config Warning: plex sub-attribute {attr} not found using False as default") for message in warnings)
+
+
+@pytest.mark.parametrize("kind,class_name", [("plex", "Plex"), ("silo", "Silo"), ("jellyfin", "Jellyfin"), ("emby", "Emby")])
+@pytest.mark.parametrize("source", ["server", "plex"])
+@pytest.mark.parametrize("operation", ["mass_poster_update", "mass_image_update", "mass_metadata_update"])
+def test_server_image_source_config_is_normalized(tmp_path, monkeypatch, kind, class_name, source, operation):
+    captured = []
+    monkeypatch.setattr(config_module, class_name, lambda config, params: captured.append(params) or _library_double(params["mapping_name"]))
+    image_options = f"{operation}:\n        source: {source}" if operation == "mass_poster_update" else f"{operation}:\n        poster:\n          source: {source}"
+    make_config(
+        tmp_path,
+        config_yaml=f"""
+settings:
+  cache: false
+media_servers:
+  Native:
+    type: {kind}
+    url: http://native:8090
+    token: fake
+libraries:
+  Movies:
+    server: Native
+    collection_files: []
+    operations:
+      {image_options}
+tmdb:
+  apikey: fake
+""",
+    )
+    assert captured, config_module.logger.error_messages
+    assert captured[0]["mass_poster_update"]["source"] == "server"
+    assert captured[0]["mass_poster_update"]["sources"] == ["server"]
+    assert not any("source plex is not supported" in message for message in config_module.logger.warning_messages)

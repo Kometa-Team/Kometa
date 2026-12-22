@@ -78,6 +78,45 @@ class TestGetOverlayItems:
 
 
 class TestCompileOverlays:
+    @pytest.mark.parametrize(
+        ("error", "expected_warnings"),
+        [
+            pytest.param("no_items", ["No Items found for Blank"], id="no-items-is-info"),
+            pytest.param("failed", ["TMDb Error: Request failed", "No Items found for Blank"], id="other-failure-still-warns"),
+        ],
+    )
+    def test_blank_results_allowed_logs_empty_plex_builder_as_info(self, monkeypatch, error, expected_warnings):
+        from modules.util import NoItemsFound
+
+        test_logger = FakeLogger()
+        test_logger.separating_character = "="
+        monkeypatch.setattr("modules.overlays.logger", test_logger)
+        monkeypatch.setattr("modules.overlays.prefetch_gather_ids", lambda _config, builder: [None] * len(builder.builders))
+        exception = NoItemsFound("Plex Error: No Items found in Plex") if error == "no_items" else Failed("TMDb Error: Request failed")
+
+        def builder_factory(_config, _overlay_file, name, _data, library, overlay):
+            return SimpleNamespace(
+                overlay=SimpleNamespace(mapping_name=name, keys=[], suppress=[], group=None, weight=0),
+                builders=[("plex_search", {})],
+                gather_ids=MagicMock(side_effect=exception),
+                filter_and_save_items=MagicMock(),
+                ignore_blank_results=True,
+                found_items=[],
+                limit=None,
+                display_filters=lambda: None,
+            )
+
+        monkeypatch.setattr("modules.overlays.CollectionBuilder", builder_factory)
+        library = MagicMock(overlay_files=[SimpleNamespace(overlays={"Blank": {}})])
+        overlays = make_overlays(library=library)
+
+        overlays.compile_overlays()
+
+        assert test_logger.warning_messages == expected_warnings
+        if error == "no_items":
+            assert "No items in Plex match this search" in test_logger.info_messages
+        assert not any("Plex Error: No Items found in Plex" in message for message in test_logger.info_messages + test_logger.warning_messages)
+
     def test_suppress_rules_are_not_skipped_after_an_earlier_removal(self, monkeypatch):
         test_logger = FakeLogger()
         test_logger.separating_character = "="
@@ -601,3 +640,51 @@ class TestOverlayText:
         text_overlay = SimpleNamespace(name="text(<<runtime>> min <<imdb_rating>>)", level="movie")
         assert overlays._overlay_text(SimpleNamespace(duration=5_400_000), "Movie", text_overlay) == "90 min 7.3"
         overlays.cache.update_overlay_value_cache.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["plex", "jellyfin", "emby"])
+@pytest.mark.parametrize("level", ["movie", "episode"])
+@pytest.mark.parametrize("mod,expected", [("", "12000"), ("H", "24000"), ("L", "6000")])
+def test_bitrate_text_uses_server_sources(kind, level, mod, expected):
+    from modules.mediabrowser import MediaBrowserItem
+    from tests.test_mediabrowser import _library
+
+    if kind == "plex":
+        library = Plex.__new__(Plex)
+        item = SimpleNamespace(media=[SimpleNamespace(bitrate=rate) for rate in (12000, 24000, 6000)])
+    else:
+        library = _library(MagicMock(), kind=kind)
+        item = MediaBrowserItem({"Id": "one", "Type": "Movie" if level == "movie" else "Episode", "Name": "Movie", "MediaSources": [{"Bitrate": rate} for rate in (12000000, 24000000, 6000000)]}, library)
+    text_overlay = SimpleNamespace(name=f"text(<<bitrate{mod}>>)", level=level)
+    assert make_overlays(library=library)._overlay_text(item, "Movie", text_overlay) == expected
+
+
+@pytest.mark.parametrize("kind", ["plex", "jellyfin", "emby"])
+def test_missing_bitrate_is_an_overlay_warning(kind):
+    from modules.mediabrowser import MediaBrowserItem
+    from tests.test_mediabrowser import _library
+
+    if kind == "plex":
+        library = Plex.__new__(Plex)
+        item = SimpleNamespace(media=[SimpleNamespace(bitrate=value) for value in (None, "bad", True)])
+    else:
+        library = _library(MagicMock(), kind=kind)
+        item = MediaBrowserItem({"Id": "one", "Type": "Movie", "MediaSources": [{}, {"Bitrate": None}, {"Bitrate": "bad"}, {"Bitrate": True}]}, library)
+    text_overlay = SimpleNamespace(name="text(<<bitrateH>>)", level="movie")
+    with pytest.raises(Failed, match="No 'bitrate' found"):
+        make_overlays(library=library)._overlay_text(item, "Movie", text_overlay)
+
+
+def test_bitrate_loads_missing_native_sources():
+    from modules.mediabrowser import MediaBrowserItem
+    from tests.test_mediabrowser import _library
+
+    library = _library(MagicMock())
+    item = MediaBrowserItem({"Id": "one", "Type": "Movie"}, library)
+    library._item_detail = MagicMock(return_value={"Id": "one", "Type": "Movie", "MediaSources": [{"Bitrate": 12000500}]})
+    text_overlay = SimpleNamespace(name="text(<<bitrate>>)", level="movie")
+    overlays = make_overlays(library=library)
+    assert overlays._overlay_text(item, "Movie", text_overlay) == "12000"
+    assert overlays._overlay_text(item, "Movie", text_overlay) == "12000"
+    # The detail read may be served from the persistent native response cache.
+    library._item_detail.assert_called_once_with("one", force=False)

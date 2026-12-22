@@ -6,15 +6,17 @@ Apply artwork and overlays, keep the original posters safe, and remove overlays 
 
 ## How artwork reaches Silo
 
-Silo downloads images from URLs. Kometa sends an existing remote image URL directly to Silo. For local artwork and rendered overlays, Kometa publishes the image to [transfer.kometa.wiki](https://transfer.kometa.wiki), then gives Silo its URL.
+Kometa uploads local artwork, rendered overlays, and restored original posters directly to Silo using multipart requests. Existing remote artwork URLs go directly to Silo. Item uploads require a Silo version with `POST /api/v2/admin/items/{id}/images/upload` and configured artwork storage. Episode uploads require the December 1, 2026 episode-still upload support ([Silo PR #5717](https://github.com/Silo-Server/silo-server/pull/5717), commit `4db29099b`). JPEG, PNG, and WebP images up to 10 MiB are supported.
 
-Silo must be able to reach the image URL. Local-image publishing adds a short delay to respect the transfer host's rate limit. See [request pacing](silo_troubleshooting.md#request-pacing) for timing details.
+Optional `pace_requests: true` spaces Silo API requests, including direct uploads. See [request pacing](silo_troubleshooting.md#request-pacing).
 
-Collection posters and backdrops are supported. Collection logos and square artwork warn and skip; their local files are not published. Item logos are supported.
+Collection posters and backdrops are supported. Collection logos and square artwork warn and skip; their local files are not uploaded. Movie and show logos are supported. Episodes accept poster/still images only; episode backgrounds and logos are skipped with a warning.
 
 ## Apply overlays and local assets
 
 Use `silo_all: true` to select all items at the configured level, or a supported [overlay selector](silo_filtering.md#select-items-for-overlays) to choose items by metadata.
+
+Season overlays discover seasons through each show's season list and load season details from the season endpoint. Episode-based season filters use the episodes belonging to that season.
 
 `assets_for_all` can upload local artwork without labels. Movie assets use the media file's directory name, falling back to the title if no path is available. A poster with an original-poster backup is preserved for the overlay run; other supported artwork can still update.
 
@@ -27,6 +29,12 @@ Use `silo_all: true` to select all items at the configured level, or a supported
 ## Native rating overlays
 
 Native rating overlays support `silo_imdb`, `silo_tmdb`, `silo_tomatoes`, `silo_tomatoesaudience`, and `silo_user`. Use the `_rating` suffix for text variables and value filters. These read Silo's stored rating metadata and the active profile's personal rating, without external provider requests. See [Ratings overlays](../defaults/overlays/ratings.md).
+
+## Poster changes
+
+Kometa refreshes Silo item details before the overlay pass, independently of the metadata cache. This costs one detail request per overlay item per run; with `pace_requests: true`, these requests are paced at two per second. A matching cached revision cannot detect artwork replaced on the server, so it does not skip this check. Signed artwork URLs are refreshed when needed for image access. Successful uploads record the applied poster URL. A different artwork revision on a later run causes Kometa to download the replacement as the new original and reapply the overlays. Renewed signatures and different sizes of the same artwork revision do not trigger rendering.
+
+Keep caching enabled for poster-change tracking. Silo strips the EXIF overlay marker from served artwork, so Kometa uses a versioned applied-artwork identity rather than that marker. Older cache entries identify the original poster, not the uploaded result. On the first run after upgrading, Kometa adopts the current artwork as the comparison baseline and preserves the saved original, regardless of whether the artwork is stored under `tmdb/`, `local/`, or another provider. This avoids downloading an already-overlaid poster as a new original. An explicit poster image operation still forces reapplication from the chosen original. Failed or invalid replacement downloads leave the saved original intact.
 
 ## Tracking without labels
 

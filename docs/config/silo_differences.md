@@ -42,9 +42,9 @@ Deleting only the cache can cause overlays to render again, but retained origina
 
 ## Artwork delivery
 
-Silo receives artwork through URLs. Kometa publishes local posters, assets, and rendered overlays to [transfer.kometa.wiki](https://transfer.kometa.wiki), then asks Silo to download them. Unlike a direct Plex upload, this requires the transfer host and Silo to be able to reach the published image. Existing remote URLs, such as provider artwork, go directly to Silo.
+Kometa uploads local artwork, rendered overlays, and restored original posters directly to Silo using multipart requests. Existing remote artwork URLs go directly to Silo. Item uploads require a Silo version with `POST /api/v2/admin/items/{id}/images/upload` and configured artwork storage. Episode uploads require the December 1, 2026 episode-still upload support ([Silo PR #5717](https://github.com/Silo-Server/silo-server/pull/5717), commit `4db29099b`). JPEG, PNG, and WebP images up to 10 MiB are supported.
 
-Publishing local images includes a short delay to respect the transfer host's rate limit. Optional `pace_requests: true` also spaces Silo API requests. These are separate controls; retries and other clients can still affect throughput. See [request pacing](silo_troubleshooting.md#request-pacing) for timing details.
+Optional `pace_requests: true` spaces Silo API requests, including direct uploads. See [request pacing](silo_troubleshooting.md#request-pacing).
 
 ## Metadata, ratings, and maintenance
 
@@ -55,6 +55,10 @@ Personal ratings use the acting profile's whole 1–5 stars. Kometa accepts its 
 Metadata operations and restores cover the attributes listed in [native mass metadata operations](native_metadata.md). Silo's opaque lock identifiers are preserved rather than edited as Plex field locks. Artwork operations requesting an unsupported `ignore_locked` guarantee are skipped explicitly.
 
 Plex maintenance operations do not run on Silo. Automatic `split_duplicates` is unsupported because Silo's grouping repair requires explicit file and target selections. Theme-song and theme-video uploads are also unavailable through this adapter.
+
+## Technical metadata and library scope
+
+A Silo content ID can have file versions in several libraries. Kometa limits technical filters to versions under the selected library's configured paths and uses video dimensions when available to classify resolution. Show and season resolution, HDR, and related media filters aggregate their own episodes in that library. Summaries covering other libraries are not used as a technical fallback.
 
 ## Caching and external changes
 
