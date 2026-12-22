@@ -285,6 +285,30 @@ def test_configured_true_collection_not_in_names_not_deleted():
     assert result is False
 
 
+def test_configured_false_case_only_title_difference_not_deleted():
+    """Men in Black in the config and Men In Black on Plex are the same collection (#4052)."""
+    ops = make_ops(collections=[], collection_names=[])
+    col = make_col("Men In Black")
+    result = ops._should_be_deleted(col, ["Kometa"], configured_in=False, managed_in=None, less_in=None, configured_names={"Men in Black"})
+    assert result is False, "A title that differs only by letter case is configured and must not be deleted"
+
+
+def test_configured_true_case_only_title_difference_deleted():
+    """configured=True deletes a collection whose Plex title differs only by letter case."""
+    ops = make_ops(collections=[], collection_names=["Men in Black"])
+    col = make_col("Men In Black")
+    result = ops._should_be_deleted(col, ["Kometa"], configured_in=True, managed_in=None, less_in=None)
+    assert result is True, "configured: true deletes a collection whose title differs only by letter case"
+
+
+def test_configured_false_title_differing_by_more_than_case_deleted():
+    """A different title is still unconfigured when configured=False."""
+    ops = make_ops(collections=[], collection_names=["Men in Black"])
+    col = make_col("Men in Black II")
+    result = ops._should_be_deleted(col, ["Kometa"], configured_in=False, managed_in=None, less_in=None)
+    assert result is True, "A title that differs by more than letter case is still deleted"
+
+
 # ---------------------------------------------------------------------------
 # managed flag
 # ---------------------------------------------------------------------------
@@ -499,6 +523,58 @@ def test_unconfigured_listing_skips_collections_holding_only_other_libraries_ite
     assert "Biopic Movies" in logged
     assert "Reality" not in logged
     assert "1 Unconfigured Collection" in logged
+
+
+def _case_title_library(collections, configured):
+    """Plex titles around ``Men in Black`` with ``delete_collections.configured`` set."""
+    library = _delete_collections_library(collections)
+    library.delete_collections = None if configured is None else {"managed": None, "configured": configured, "less": None, "ignore_empty_smart_collections": True}
+    library.collection_names = ["Men in Black"]
+    library.configured_collection_metadata_files = []
+    return library
+
+
+def test_unconfigured_listing_treats_case_only_titles_as_configured(monkeypatch):
+    """Men In Black is configured as Men in Black, so the report lists only a title that really differs (#4052)."""
+    logged = []
+    monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
+    library = _case_title_library([make_col("Men In Black"), make_col("Men in Black II")], configured=None)
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    library.delete_collection.assert_not_called()
+    assert "Men in Black II" in logged
+    assert "Men In Black" not in logged
+    assert "1 Unconfigured Collection" in logged
+
+
+def test_configured_false_deletes_only_titles_that_differ_by_more_than_case(monkeypatch):
+    """configured: false keeps Men In Black and still deletes Men in Black II."""
+    logged = []
+    monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
+    library = _case_title_library([make_col("Men In Black"), make_col("Men in Black II")], configured=False)
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    assert [call.args[0].title for call in library.delete_collection.call_args_list] == ["Men in Black II"]
+    assert "Men In Black Deleted" not in logged
+    assert "Men In Black" not in logged
+    assert "Men in Black II Deleted" in logged
+
+
+def test_configured_true_deletes_case_only_title_and_lists_a_different_title(monkeypatch):
+    """configured: true deletes Men In Black. Men in Black II stays and is reported as unconfigured."""
+    logged = []
+    monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
+    library = _case_title_library([make_col("Men In Black"), make_col("Men in Black II")], configured=True)
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    assert [call.args[0].title for call in library.delete_collection.call_args_list] == ["Men In Black"]
+    assert "Men In Black Deleted" in logged
+    assert "Men In Black" not in logged
+    assert "Men in Black II" in logged
+    assert "Men in Black II Deleted" not in logged
 
 
 def test_collection_operations_check_other_libraries_only_when_it_matters(monkeypatch):
