@@ -114,7 +114,7 @@ Smart filters suit membership criteria available entirely within Plex.
 
 ## Show filters
 
-`viewed_leaf_count` matches how many episodes of a show have been watched.
+`watched_episode_count` matches how many episodes of a show have been watched.
 The comparison is the same kind used by `plays`. Zero keeps shows that were
 never started.
 
@@ -127,7 +127,7 @@ never started.
       Never Started:
         smart_filter:
           all:
-            viewed_leaf_count.is: 0
+            watched_episode_count.is: 0
     ```
 
 ## Music filters and smart playlists

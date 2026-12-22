@@ -1786,7 +1786,7 @@ def _split_search_modifier(value):
     return value, "", value
 
 
-def _viewed_leaf_library(*, movie=False):
+def _watched_episode_library(*, movie=False):
     return SimpleNamespace(is_movie=movie, is_show=not movie, is_music=False, split=_split_search_modifier)
 
 
@@ -1819,50 +1819,62 @@ class TestBuildFilter:
             builder.build_filter(method, {"all": {attribute: True}})
 
     @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
-    def test_viewed_leaf_count_is_zero_filters_never_started_shows(self, method):
-        builder = make_builder(library=_viewed_leaf_library(), builder_level="show")
+    def test_watched_episode_count_is_zero_filters_never_started_shows(self, method):
+        builder = make_builder(library=_watched_episode_library(), builder_level="show")
 
-        _, _, url = builder.build_filter(method, {"all": {"viewed_leaf_count.is": 0}})
+        _, _, url = builder.build_filter(method, {"all": {"watched_episode_count.is": 0}})
 
         assert "type=2" in url
         assert "show.viewedLeafCount%3D=0" in url
 
     @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
-    def test_viewed_leaf_count_gte_filters_shows_with_watched_episodes(self, method):
-        builder = make_builder(library=_viewed_leaf_library(), builder_level="show")
+    def test_watched_episode_count_gte_filters_shows_with_watched_episodes(self, method):
+        builder = make_builder(library=_watched_episode_library(), builder_level="show")
 
-        _, _, url = builder.build_filter(method, {"all": {"viewed_leaf_count.gte": 1}})
+        _, _, url = builder.build_filter(method, {"all": {"watched_episode_count.gte": 1}})
 
         assert "show.viewedLeafCount%3E=1" in url
 
     @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
     @pytest.mark.parametrize("value", ["nope", -1])
-    def test_viewed_leaf_count_rejects_non_integer_and_negative(self, method, value):
-        builder = make_builder(library=_viewed_leaf_library(), builder_level="show")
+    def test_watched_episode_count_rejects_non_integer_and_negative(self, method, value):
+        builder = make_builder(library=_watched_episode_library(), builder_level="show")
 
         with pytest.raises(Failed, match="must be an integer 0 or greater") as caught:
-            builder.build_filter(method, {"all": {"viewed_leaf_count.is": value}})
+            builder.build_filter(method, {"all": {"watched_episode_count.is": value}})
 
         assert type(caught.value) is Failed
 
     @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
-    def test_viewed_leaf_count_rejects_movie_library(self, method):
-        builder = make_builder(library=_viewed_leaf_library(movie=True), builder_level="movie")
+    def test_watched_episode_count_rejects_movie_library(self, method):
+        builder = make_builder(library=_watched_episode_library(movie=True), builder_level="movie")
 
         with pytest.raises(builder_module.BuilderValidationError, match="only works for show libraries"):
-            builder.build_filter(method, {"all": {"viewed_leaf_count.is": 0}})
+            builder.build_filter(method, {"all": {"watched_episode_count.is": 0}})
 
     @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
     @pytest.mark.parametrize("level", ["season", "episode"])
-    def test_viewed_leaf_count_rejects_non_show_builder_level(self, method, level):
-        builder = make_builder(library=_viewed_leaf_library(), builder_level=level)
+    def test_watched_episode_count_rejects_non_show_builder_level(self, method, level):
+        builder = make_builder(library=_watched_episode_library(), builder_level=level)
 
         with pytest.raises(builder_module.BuilderValidationError, match="only works for show level searches"):
+            builder.build_filter(method, {"all": {"watched_episode_count.is": 0}})
+
+    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    def test_viewed_leaf_count_is_not_registered(self, method):
+        import modules.plex as plex_module
+
+        assert "viewed_leaf_count" not in plex_module.search_translation
+        assert "viewed_leaf_count" not in plex_module.searches
+        assert "viewed_leaf_count" not in plex_module.method_alias
+
+        builder = make_builder(library=_watched_episode_library(), builder_level="show")
+        with pytest.raises(builder_module.BuilderValidationError, match="viewed_leaf_count"):
             builder.build_filter(method, {"all": {"viewed_leaf_count.is": 0}})
 
     @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
     def test_unplayed_on_movie_library_still_maps_to_unwatched(self, method):
-        builder = make_builder(library=_viewed_leaf_library(movie=True), builder_level="movie")
+        builder = make_builder(library=_watched_episode_library(movie=True), builder_level="movie")
 
         _, _, url = builder.build_filter(method, {"all": {"unplayed": True}})
 
@@ -1870,7 +1882,7 @@ class TestBuildFilter:
 
     @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
     def test_unplayed_episodes_on_show_library_still_maps_to_unwatched_leaves(self, method):
-        builder = make_builder(library=_viewed_leaf_library(), builder_level="show")
+        builder = make_builder(library=_watched_episode_library(), builder_level="show")
 
         _, _, url = builder.build_filter(method, {"all": {"unplayed_episodes": True}})
 

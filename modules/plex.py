@@ -197,7 +197,7 @@ search_translation = {
     "progress": "inProgress",
     "episode_progress": "episode.inProgress",
     "unplayed_episodes": "show.unwatchedLeaves",
-    "viewed_leaf_count": "show.viewedLeafCount",
+    "watched_episode_count": "show.viewedLeafCount",
     "season_collection": "season.collection",
     "episode_collection": "episode.collection",
     "season_label": "season.label",
@@ -592,13 +592,13 @@ show_only_searches = [
     "episode_plays.gte",
     "episode_plays.lt",
     "episode_plays.lte",
-    "viewed_leaf_count",
-    "viewed_leaf_count.is",
-    "viewed_leaf_count.isnot",
-    "viewed_leaf_count.gt",
-    "viewed_leaf_count.gte",
-    "viewed_leaf_count.lt",
-    "viewed_leaf_count.lte",
+    "watched_episode_count",
+    "watched_episode_count.is",
+    "watched_episode_count.isnot",
+    "watched_episode_count.gt",
+    "watched_episode_count.gte",
+    "watched_episode_count.lt",
+    "watched_episode_count.lte",
     "episode_user_rating.gt",
     "episode_user_rating.gte",
     "episode_user_rating.lt",
@@ -673,7 +673,7 @@ date_attributes = [
 ]
 date_modifiers = ["", ".not", ".before", ".after", ".last", ".notlast"]
 year_attributes = ["decade", "year", "episode_year", "album_year", "album_decade"]
-number_attributes = ["plays", "episode_plays", "viewed_leaf_count", "album_plays", "track_plays", "track_skips", "commonsense_rating"] + year_attributes
+number_attributes = ["plays", "episode_plays", "watched_episode_count", "album_plays", "track_plays", "track_skips", "commonsense_rating"] + year_attributes
 number_modifiers = [".is", ".isnot", ".gt", ".gte", ".lt", ".lte"]
 float_attributes = [
     "user_rating",
