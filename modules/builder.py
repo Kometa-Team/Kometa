@@ -32,6 +32,7 @@ from modules import (
     people_posters,
     plex,
     radarr,
+    seerr,
     serializd,
     simkl,
     sonarr,
@@ -186,6 +187,8 @@ def _service_lock_key(method):
         return "floppy"
     if "radarr" in method:
         return "radarr"
+    if "seerr" in method:
+        return "seerr"
     if "sonarr" in method:
         return "sonarr"
     if "listrr" in method:
@@ -231,6 +234,7 @@ all_builders = (
     + mdblist.builders
     + simkl.builders
     + radarr.builders
+    + seerr.builders
     + sonarr.builders
     + lidarr.builders
     + lastfm.builders
@@ -2048,7 +2052,7 @@ class CollectionBuilder:
                     self._radarr(method_name, method_data)
                 elif method_name in sonarr_details or method_name in sonarr.builders:
                     self._sonarr(method_name, method_data)
-                elif method_name in seerr_details:
+                elif method_name in seerr_details or method_name in seerr.builders:
                     self._seerr(method_name, method_data)
                 elif method_name in lidarr.builders:
                     self._lidarr(method_name, method_data)
@@ -2624,6 +2628,9 @@ class CollectionBuilder:
                     tier_options["root_folder"] = root_folder
                 overrides[tier] = tier_options
             self.seerr_details["overrides"] = overrides
+        elif method_name == "seerr_requests":
+            if util.parse(self.Type, method_name, method_data, datatype="bool"):
+                self.builders.append((method_name, True))
 
     def _send_seerr_requests(self, items, media_type):
         if not items:
@@ -4584,6 +4591,15 @@ class CollectionBuilder:
                 ids = self.library.Sonarr.get_tvdb_ids(method, value)
             elif "lidarr" in method:
                 ids = self.library.Lidarr.get_mbid_ids(method, value)
+            elif method in seerr.builders:
+                if not self.library.Seerr:
+                    raise ServiceError(f"{self.Type} Error: '{method}' requires Seerr to be configured")
+                if self.library.is_movie:
+                    ids = [(item_id, id_type) for item_id, id_type in self.library.Seerr.list_requests("movie") if item_id in self.library.movie_map]
+                elif self.library.is_show:
+                    ids = [(item_id, id_type) for item_id, id_type in self.library.Seerr.list_requests("tv") if item_id in self.library.show_map]
+                else:
+                    ids = []
             elif method in lastfm.builders:
                 ids = self.config.LastFM.get_rating_keys(method, value, self.library)
             elif method in ytmusic.builders:

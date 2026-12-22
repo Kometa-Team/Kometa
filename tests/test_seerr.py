@@ -1,23 +1,34 @@
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
+from requests.exceptions import ConnectionError as RequestsConnectionError
 
 import modules.builder as builder_module
 import modules.seerr as seerr_module
 from modules.builder import CollectionBuilder
-from modules.seerr import Seerr
-from modules.util import BuilderValidationError
+from modules.seerr import DECLINED_STATUS, REQUEST_PAGE_SIZE, Seerr
+from modules.util import BuilderValidationError, Failed
 from tests.conftest import FakeLogger
 
 
 class FakeRequests:
-    def __init__(self, status_code=201):
+    def __init__(self, status_code=201, get_responses=None):
         self.status_code = status_code
+        self.get_responses = list(get_responses or [])
         self.calls = []
+        self.get_calls = []
 
     def post(self, url, json=None, headers=None):
         self.calls.append((url, json, headers))
         return SimpleNamespace(status_code=self.status_code, json=lambda: {"id": 25}, text="")
+
+    def get(self, url, params=None, headers=None):
+        self.get_calls.append((url, params, headers))
+        response = self.get_responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
 
 def test_movie_request_includes_collection_overrides(monkeypatch):
@@ -108,3 +119,187 @@ def test_existing_requests_use_each_tier_override(monkeypatch):
         (("movie", 123), {"is4k": False, "tvdb_id": None, "overrides": {"server_id": 1}}),
         (("movie", 123), {"is4k": True, "tvdb_id": None, "overrides": {"server_id": 2}}),
     ]
+
+
+def _make_response(status_code=200, payload=None, text="", json_error=False):
+    def _json():
+        if json_error:
+            raise ValueError("invalid json")
+        return payload
+
+    return SimpleNamespace(status_code=status_code, json=_json, text=text)
+
+
+def test_list_requests_pages_movies_filters_declined_mismatched_and_dedupes(monkeypatch):
+    monkeypatch.setattr(seerr_module, "logger", FakeLogger())
+    page_one_rows = [
+        {"status": 1, "type": "movie", "media": {"tmdbId": 101, "mediaType": "movie"}},
+        {"status": 2, "type": "movie", "media": {"tmdbId": 102, "mediaType": "movie"}},
+        {"status": DECLINED_STATUS, "type": "movie", "media": {"tmdbId": 999, "mediaType": "movie"}},
+        {"status": 2, "type": "tv", "media": {"tmdbId": 888, "mediaType": "tv"}},
+        {"status": 4, "type": "movie", "media": {"tmdbId": 101, "mediaType": "movie"}},
+    ]
+    filler_count = REQUEST_PAGE_SIZE - len(page_one_rows)
+    for idx in range(filler_count):
+        page_one_rows.append({"status": 5, "type": "movie", "media": {"tmdbId": 1000 + idx, "mediaType": "movie"}})
+
+    page_two_rows = [
+        {"status": 5, "type": "movie", "media": {"tmdbId": 102, "mediaType": "movie"}},
+        {"status": 2, "type": "movie", "media": {"tmdbId": 205, "mediaType": "movie"}},
+    ]
+    total_results = REQUEST_PAGE_SIZE + len(page_two_rows)
+    requests = FakeRequests(
+        get_responses=[
+            _make_response(200, {"pageInfo": {"results": total_results}, "results": page_one_rows}),
+            _make_response(200, {"pageInfo": {"results": total_results}, "results": page_two_rows}),
+        ]
+    )
+    seerr = Seerr(requests, {"url": "http://seerr.local/", "apikey": "key"})
+
+    ids = seerr.list_requests("movie")
+
+    assert requests.get_calls == [
+        ("http://seerr.local/api/v1/request", {"take": REQUEST_PAGE_SIZE, "skip": 0, "mediaType": "movie"}, {"X-Api-Key": "key"}),
+        ("http://seerr.local/api/v1/request", {"take": REQUEST_PAGE_SIZE, "skip": REQUEST_PAGE_SIZE, "mediaType": "movie"}, {"X-Api-Key": "key"}),
+    ]
+    assert (101, "tmdb") in ids
+    assert (102, "tmdb") in ids
+    assert (205, "tmdb") in ids
+    assert (999, "tmdb") not in ids
+    assert (888, "tmdb") not in ids
+    assert ids.count((101, "tmdb")) == 1
+    assert ids.count((102, "tmdb")) == 1
+    assert len(ids) == 2 + filler_count + 1
+
+
+def test_list_requests_shows_uses_tvdb_and_skips_missing_ids(monkeypatch):
+    monkeypatch.setattr(seerr_module, "logger", FakeLogger())
+    requests = FakeRequests(
+        get_responses=[
+            _make_response(
+                200,
+                {
+                    "pageInfo": {"results": 5},
+                    "results": [
+                        {"status": 2, "type": "tv", "media": {"tvdbId": 789, "tmdbId": 456, "mediaType": "tv"}},
+                        {"status": 5, "type": "tv", "media": {"tvdbId": None, "tmdbId": 457, "mediaType": "tv"}},
+                        {"status": 1, "type": "tv", "media": {"tmdbId": 458, "mediaType": "tv"}},
+                        {"status": DECLINED_STATUS, "type": "tv", "media": {"tvdbId": 790, "mediaType": "tv"}},
+                        {"status": 2, "type": "movie", "media": {"tvdbId": 791, "mediaType": "movie"}},
+                    ],
+                },
+            )
+        ]
+    )
+    seerr = Seerr(requests, {"url": "http://seerr.local", "apikey": "key"})
+
+    assert seerr.list_requests("tv") == [(789, "tvdb")]
+
+
+def test_list_requests_connection_error_warns_and_raises_failed(monkeypatch):
+    fake_logger = FakeLogger()
+    monkeypatch.setattr(seerr_module, "logger", fake_logger)
+    requests = FakeRequests(get_responses=[RequestsConnectionError("seerr unreachable")])
+    seerr = Seerr(requests, {"url": "http://seerr.local", "apikey": "key"})
+
+    with pytest.raises(Failed, match="Seerr Warning"):
+        seerr.list_requests("movie")
+
+    assert any("Seerr Warning" in msg for msg in fake_logger.warning_messages)
+
+
+def test_list_requests_non_2xx_and_invalid_body_warn_and_raise_failed(monkeypatch):
+    fake_logger = FakeLogger()
+    monkeypatch.setattr(seerr_module, "logger", fake_logger)
+    requests = FakeRequests(
+        get_responses=[
+            _make_response(503, {"message": "Service Unavailable"}),
+            _make_response(200, {"pageInfo": {"results": 1}, "results": "not-a-list"}),
+            _make_response(200, json_error=True, text="not json"),
+        ]
+    )
+    seerr = Seerr(requests, {"url": "http://seerr.local", "apikey": "key"})
+
+    with pytest.raises(Failed, match="Seerr Warning"):
+        seerr.list_requests("movie")
+    with pytest.raises(Failed, match="Seerr Warning"):
+        seerr.list_requests("movie")
+    with pytest.raises(Failed, match="Seerr Warning"):
+        seerr.list_requests("movie")
+
+    assert len(fake_logger.warning_messages) == 3
+    assert all("Seerr Warning" in msg for msg in fake_logger.warning_messages)
+
+
+def test_gather_ids_seerr_requests_filters_to_library_maps_without_missing(monkeypatch):
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+
+    class FakeSeerr:
+        def __init__(self, responses):
+            self.responses = responses
+            self.calls = []
+
+        def list_requests(self, media_type):
+            self.calls.append(media_type)
+            return self.responses[media_type]
+
+    fake_seerr = FakeSeerr(
+        {
+            "movie": [(101, "tmdb"), (202, "tmdb"), (303, "tmdb")],
+            "tv": [(701, "tvdb"), (702, "tvdb")],
+        }
+    )
+
+    movie_builder = object.__new__(CollectionBuilder)
+    movie_builder.library = SimpleNamespace(Seerr=fake_seerr, is_movie=True, is_show=False, movie_map={101: [1], 303: [3]}, show_map={}, type="Movie")
+    movie_builder.config = SimpleNamespace(Cache=None, get_service_lock=lambda _key: nullcontext())
+    movie_builder.details = {"cache_builders": 0}
+    movie_builder.Type = "Collection"
+    movie_builder.missing_movies = []
+    movie_builder.missing_shows = []
+
+    assert movie_builder.gather_ids("seerr_requests", True) == [(101, "tmdb"), (303, "tmdb")]
+    assert movie_builder.missing_movies == []
+    assert movie_builder.missing_shows == []
+
+    show_builder = object.__new__(CollectionBuilder)
+    show_builder.library = SimpleNamespace(Seerr=fake_seerr, is_movie=False, is_show=True, movie_map={}, show_map={702: [7]}, type="Show")
+    show_builder.config = SimpleNamespace(Cache=None, get_service_lock=lambda _key: nullcontext())
+    show_builder.details = {"cache_builders": 0}
+    show_builder.Type = "Collection"
+    show_builder.missing_movies = []
+    show_builder.missing_shows = []
+
+    assert show_builder.gather_ids("seerr_requests", True) == [(702, "tvdb")]
+    assert show_builder.missing_movies == []
+    assert show_builder.missing_shows == []
+    assert fake_seerr.calls == ["movie", "tv"]
+
+
+def test_seerr_requests_builder_validation_and_registration():
+    movie_builder = object.__new__(CollectionBuilder)
+    movie_builder.library = SimpleNamespace(is_music=False)
+    movie_builder.Type = "Collection"
+    movie_builder.builders = []
+
+    movie_builder._seerr("seerr_requests", True)
+    assert movie_builder.builders == [("seerr_requests", True)]
+
+    movie_builder.builders = []
+    movie_builder._seerr("seerr_requests", False)
+    assert movie_builder.builders == []
+
+    music_builder = object.__new__(CollectionBuilder)
+    music_builder.library = SimpleNamespace(is_music=True)
+    music_builder.Type = "Collection"
+    music_builder.builders = []
+
+    with pytest.raises(BuilderValidationError, match="only supported for movie and show collections"):
+        music_builder._seerr("seerr_requests", True)
+
+    assert builder_module._service_lock_key("seerr_requests") == "seerr"
+    assert "seerr_requests" in builder_module.all_builders
+    assert "seerr_requests" in builder_module.overlay_attributes
+    assert "seerr_requests" not in builder_module.music_attributes
+    assert "seerr_requests" not in builder_module.playlist_attributes
+    assert "seerr_requests" not in builder_module.parts_collection_valid

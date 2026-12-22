@@ -122,6 +122,7 @@
                 "tautulli_watched": { "$ref": "#/definitions/tautulli-builder-block" },
 
                 "radarr_all": { "type": "boolean" },
+                "seerr_requests": { "type": "boolean" },
                 "radarr_taglist": { "oneOf": [{ "type": "string" }, { "type": "null" }, { "type": "array", "items": { "type": "string" } }] },
                 "sonarr_all": { "type": "boolean" },
                 "sonarr_taglist": { "oneOf": [{ "type": "string" }, { "type": "null" }, { "type": "array", "items": { "type": "string" } }] },
