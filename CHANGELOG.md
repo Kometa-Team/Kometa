@@ -141,6 +141,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `modules/mediabrowser.py`, `modules/silo.py`: the Jellyfin, Emby, and Silo `token` now goes only to the server that `url` names. An image download from another host, and a redirect to another host, port, or scheme, no longer carry it. The warning names the address to use as `url`.
 
+### Performance
+
+- When Kometa Utilities cannot supply IMDb genres, Kometa reads the title.basics download directly instead of unpacking the whole catalog into memory. TV episodes are skipped. A library operations pass keeps only that library's titles and releases them when the pass finishes. (#4059)
+
 ### Docs
 
 - Clarify that Kometa requires TMDb and at least one media server (Plex, Jellyfin, Emby, or Silo). Add a connection-choice guide under Required Services, move Plex into Media Servers, and update configuration and installation text that implied Plex was mandatory.

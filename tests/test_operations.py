@@ -21,6 +21,7 @@ import modules.operations as ops_module
 # util.logger is None until Kometa initialises its logger; patch it for tests.
 ops_module.logger = MagicMock()
 
+from modules.imdb import IMDb  # noqa: E402 -- must follow logger patch above
 from modules.mdblist import MDBList  # noqa: E402 -- must follow logger patch above
 from modules.operations import SHOW_OPERATION_RELOAD_EXCLUDE_ELEMENTS, Operations, _configured_collection_name_aliases, _image_operation_summary_rows  # noqa: E402 -- must follow logger patch above
 from modules.overlays import Overlays  # noqa: E402 -- must follow logger patch above
@@ -1745,3 +1746,53 @@ def test_server_image_source_uses_each_native_show_season_and_episode():
     assert [call.args[0] for call in library.poster_update.call_args_list] == [show, season, episode]
     for call in library.poster_update.call_args_list:
         assert call.kwargs["tmdb"] == ("server", "https://provider.example/" + call.args[0].ratingKey)
+
+
+def test_run_operations_scopes_basics_ids_and_clears_genres_without_the_body():
+    imdb = IMDb(requests=MagicMock(), cache=None, default_dir="/tmp")
+    imdb._genres = {"tt9999999": ["Horror"]}
+    imdb._basics_ids = {"tt0000009"}
+    library = SimpleNamespace(imdb_map={"tt0111161": [1]}, imdb_rating_key_map={2: "tt0068646"})
+    ops = Operations(config=SimpleNamespace(IMDb=imdb), library=library)
+    seen = {}
+
+    def body(target_keys=None):
+        seen["target"] = target_keys
+        seen["ids"] = set(imdb._basics_ids)
+        return "ran"
+
+    ops._run_operations = body
+    assert ops.run_operations(target_keys={7}) == "ran"
+    assert seen["target"] == {7}
+    assert seen["ids"] == {"tt0111161", "tt0068646"}
+    assert imdb._genres is None
+    assert imdb._basics_ids == {"tt0000009"}
+
+
+def test_run_operations_clears_basics_genres_when_the_body_raises():
+    imdb = IMDb(requests=MagicMock(), cache=None, default_dir="/tmp")
+    imdb._genres = {"tt0111161": ["Drama"]}
+    imdb._basics_ids = {"tt0000009"}
+    library = SimpleNamespace(imdb_map={"tt0111161": [1]}, imdb_rating_key_map={})
+    ops = Operations(config=SimpleNamespace(IMDb=imdb), library=library)
+
+    def body(target_keys=None):
+        assert imdb._basics_ids == {"tt0111161"}
+        raise RuntimeError("operations failed")
+
+    ops._run_operations = body
+    with pytest.raises(RuntimeError, match="operations failed"):
+        ops.run_operations()
+    assert imdb._genres is None
+    assert imdb._basics_ids == {"tt0000009"}
+
+
+def test_run_operations_leaves_a_mock_imdb_unchanged():
+    config = MagicMock()
+    sentinel = config.IMDb._genres
+    library = MagicMock()
+    ops = Operations(config=config, library=library)
+    ops._run_operations = lambda target_keys=None: "ok"
+    assert ops.run_operations() == "ok"
+    assert config.IMDb._genres is sentinel
+    library.get_all.assert_not_called()

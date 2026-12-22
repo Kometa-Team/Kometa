@@ -599,6 +599,7 @@ class IMDb:
         self._episode_ratings_cache = {}
         self._ratings = None
         self._genres = None
+        self._basics_ids = None
         self._episode_ratings = None
         self._git_events = {}
         self._git_events_validation = None
@@ -1375,10 +1376,38 @@ class IMDb:
         return []
 
     def _fill_genres_from_tsv(self, imdb_ids):
-        genres = self.genres if self.genres else {}
+        if not imdb_ids:
+            return
+        genres = self._basics_genres_for_fill(imdb_ids)
+        if genres is None:
+            return
         for imdb_id in imdb_ids:
             if imdb_id not in self._direct_genres:
                 self._direct_genres[imdb_id] = genres.get(imdb_id, [])
+
+    def _basics_genres_for_fill(self, imdb_ids):
+        """Read title.basics for this fill.
+
+        Inside a library operations pass the first read keeps the library ids plus these
+        ids, and later reads in that pass reuse it. Outside that pass only these ids are
+        read, and the dict is not kept. None means the read failed.
+        """
+        if isinstance(self._basics_ids, set):
+            if self._genres is None:
+                self._basics_ids.update(imdb_id for imdb_id in imdb_ids if imdb_id)
+                genres = self._interface("basics")
+                if genres is None:
+                    return None
+                self._genres = genres
+            return self._genres
+        if self._genres is not None:
+            return self._genres
+        previous = self._basics_ids
+        self._basics_ids = {imdb_id for imdb_id in imdb_ids if imdb_id}
+        try:
+            return self._interface("basics")
+        finally:
+            self._basics_ids = previous
 
     def get_genres(self, imdb_id):
         """Return genres already loaded for this run.
@@ -1419,11 +1448,13 @@ class IMDb:
     @overload
     def _interface(self, interface: Literal["ratings"]) -> dict[str, str]: ...
     @overload
-    def _interface(self, interface: Literal["basics"]) -> dict[str, list[str]]: ...
+    def _interface(self, interface: Literal["basics"]) -> dict[str, list[str]] | None: ...
     @overload
     def _interface(self, interface: Literal["episode"]) -> list[list[str]]: ...
 
     def _interface(self, interface):
+        if interface == "basics":
+            return self._basics_dataset()
         gz = os.path.join(self.default_dir, f"title.{interface}.tsv.gz")
         tsv = os.path.join(self.default_dir, f"title.{interface}.tsv")
 
@@ -1442,8 +1473,6 @@ class IMDb:
         with open(tsv, "r", encoding="utf-8") as t:
             if interface == "ratings":
                 data = {line[0]: line[1] for line in csv.reader(t, delimiter="\t")}
-            elif interface == "basics":
-                data = {line[0]: str(line[-1]).split(",") for line in csv.reader(t, delimiter="\t") if str(line[-1]) != "\\N"}
             else:
                 data = [line for line in csv.reader(t, delimiter="\t")]
 
@@ -1454,6 +1483,54 @@ class IMDb:
 
         return data
 
+    def _basics_dataset(self):
+        """Stream title.basics.tsv.gz without writing the unpacked TSV.
+
+        TV episodes, the header, short rows, and blank genres are skipped. When
+        ``_basics_ids`` is a set, only those ids are kept; an empty set keeps nothing.
+        A failed read logs one error and returns None. The gzip, a partial gzip, and a
+        leftover unpacked TSV are removed.
+        """
+        gz = os.path.join(self.default_dir, "title.basics.tsv.gz")
+        tsv = os.path.join(self.default_dir, "title.basics.tsv")
+        self._remove_dataset_file(gz)
+        self._remove_dataset_file(tsv)
+        if logger:
+            logger.info("Downloading IMDb basics dataset...")
+        try:
+            self.requests.get_stream("https://datasets.imdbws.com/title.basics.tsv.gz", gz, "IMDb Interface")
+            return self._stream_basics(gz)
+        except Exception as error:
+            if logger:
+                logger.error(f"IMDb Error: Failed to read title.basics.tsv.gz: {error}")
+            return None
+        finally:
+            self._remove_dataset_file(gz)
+            self._remove_dataset_file(tsv)
+
+    def _stream_basics(self, gz_path):
+        wanted = self._basics_ids if isinstance(self._basics_ids, set) else None
+        data = {}
+        with gzip.open(gz_path, "rt", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                cols = line.rstrip("\r\n").split("\t")
+                if len(cols) < 9 or cols[0] == "tconst" or cols[1] == "tvEpisode":
+                    continue
+                genres = cols[-1]
+                if not genres or genres == "\\N":
+                    continue
+                imdb_id = cols[0]
+                if wanted is not None and imdb_id not in wanted:
+                    continue
+                data[imdb_id] = genres.split(",")
+        return data
+
+    def _remove_dataset_file(self, path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
     @property
     def ratings(self):
         if self._ratings is None:
@@ -1463,8 +1540,10 @@ class IMDb:
     @property
     def genres(self):
         if self._genres is None:
-            self._genres = self._interface("basics")
-        return self._genres
+            loaded = self._interface("basics")
+            if loaded is not None:
+                self._genres = loaded
+        return self._genres if self._genres is not None else {}
 
     @property
     def episode_ratings(self):
