@@ -91,6 +91,7 @@ These options are shared by `plex_search` and `smart_filter`.
     | `commonsense_rating` | Uses Plex's Common Sense Media age rating to match<br>Range: `1` - `18` | Movies, Shows |
     | `episode_year` | Episode's year<br> Minimum: `0` | Shows |
     | `episode_plays` | Episode's plays<br>Minimum: `0` | Shows |
+    | `viewed_leaf_count` | watched episode count<br>Minimum: `0`<br>Plex field `show.viewedLeafCount` | Shows |
     | `episode_critic_rating` | critic rating<br>Range: `0.0` - `10.0` | Shows |
     | `episode_audience_rating` | audience rating<br>Range: `0.0` - `10.0` | Shows |
     | `episode_user_rating` | user rating<br>Range: `0.0` - `10.0` | Shows |

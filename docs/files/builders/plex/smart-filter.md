@@ -112,6 +112,24 @@ Smart filters suit membership criteria available entirely within Plex.
             decade: 1990
     ```
 
+## Show filters
+
+`viewed_leaf_count` matches how many episodes of a show have been watched.
+The comparison is the same kind used by `plays`. Zero keeps shows that were
+never started.
+
+=== "Never started"
+
+    Creates a TV collection of shows with a watched episode count of zero.
+
+    ```yaml
+    collections:
+      Never Started:
+        smart_filter:
+          all:
+            viewed_leaf_count.is: 0
+    ```
+
 ## Music filters and smart playlists
 
 In Music, `label` matches the selected item type: `artist_label`, `album_label`,

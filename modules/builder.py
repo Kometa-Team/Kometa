@@ -5152,6 +5152,8 @@ class CollectionBuilder:
                     error = f"{self.Type} Error: {method} attribute '{final_attr}' does not work for music libraries"
                 elif not self.library.is_music and final_attr in plex.music_searches:
                     error = f"{self.Type} Error: {method} attribute '{final_attr}' only works for music libraries"
+                elif attr == "viewed_leaf_count" and sort_type != "show":
+                    error = f"{self.Type} Error: {method} attribute '{final_attr}' only works for show level searches"
                 elif _data is not False and _data != 0 and not _data:
                     error = f"{self.Type} Error: {method} attribute '{final_attr}' is blank"
                 else:
