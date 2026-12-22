@@ -815,6 +815,47 @@ class TestStreamingTemplate:
 
         assert result["limit"] == expected
 
+    @pytest.mark.parametrize(
+        ("key", "library_type", "us_provider", "other_provider"),
+        [("discovery", "Show", 520, 510), ("paramount", "Show", "2303|2616", "531|1770"), ("paramount", "Movie", "2303|2616", "531|1770")],
+    )
+    @pytest.mark.parametrize("region", [None, "US", "us", "GB"])
+    def test_discovery_and_paramount_providers_match_effective_region(self, key, library_type, us_provider, other_provider, region):
+        streaming_path = Path(__file__).resolve().parents[1] / "defaults" / "both" / "streaming.yml"
+        with streaming_path.open(encoding="utf-8") as handle:
+            streaming = YAML(typ="safe").load(handle)
+
+        df = make_datafile(library=SimpleNamespace(type=library_type, name="Streaming"), templates={"streaming": (streaming["templates"]["streaming"], {})})
+        variables = {
+            "name": "streaming",
+            "key": key,
+            "tmdb_key": streaming["dynamic_collections"]["Streaming"]["template_variables"]["tmdb_key"][key],
+            "originals_only": False,
+        }
+        if region is not None:
+            variables["region"] = region
+
+        result = df.apply_template(key, key, {}, [variables], {})["tmdb_discover"]
+
+        assert result["watch_region"] == (region or "US")
+        assert str(result["with_watch_providers"]) == str(other_provider if region == "GB" else us_provider)
+
+    def test_explicit_provider_override_takes_precedence_over_us_default(self):
+        streaming_path = Path(__file__).resolve().parents[1] / "defaults" / "both" / "streaming.yml"
+        with streaming_path.open(encoding="utf-8") as handle:
+            streaming = YAML(typ="safe").load(handle)
+
+        df = make_datafile(
+            library=SimpleNamespace(type="Show", name="Streaming"),
+            templates={"streaming": (streaming["templates"]["streaming"], {})},
+            temp_vars={"discover_with_discovery": 584},
+        )
+        variables = {"name": "streaming", "key": "discovery", "tmdb_key": 510, "originals_only": False}
+
+        result = df.apply_template("discovery+", "discovery", {}, [variables], {})["tmdb_discover"]
+
+        assert str(result["with_watch_providers"]) == "584"
+
 
 class TestNetworkDefault:
     def test_starz_network_variants_use_canonical_collection(self):
