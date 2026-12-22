@@ -20,6 +20,8 @@ LIBRARY = "Music"
 ARTIST_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 ARTIST_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 ARTIST_C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+ALBUM_A = "11111111-1111-4111-8111-111111111111"
+ALBUM_B = "22222222-2222-4222-8222-222222222222"
 
 KOMETA, FAVORITES = 10, 11
 
@@ -51,6 +53,8 @@ class FakeSession:
         if (method, path) not in self.routes:
             raise AssertionError(f"unexpected request: {method} {path}")
         reply = self.routes[(method, path)]
+        if callable(reply):
+            reply = reply(kwargs)
         return reply if isinstance(reply, FakeResponse) else FakeResponse(reply)
 
     def sent(self, method, path):
@@ -462,3 +466,197 @@ class TestAlbumMonitoring:
 
     def test_an_artist_without_albums_sends_nothing(self):
         assert self.monitor_puts("latest", []) == []
+
+
+class TestAddAlbums:
+    """Release-group additions (`add_albums`): monitors one album without rewriting existing artist settings."""
+
+    @staticmethod
+    def lookup_album(rg_mbid, title, artist_mbid=ARTIST_A, artist_name="Artist A", artist_id=0, **artist_fields):
+        return {
+            "foreignAlbumId": rg_mbid,
+            "title": title,
+            "artistId": artist_id,
+            "artist": {"id": artist_id, "foreignArtistId": artist_mbid, "artistName": artist_name, **artist_fields},
+        }
+
+    def test_missing_or_invalid_mbid_warns_and_sends_no_lidarr_requests(self, logger):
+        lidarr, session = make_lidarr()
+        assert lidarr.add_albums([(None, "Artist A - Missing Album"), ("", "Artist A - Blank Album"), "not-an-mbid"]) == []
+        assert session.calls == []
+        assert logger.warning_messages == [
+            "Lidarr Warning: Missing MusicBrainz Release Group ID for Artist A - Missing Album",
+            "Lidarr Warning: Missing MusicBrainz Release Group ID for Artist A - Blank Album",
+            "Lidarr Warning: Invalid MusicBrainz Release Group ID: not-an-mbid",
+        ]
+
+    def test_404_response_warns_writes_nothing_and_continues(self, logger):
+        existing = artist(ARTIST_A, 5, "Artist A", qualityProfileId=2, monitored=True, monitorNewItems="all")
+
+        def album_lookup(kwargs):
+            if kwargs["params"] == {"term": f"lidarr:{ALBUM_A}"}:
+                return FakeResponse(status_code=404)
+            return [self.lookup_album(ALBUM_B, "Album B", artist_id=5)]
+
+        routes = make_routes() | {
+            ("GET", "/album/lookup"): album_lookup,
+            ("GET", "/artist"): [existing],
+            ("GET", "/album"): [{"id": 50, "foreignAlbumId": ALBUM_A, "monitored": False}, {"id": 51, "foreignAlbumId": ALBUM_B, "monitored": False}],
+            ("PUT", "/album/monitor"): None,
+        }
+        lidarr, session = make_lidarr(routes)
+        assert lidarr.add_albums([ALBUM_A, ALBUM_B]) == [ALBUM_B]
+        assert logger.warning_messages == [f"Lidarr Warning: MusicBrainz Release Group ID not found: {ALBUM_A}"]
+        assert [put.json for put in session.sent("PUT", "/album/monitor")] == [{"albumIds": [51], "monitored": True}]
+
+    def test_404_only_leaves_lidarr_without_writes(self, logger):
+        lidarr, session = make_lidarr(make_routes() | {("GET", "/album/lookup"): FakeResponse(status_code=404)})
+        assert lidarr.add_albums([ALBUM_A]) == []
+        assert [(call.method, call.path) for call in session.calls] == [("GET", "/album/lookup")]
+        assert session.sent("GET", "/album/lookup")[0].params == {"term": f"lidarr:{ALBUM_A}"}
+        assert logger.warning_messages == [f"Lidarr Warning: MusicBrainz Release Group ID not found: {ALBUM_A}"]
+
+    def test_empty_lookup_warns_and_writes_nothing(self, logger):
+        lidarr, session = make_lidarr(make_routes() | {("GET", "/album/lookup"): []})
+        assert lidarr.add_albums([ALBUM_A]) == []
+        assert [call for call in session.calls if call.method != "GET"] == []
+        assert logger.warning_messages == [f"Lidarr Warning: MusicBrainz Release Group ID not found: {ALBUM_A}"]
+
+    def test_non_404_lookup_error_still_raises_failed(self):
+        lidarr, _ = make_lidarr(make_routes() | {("GET", "/album/lookup"): FakeResponse(status_code=500)})
+        with pytest.raises(Failed, match="Lidarr Error: 500"):
+            lidarr.add_albums([ALBUM_A])
+
+    def test_existing_artist_monitors_only_named_album_and_preserves_artist_settings(self, logger):
+        cache = FakeAddsCache()
+        existing = artist(ARTIST_A, 5, "Artist A", qualityProfileId=1, monitored=True, monitorNewItems="new")
+        routes = make_routes() | {
+            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A", artist_id=5)],
+            ("GET", "/artist"): [existing],
+            ("GET", "/album"): [
+                {"id": 50, "foreignAlbumId": ALBUM_B, "monitored": False},
+                {"id": 51, "foreignAlbumId": ALBUM_A, "monitored": False},
+            ],
+            ("PUT", "/album/monitor"): None,
+        }
+        lidarr, session = make_lidarr(routes, cache=cache, monitor_new_albums="all", monitor_existing=True, upgrade_existing=True)
+        assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
+        assert not session.sent("POST", "/artist")
+        assert not session.sent("PUT", "/artist/5")
+        assert session.sent("GET", "/album")[0].params == {"artistId": 5}
+        assert [put.json for put in session.sent("PUT", "/album/monitor")] == [{"albumIds": [51], "monitored": True}]
+        assert existing["monitorNewItems"] == "new"
+        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY)]
+        assert logger.info_messages == ["Monitored Album in Lidarr | Artist A - Album A"]
+
+    def test_existing_artist_already_monitored_album_skips_redundant_put(self, logger):
+        cache = FakeAddsCache()
+        existing = artist(ARTIST_A, 5, "Artist A", qualityProfileId=2, monitored=True, monitorNewItems="all")
+        routes = make_routes() | {
+            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A", artist_id=5)],
+            ("GET", "/artist"): [existing],
+            ("GET", "/album"): [{"id": 51, "foreignAlbumId": ALBUM_A, "monitored": True}],
+        }
+        lidarr, session = make_lidarr(routes, cache=cache)
+        assert lidarr.add_albums([ALBUM_A]) == []
+        assert [call for call in session.calls if call.method != "GET"] == []
+        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY)]
+        assert logger.info_messages == ["Already Monitored in Lidarr | Artist A - Album A"]
+
+    def test_missing_artist_is_added_unmonitored_and_only_named_album_is_monitored(self, logger):
+        cache = FakeAddsCache()
+        routes = make_routes() | {
+            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A", metadataProfileId=3)],
+            ("GET", "/artist"): [],
+            ("POST", "/artist"): {"id": 9, "foreignArtistId": ARTIST_A, "artistName": "Artist A"},
+            ("GET", "/album"): [
+                {"id": 60, "foreignAlbumId": ALBUM_B, "monitored": False},
+                {"id": 61, "foreignAlbumId": ALBUM_A, "monitored": False},
+            ],
+            ("PUT", "/album/monitor"): None,
+        }
+        lidarr, session = make_lidarr(routes, cache=cache, monitor="all", monitor_new_albums="all", tag=["kometa"])
+        assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
+        [post] = session.sent("POST", "/artist")
+        assert post.json == {
+            "id": 0,
+            "foreignArtistId": ARTIST_A,
+            "artistName": "Artist A",
+            "metadataProfileId": 3,
+            "qualityProfileId": 2,
+            "rootFolderPath": "/music",
+            "monitored": False,
+            "monitorNewItems": "none",
+            "tags": [KOMETA],
+            "addOptions": {"monitor": "none", "searchForMissingAlbums": False},
+        }
+        assert session.sent("GET", "/album")[0].params == {"artistId": 9}
+        assert [put.json for put in session.sent("PUT", "/album/monitor")] == [{"albumIds": [61], "monitored": True}]
+        assert not session.sent("POST", "/command")
+        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY)]
+        assert logger.info_messages == [
+            "Added Artist Unmonitored to Lidarr | Artist A",
+            "Monitored Album in Lidarr | Artist A - Album A",
+        ]
+
+    def test_search_triggers_album_search_only_for_named_album(self):
+        routes = make_routes() | {
+            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A")],
+            ("GET", "/artist"): [],
+            ("POST", "/artist"): {"id": 9, "foreignArtistId": ARTIST_A, "artistName": "Artist A"},
+            ("GET", "/album"): [{"id": 61, "foreignAlbumId": ALBUM_A, "monitored": False}],
+            ("PUT", "/album/monitor"): None,
+            ("POST", "/command"): {"id": 99},
+        }
+        lidarr, session = make_lidarr(routes, search=True)
+        assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
+        assert session.sent("POST", "/artist")[0].json["addOptions"] == {"monitor": "none", "searchForMissingAlbums": False}
+        assert [post.json for post in session.sent("POST", "/command")] == [{"name": "AlbumSearch", "albumIds": [61]}]
+
+    def test_two_albums_for_same_new_artist_post_artist_once(self):
+        def album_lookup(kwargs):
+            if kwargs["params"] == {"term": f"lidarr:{ALBUM_A}"}:
+                return [self.lookup_album(ALBUM_A, "Album A")]
+            return [self.lookup_album(ALBUM_B, "Album B")]
+
+        routes = make_routes() | {
+            ("GET", "/album/lookup"): album_lookup,
+            ("GET", "/artist"): [],
+            ("POST", "/artist"): {"id": 9, "foreignArtistId": ARTIST_A, "artistName": "Artist A"},
+            ("GET", "/album"): [
+                {"id": 60, "foreignAlbumId": ALBUM_A, "monitored": False},
+                {"id": 61, "foreignAlbumId": ALBUM_B, "monitored": False},
+            ],
+            ("PUT", "/album/monitor"): None,
+        }
+        lidarr, session = make_lidarr(routes)
+        assert lidarr.add_albums([ALBUM_A, ALBUM_B]) == [ALBUM_A, ALBUM_B]
+        assert len(session.sent("POST", "/artist")) == 1
+        assert [put.json for put in session.sent("PUT", "/album/monitor")] == [
+            {"albumIds": [60], "monitored": True},
+            {"albumIds": [61], "monitored": True},
+        ]
+
+    def test_cached_release_group_is_skipped_unless_ignore_cache_is_set(self, logger):
+        routes = make_routes() | {
+            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A")],
+            ("GET", "/artist"): [artist(ARTIST_A, 5, "Artist A")],
+            ("GET", "/album"): [{"id": 51, "foreignAlbumId": ALBUM_A, "monitored": False}],
+            ("PUT", "/album/monitor"): None,
+        }
+        lidarr, session = make_lidarr(routes, cache=FakeAddsCache(cached=[f"album:{ALBUM_A}"]))
+        assert lidarr.add_albums([(ALBUM_A, "Artist A - Album A")]) == []
+        assert session.calls == []
+        assert logger.info_messages == [f"Skipped In Cache | Artist A - Album A (MBID: {ALBUM_A})"]
+
+        lidarr_ignored, _ = make_lidarr(routes, cache=FakeAddsCache(cached=[f"album:{ALBUM_A}"]), ignore_cache=True)
+        assert lidarr_ignored.add_albums([(ALBUM_A, "Artist A - Album A")]) == [ALBUM_A]
+
+    def test_add_artists_keeps_configured_monitor_new_albums(self):
+        routes = make_routes() | {
+            ("GET", "/artist/lookup"): [{"artistName": "Artist A", "foreignArtistId": ARTIST_A}],
+            ("POST", "/artist"): {"id": 1},
+        }
+        lidarr, session = make_lidarr(routes, monitor_new_albums="new")
+        assert lidarr.add_artists([ARTIST_A]) == [ARTIST_A]
+        assert session.sent("POST", "/artist")[0].json["monitorNewItems"] == "new"

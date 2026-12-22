@@ -6,7 +6,7 @@ hide:
 ---
 # Lidarr Attributes
 
-Lidarr integration is optional. It manages **artists** from a Plex music library; it does not add individual tracks. Kometa reads a Plex artist's `mbid://` GUID and adds the artist only when it contains one valid MusicBrainz artist ID. Artists without that GUID are reported and skipped. See the [Lidarr builders](../files/builders/lidarr/index.md) for artist collections sourced from Lidarr.
+Lidarr integration is optional. It manages **artists** from a Plex music library and, when `add_missing` is enabled, can also add and monitor individual missing **albums** (by MusicBrainz release-group ID) from album and track Music collections and `music_playlists`. For artist-level operations (`lidarr_add_all_existing`), Kometa reads a Plex artist's `mbid://` GUID and adds the artist only when it contains one valid MusicBrainz artist ID; artists without that GUID are reported and skipped. See the [Lidarr builders](../files/builders/lidarr/index.md) for artist collections sourced from Lidarr.
 
 ```yaml title="config.yml Lidarr sample"
 lidarr:
@@ -33,7 +33,7 @@ The settings may be declared globally or overridden in an individual library's `
 |:--|:--|
 | `url` | Lidarr URL. |
 | `token` | Lidarr API key. |
-| `add_missing` | Reserved for future artist-add operations; Lidarr builders only return artists already tracked by Lidarr. |
+| `add_missing` | Adds missing albums from album and track Music collections and `music_playlists` to Lidarr by MusicBrainz release-group ID. Missing artists are added with monitoring disabled (`monitored: false`, `monitorNewItems: none`) and only the named release group is monitored; existing artists keep their `monitor_new_albums` setting. Missing IDs and Lidarr 404 responses are logged and skipped. |
 | `add_existing` | Enables `lidarr_add_all_existing`, which adds the current Plex artists. |
 | `upgrade_existing` | Changes an existing artist to the configured quality profile. |
 | `monitor_existing` | Changes an existing artist's monitored state. |

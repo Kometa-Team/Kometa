@@ -2205,8 +2205,10 @@ class CollectionBuilder:
             self.sync = False
 
         self.do_report = not self.config.no_report and (self.details["save_report"])
+        lidarr_conn = getattr(self.library, "Lidarr", None)
+        lidarr_add_missing = bool(self.library.is_music and lidarr_conn and lidarr_conn.add_missing and not self.smart_url and not self.collectionless)
         self.do_missing = not self.config.no_missing and (
-            self.details["show_missing"] or self.do_report or (self.library.Radarr and self.radarr_details["add_missing"]) or (self.library.Sonarr and self.sonarr_details["add_missing"]) or self.seerr_details["add_missing"]
+            self.details["show_missing"] or self.do_report or (self.library.Radarr and self.radarr_details["add_missing"]) or (self.library.Sonarr and self.sonarr_details["add_missing"]) or self.seerr_details["add_missing"] or lidarr_add_missing
         )
         if self.build_collection or self.music_playlist_smart:
             if self.obj is not None and ((self.smart and not self.obj.smart) or (not self.smart and self.obj.smart)):
@@ -5908,6 +5910,23 @@ class CollectionBuilder:
             if self.do_report:
                 self.library.add_missing(self.name, report_items, False, is_music=True if level == "artist" else level)
 
+    def _add_missing_music_to_lidarr(self):
+        lidarr_conn = getattr(self.library, "Lidarr", None)
+        if not lidarr_conn or not getattr(lidarr_conn, "add_missing", False):
+            return
+        if getattr(self, "smart_url", None) or getattr(self, "collectionless", False):
+            return
+        release_groups = []
+        for level, title_keys in (("album", ("artist", "name")), ("track", ("artist", "album", "name"))):
+            for item in getattr(self, f"missing_{level}s", []):
+                label = " - ".join(str(item[key]) for key in title_keys if item.get(key))
+                release_groups.append((item.get("mbid") or None, label or None))
+        if release_groups:
+            try:
+                lidarr_conn.add_albums(release_groups)
+            except Failed as e:
+                logger.error(e)
+
     def run_missing(self):
         added_to_radarr = 0
         added_to_sonarr = 0
@@ -6056,6 +6075,7 @@ class CollectionBuilder:
                 self.library.add_missing(self.name, self.missing_parts, False)
         if self.library.is_music:
             self._report_missing_music()
+            self._add_missing_music_to_lidarr()
         if getattr(self, "seerr_details", {}).get("add_existing", False):
             existing_movies = []
             existing_shows = []
