@@ -25,6 +25,10 @@ class NotFound(Failed):
     — TMDb now only permits collections for true movie sequels).
     """
 
+    def __init__(self, *args, from_cache=False):
+        super().__init__(*args)
+        self.from_cache = from_cache
+
 
 class Unavailable(ServiceError):
     """Raised when transient TMDb failures exhaust their retry budget."""
@@ -303,6 +307,7 @@ class TMDbMovie(TMDBObj):
             self.studio = data["studio"] if isinstance(data, dict) else data.companies[0].name if data.companies else None
             self.collection_id = data["collection_id"] if isinstance(data, dict) else data.collection.id if data.collection else None
             self.collection_name = data["collection_name"] if isinstance(data, dict) else data.collection.name if data.collection else None
+            self.collection_id_from_cache = isinstance(data, dict) and self.collection_id is not None
             # tvdb_id is only meaningful for shows; set None here so the attribute
             # exists on the class and pyright doesn't flag it in convert_from().
             self.tvdb_id: None = None
@@ -734,26 +739,40 @@ class TMDb:
         except TMDbNotFound:
             raise Failed(f"TMDb Error: Actor {name} Not Found")
 
-    def validate_tmdb_ids(self, tmdb_ids, tmdb_method):
+    def validate_tmdb_ids(self, tmdb_ids, tmdb_method, cached_collection_ids=None):
         tmdb_list = util.get_int_list(tmdb_ids, f"TMDb {type_map[tmdb_method]} ID")
+        cached_ids = {int(cid) for cid in cached_collection_ids if str(cid).isdigit()} if cached_collection_ids else set()
         tmdb_values = []
         all_not_found = True
+        all_from_cache = True
         for tmdb_id in tmdb_list:
             try:
                 tmdb_values.append(self.validate_tmdb(tmdb_id, tmdb_method))
             except NotFound as e:
-                # Keep the raw TMDb exception trace-only; the caller logs the user-facing summary.
-                if logger.is_trace:
-                    logger.error(e)
-                if type_map[tmdb_method] == "Collection":
-                    logger.error(f"TMDb Error: Collection ID {tmdb_id} missing on TMDb; add '{tmdb_id}' to the franchise exclude list if this is auto-built.")
+                if type_map[tmdb_method] == "Collection" and tmdb_id in cached_ids:
+                    if getattr(self, "cache", None):
+                        self.cache.delete_tmdb_movies_by_collection_id(tmdb_id)
+                    logger.warning(f"TMDb Warning: Collection ID {tmdb_id} from the movie cache is no longer on TMDb. Removed the cached movie rows so the next run can refresh them.")
                 else:
-                    logger.error(f"TMDb Error: {type_map[tmdb_method]} ID {tmdb_id} missing on TMDb. Verify it still exists and update your config.")
+                    all_from_cache = False
+                    # Keep the raw TMDb exception trace-only; the caller logs the user-facing summary.
+                    if logger.is_trace:
+                        logger.error(e)
+                    if type_map[tmdb_method] == "Collection":
+                        logger.error(f"TMDb Error: Collection ID {tmdb_id} missing on TMDb; add '{tmdb_id}' to the franchise exclude list if this is auto-built.")
+                    else:
+                        logger.error(f"TMDb Error: {type_map[tmdb_method]} ID {tmdb_id} missing on TMDb. Verify it still exists and update your config.")
             except Failed as e:
                 all_not_found = False
+                all_from_cache = False
                 logger.error(e)
         if len(tmdb_values) == 0:
             if all_not_found:
+                if all_from_cache and tmdb_list:
+                    raise NotFound(
+                        f"TMDb Warning: Cached Collection ID(s) {tmdb_list} are no longer on TMDb and were removed from the movie cache.",
+                        from_cache=True,
+                    )
                 raise NotFound(f"TMDb Error: No {type_map[tmdb_method]} found on TMDb for ID(s) {tmdb_list}. Verify the ID(s) still exist and update your config.")
             raise Failed(f"TMDb Error: No valid TMDb IDs in {tmdb_list}")
         return tmdb_values
