@@ -3100,3 +3100,89 @@ def test_native_overlay_resolution_search_uses_builder_level(kind, level, wrappe
     method, search = builder.builders[0]
     assert library.get_rating_keys(method, search) == [("child", "ratingKey")]
     assert library.get_all.call_args.kwargs["builder_level"] == level
+
+
+def _collection_builder_library():
+    def get_collection(_name, **_kwargs):
+        raise Failed("not found")
+
+    def split(text):
+        lowered = str(text).lower()
+        return lowered, "", lowered
+
+    return SimpleNamespace(
+        name="Movies",
+        collections=[],
+        is_show=False,
+        is_music=False,
+        is_movie=True,
+        type="Movie",
+        Plex=SimpleNamespace(language="en"),
+        show_filtered=False,
+        show_unfiltered=False,
+        show_options=False,
+        show_missing=False,
+        save_report=False,
+        missing_only_released=False,
+        only_filter_missing=False,
+        asset_folders=False,
+        create_asset_folders=False,
+        delete_below_minimum=False,
+        delete_not_scheduled=False,
+        changes_webhooks=None,
+        mass_collection_mode=None,
+        minimum_items=1,
+        ignore_ids=[],
+        ignore_imdb_ids=[],
+        sync_mode="append",
+        default_collection_order=None,
+        asset_directory=[],
+        collection_asset_directory=[],
+        Seerr=None,
+        Radarr=None,
+        Sonarr=None,
+        Lidarr=None,
+        Tautulli=None,
+        Tracearr=None,
+        get_collection=get_collection,
+        split=split,
+    )
+
+
+def _collection_builder_config(tmdb_client):
+    return SimpleNamespace(
+        TMDb=tmdb_client,
+        Cache=None,
+        FlickList=None,
+        Listrr=None,
+        WeTrakr=None,
+        LastFM=None,
+        YouTubeMusic=None,
+        MyAnimeList=None,
+    )
+
+
+def test_builder_pops_cached_tmdb_collection_ids_and_skips_from_cache_not_found(monkeypatch):
+    from modules.util import NonExisting
+
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    tmdb_client = SimpleNamespace(validate_tmdb_ids=MagicMock(side_effect=builder_module.tmdb.NotFound("TMDb Warning: Cached Collection ID(s) [999] are no longer on TMDb.", from_cache=True)))
+    metadata = SimpleNamespace(type="File", language="en", asset_directory=None, collection_asset_directory=None, asset_directory_is_mapping=False)
+    config = _collection_builder_config(tmdb_client)
+
+    with pytest.raises(NonExisting):
+        CollectionBuilder(config, metadata, "Stale Franchise", {"tmdb_collection": 999, "cached_tmdb_collection_ids": [999]}, library=_collection_builder_library())
+
+    tmdb_client.validate_tmdb_ids.assert_called_once_with(999, "tmdb_collection", cached_collection_ids={999})
+
+
+def test_builder_still_raises_not_found_for_configured_collection_in_file(monkeypatch):
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    tmdb_client = SimpleNamespace(validate_tmdb_ids=MagicMock(side_effect=builder_module.tmdb.NotFound("TMDb Error: No Collection found on TMDb for ID(s) [999].")))
+    metadata = SimpleNamespace(type="File", language="en", asset_directory=None, collection_asset_directory=None, asset_directory_is_mapping=False)
+    config = _collection_builder_config(tmdb_client)
+
+    with pytest.raises(builder_module.tmdb.NotFound):
+        CollectionBuilder(config, metadata, "Configured Franchise", {"tmdb_collection": 999}, library=_collection_builder_library())
+
+    tmdb_client.validate_tmdb_ids.assert_called_once_with(999, "tmdb_collection")

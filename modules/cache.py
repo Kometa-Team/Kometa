@@ -1032,6 +1032,12 @@ class Cache:
                     ),
                 )
 
+    def delete_tmdb_movies_by_collection_id(self, collection_id):
+        with self.connection as connection:
+            with closing(connection.cursor()) as cursor:
+                cursor.execute("DELETE FROM tmdb_movie_data2 WHERE collection_id = ?", (collection_id,))
+                return cursor.rowcount
+
     def query_tmdb_show(self, tmdb_id, language, expiration):
         tmdb_dict = {}
         expired = None

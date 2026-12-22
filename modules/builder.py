@@ -1082,6 +1082,8 @@ class CollectionBuilder:
         self.metadata = metadata
         self.mapping_name = name
         self.data = data
+        cached_ids = self.data.pop("cached_tmdb_collection_ids", None) if isinstance(self.data, dict) else None
+        self.cached_tmdb_collection_ids = {int(cid) for cid in cached_ids} if cached_ids else set()
         self.library = library
         self.libraries = []
         self.summaries = {}
@@ -2122,10 +2124,11 @@ class CollectionBuilder:
                 # A TMDb resource referenced here (e.g. a collection) has been
                 # deleted upstream. When the ID came from one of Kometa's own
                 # defaults (e.g. the franchise default auto-discovers tmdb_collection
-                # IDs from the library), this is not user-actionable: skip the
-                # collection quietly instead of failing it and firing a webhook
-                # error notification. IDs in user-authored files still raise.
-                if self.metadata.type == "Default":
+                # IDs from the library) or from a cached movie row, this is not
+                # user-actionable: skip the collection quietly instead of failing
+                # it and firing a webhook error notification. IDs in user-authored
+                # files still raise.
+                if self.metadata.type == "Default" or getattr(e, "from_cache", False):
                     raise NonExisting(e)
                 if self.validate_builders:
                     raise
@@ -4193,7 +4196,11 @@ class CollectionBuilder:
         elif method_name in tmdb.int_builders:
             self.builders.append((method_name, util.parse(self.Type, method_name, method_data, datatype="int", default=10)))
         else:
-            values = self.config.TMDb.validate_tmdb_ids(method_data, method_name)
+            cached_collection_ids = getattr(self, "cached_tmdb_collection_ids", None) if method_name.startswith("tmdb_collection") else None
+            if cached_collection_ids:
+                values = self.config.TMDb.validate_tmdb_ids(method_data, method_name, cached_collection_ids=cached_collection_ids)
+            else:
+                values = self.config.TMDb.validate_tmdb_ids(method_data, method_name)
             if method_name in tmdb.details_builders:
                 if method_name.startswith(("tmdb_collection", "tmdb_movie", "tmdb_show")):
                     item = self.config.TMDb.get_movie_show_or_collection(values[0], self.library.is_movie)

@@ -598,6 +598,23 @@ def test_missing_tmdb_collections_are_summarized() -> None:
     assert _summarize_log_message(message) == expected
 
 
+def test_cached_missing_tmdb_collections_are_summarized() -> None:
+    """Cached collection removal warnings should collapse variable IDs into one summary row."""
+    cases = [
+        (
+            "TMDb Warning: Collection ID 1698578 from the movie cache is no longer on TMDb. Removed the cached movie rows so the next run can refresh them.",
+            "TMDb Warning: Cached Collection ID is no longer on TMDb; removed cached movie rows",
+        ),
+        (
+            "TMDb Warning: Cached Collection ID(s) [1698578, 1677089] are no longer on TMDb and were removed from the movie cache.",
+            "TMDb Warning: Cached Collection ID(s) no longer on TMDb",
+        ),
+    ]
+    for message, expected in cases:
+        assert sum(bool(re.match(pattern, message)) for pattern, _ in SUMMARY_NORMALIZATIONS) == 1
+        assert _summarize_log_message(message) == expected
+
+
 def test_missing_builder_parts_are_summarized() -> None:
     """Variable IDs and item data should collapse for collections and playlists."""
     cases = {
