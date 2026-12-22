@@ -49,6 +49,19 @@ COLLECTION_BATCH_SIZE = 100
 # Jellyfin's DisplayOrder that leaves collection members in the order they were added (10.11.5 and later).
 CUSTOM_DISPLAY_ORDER = "Default"
 LOCAL_COLLECTION_SORTS = {"title": "SortName", "release": "PremiereDate", "added": "DateCreated", "year": "ProductionYear", "audience_rating": "CommunityRating", "critic_rating": "CriticRating"}
+# Scalar collection sorts that can be saved through Jellyfin's insertion order.
+DESCENDING_COLLECTION_SORTS = {
+    **LOCAL_COLLECTION_SORTS,
+    "originally_available": "PremiereDate",
+    "duration": "RunTimeTicks",
+    "content_rating": "OfficialRating",
+    "user_rating": "Rating",
+    "plays": "PlayCount",
+    "viewed": "LastPlayedDate",
+    "progress": "PlaybackPositionTicks",
+}
+USER_COLLECTION_SORTS = {"user_rating", "plays", "viewed", "progress"}
+TEXT_COLLECTION_SORTS = {"title", "release", "originally_available", "added", "content_rating", "viewed"}
 IMAGE_TYPES = {"poster": "Primary", "background": "Backdrop", "backdrop": "Backdrop", "logo": "Logo", "banner": "Banner", "square_art": "Thumb"}
 CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
 TAG_FIELDS = {"genre": "Genres", "studio": "Studios", "label": "Tags", "labels": "Tags"}
@@ -960,6 +973,22 @@ class MediaBrowser(Library):
             raise Failed(f"{self.server.type_label} Error: No poster found to restore")
         return poster
 
+    def overlay_bitrates(self, item):
+        rates = []
+        for source in item.media_sources() or []:
+            value = source.get("Bitrate")
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                rates.append(float(value) / 1000)
+            except (TypeError, ValueError):
+                continue
+        return rates
+
+    def overlay_version_count(self, item):
+        sources = item.media_sources()
+        return len(sources) if sources is not None else None
+
     def split_item_versions(self, item):
         if item.type not in ("movie", "episode", "video"):
             raise Failed(f"{self.server.type_label} Error: Version splitting is not supported for {item.type}")
@@ -1849,6 +1878,9 @@ class MediaBrowser(Library):
     def collection_order_query(self, collection, data):
         if data in ("custom", "custom.asc", "custom.desc"):
             return False
+        if self._descending_collection_sort(data):
+            self.sort_collection_items(collection, [], [data])
+            return False
         display_order = self.collection_order_options.get(data)
         if display_order is None:
             logger.warning(f"{self._server().type_label} Warning: Collection order {data} is not supported; keeping the server's display order")
@@ -1861,6 +1893,24 @@ class MediaBrowser(Library):
 
     def sort_collection_items(self, collection, items, order):
         if isinstance(order, list) and len(order) == 1:
+            field = self._descending_collection_sort(order[0])
+            if field:
+                rows = self._collection_member_rows(collection)
+                if self.collection_scope == "shared":
+                    own = self._library_member_ids(rows)
+                    rows = [row for row in rows if str(row.get("Id")) in own]
+
+                def value(row):
+                    if field == "title":
+                        return row.get("ForcedSortName") or row.get("SortName") or row.get("Name")
+                    source = (row.get("UserData") or {}) if field in USER_COLLECTION_SORTS else row
+                    return source.get(DESCENDING_COLLECTION_SORTS[field])
+
+                known = [row for row in rows if value(row) is not None]
+                missing = [row for row in rows if value(row) is None]
+                known.sort(key=lambda row: str(value(row)).casefold() if field in TEXT_COLLECTION_SORTS else float(cast("str | int | float", value(row))), reverse=True)
+                self._custom_order_collection(collection, [MediaBrowserItem(row, self) for row in known + missing])
+                return
             if self.collection_order_query(collection, order[0]):
                 logger.info(f"Collection display order updated: {order[0]}")
             return
@@ -1868,6 +1918,10 @@ class MediaBrowser(Library):
             self._custom_order_collection(collection, items, reverse=order == "custom.desc")
             return
         logger.warning(f"Collection Warning: Custom item ordering is not supported by {self.server.display_name}; keeping the server's display order")
+
+    def _descending_collection_sort(self, order):
+        field, _, direction = str(order).rpartition(".")
+        return field if self.server.type_name == "jellyfin" and direction == "desc" and field in DESCENDING_COLLECTION_SORTS else None
 
     def _collection_member_ids(self, collection):
         rows = self.client.items({"parentId": collection.ratingKey, "recursive": "false", "fields": "ParentId", "enableUserData": "false"})

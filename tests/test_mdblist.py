@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import time
+from email.utils import formatdate
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 
 import modules.builder  # noqa: F401
 from modules.util import Failed, LimitReached
 from tests.conftest import FakeLogger
+from tests.factories import make_requests
 
 # ═══════════════════════════════════════════════════════════════════════
 # MDbObj — data parsing
@@ -837,7 +841,7 @@ def test_daily_quota_preserved_during_list_loading(monkeypatch, metadata_succeed
     quota.json.return_value = {"error": "Daily API limit exceeded!"}
     metadata = MagicMock(status_code=200)
     metadata.json.return_value = {"items": 1}
-    adapter.requests.get.side_effect = [metadata, quota] if metadata_succeeds else [quota]
+    adapter.requests.get_once.side_effect = [metadata, quota] if metadata_succeeds else [quota]
 
     with pytest.raises(MDBListLimitReached) as caught:
         adapter.get_tmdb_ids("mdblist_list", {"id": 123}, is_movie=True)
@@ -847,7 +851,7 @@ def test_daily_quota_preserved_during_list_loading(monkeypatch, metadata_succeed
     assert adapter.limit is True
     assert "Wait for the daily quota to reset" in str(caught.value)
     assert str(caught.value).count("MDBList Error:") == 1
-    assert adapter.requests.get.call_count == (2 if metadata_succeeds else 1)
+    assert adapter.requests.get_once.call_count == (2 if metadata_succeeds else 1)
 
 
 @pytest.mark.parametrize(("data", "identity"), [({"title": "Example Movie", "imdbid": "tt123"}, "IMDb: tt123"), ({"title": "Example Movie", "tmdbid": 42}, "TMDb: 42")])
@@ -917,3 +921,138 @@ def test_list_details_propagates_quota_errors():
 
     with pytest.raises(MDBListLimitReached):
         builder._mdblist("mdblist_list_details", "https://mdblist.com/lists/u/first")
+
+
+def _bare_adapter(request_client):
+    from modules.mdblist import MDBList
+
+    adapter = MDBList.__new__(MDBList)
+    vars(adapter).update({"apikey": "key", "supporter": False, "limit": False, "requests": request_client})
+    return adapter
+
+
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_daily_quota_retry_after_is_not_slept_out(monkeypatch, method):
+    from modules.mdblist import MDBListLimitReached
+
+    def fail_on_long_sleep(seconds):
+        assert seconds < 60, f"slept {seconds} seconds"
+
+    monkeypatch.setattr("modules.mdblist.time.sleep", fail_on_long_sleep)
+    quota = MagicMock(status_code=429, headers={"Retry-After": "46800"})
+    quota.json.return_value = {"error": "Daily API limit exceeded!"}
+    quota.raise_for_status.side_effect = requests.exceptions.HTTPError(response=quota)
+    client = make_requests()
+    client.session = MagicMock()
+    getattr(client.session, method).return_value = quota
+    adapter = _bare_adapter(client)
+
+    json_data = {"ids": [1]} if method == "post" else None
+    with pytest.raises(MDBListLimitReached, match="Daily API limit exceeded"):
+        adapter._request("https://api.mdblist.com/lists/1/items", json_data=json_data)
+
+    assert adapter.limit is True
+    assert getattr(client.session, method).call_count == 1
+
+
+@pytest.fixture
+def mdb_logger(monkeypatch):
+    logger = FakeLogger()
+    monkeypatch.setattr("modules.mdblist.logger", logger)
+    return logger
+
+
+def _response(status_code, retry_after=None, error=None, payload=None):
+    response = MagicMock(status_code=status_code, headers={"Retry-After": retry_after} if retry_after else {})
+    response.json.return_value = {"error": error} if error else (payload or {})
+    response.raise_for_status.side_effect = requests.exceptions.HTTPError(response=response) if status_code == 429 else None
+    return response
+
+
+def test_request_error_is_retried_then_becomes_failed(monkeypatch, mdb_logger):
+    sleeps = []
+    monkeypatch.setattr("modules.mdblist.time.sleep", sleeps.append)
+    client = make_requests()
+    client.session = MagicMock()
+    client.session.get.side_effect = requests.exceptions.ConnectTimeout("timed out")
+    adapter = _bare_adapter(client)
+
+    with pytest.raises(Failed, match="MDBList Error: Request failed for .*timed out"):
+        adapter._request("https://api.mdblist.com/lists/1/items")
+
+    assert client.session.get.call_count == 3
+    assert max(sleeps) < 60
+
+
+def test_request_error_recovers_on_retry(monkeypatch, mdb_logger):
+    monkeypatch.setattr("modules.mdblist.time.sleep", lambda _: None)
+    client = make_requests()
+    client.session = MagicMock()
+    client.session.get.side_effect = [requests.exceptions.ConnectionError("reset"), _response(200, payload={"ok": True})]
+    adapter = _bare_adapter(client)
+
+    assert adapter._request("https://api.mdblist.com/lists/1/items")[0] == {"ok": True}
+    assert client.session.get.call_count == 2
+    assert any("trying again" in message for message in mdb_logger.warning_messages)
+
+
+def test_short_rate_limit_is_waited_out_then_succeeds(monkeypatch, mdb_logger):
+    sleeps = []
+    monkeypatch.setattr("modules.mdblist.time.sleep", sleeps.append)
+    client = make_requests()
+    client.session = MagicMock()
+    client.session.get.side_effect = [_response(429, retry_after="7", error="Too many requests"), _response(200, payload={"ok": True})]
+    adapter = _bare_adapter(client)
+
+    assert adapter._request("https://api.mdblist.com/lists/1/items")[0] == {"ok": True}
+    assert 7 in sleeps
+    assert any("waiting 7 seconds" in message for message in mdb_logger.warning_messages)
+    assert adapter.limit is False
+
+
+def test_short_rate_limit_that_keeps_coming_raises_without_setting_the_limit(monkeypatch, mdb_logger):
+    from modules.mdblist import MDBListLimitReached
+
+    monkeypatch.setattr("modules.mdblist.time.sleep", lambda _: None)
+    client = make_requests()
+    client.session = MagicMock()
+    client.session.get.return_value = _response(429, retry_after="5", error="Too many requests")
+    adapter = _bare_adapter(client)
+
+    with pytest.raises(MDBListLimitReached, match="API rate limit reached"):
+        adapter._request("https://api.mdblist.com/lists/1/items")
+
+    assert client.session.get.call_count == 3
+    assert adapter.limit is False
+
+
+@pytest.mark.parametrize("form", ["seconds", "http_date"])
+def test_long_retry_after_without_daily_wording_stops_the_lookups(monkeypatch, form):
+    from modules.mdblist import MDBListLimitReached
+
+    retry_after = "46800" if form == "seconds" else formatdate(time.time() + 3600, usegmt=True)
+
+    monkeypatch.setattr("modules.mdblist.time.sleep", lambda seconds: pytest.fail(f"slept {seconds} seconds") if seconds >= 60 else None)
+    client = make_requests()
+    client.session = MagicMock()
+    client.session.get.return_value = _response(429, retry_after=retry_after, error="Rate limit")
+    adapter = _bare_adapter(client)
+
+    with pytest.raises(MDBListLimitReached, match="Retry-After of .* seconds"):
+        adapter._request("https://api.mdblist.com/lists/1/items")
+
+    assert client.session.get.call_count == 1
+    assert adapter.limit is True
+
+
+def test_retry_after_of_exactly_the_cap_is_waited_out(monkeypatch, mdb_logger):
+    sleeps = []
+    monkeypatch.setattr("modules.mdblist.time.sleep", sleeps.append)
+    client = make_requests()
+    client.session = MagicMock()
+    client.session.get.side_effect = [_response(429, retry_after="60", error="Rate limit"), _response(200, payload={"ok": True})]
+    adapter = _bare_adapter(client)
+
+    assert adapter._request("https://api.mdblist.com/lists/1/items")[0] == {"ok": True}
+    assert 60 in sleeps
+    assert any("waiting 60 seconds" in message for message in mdb_logger.warning_messages)

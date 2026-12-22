@@ -101,10 +101,9 @@ types_for_var = {
         "plex_tomatoesaudience_rating",
     ],
     "show_episode": ["serializd_rating"],
-    "movie_show_season": ["original_title"],
     "show_season_artist_album": ["total_runtime"],
     "movie_show_episode": ["audience_rating", "content_rating", "floppy_rating"],
-    "movie_show": ["anidb_average_rating", "anidb_rating", "anidb_score_rating", "mal_rating", "edition"],
+    "movie_show": ["anidb_average_rating", "anidb_rating", "anidb_score_rating", "mal_rating", "edition", "original_title"],
     "movie_episode": ["bitrate", "versions"],
     "season_episode": ["season_number", "show_title"],
     "show_season": ["episode_count"],
@@ -138,10 +137,13 @@ def get_text_variables(text, level):
     variables = set()
     valid_variables = set(vars_by_type[level])
     for token in re.findall(r"<<([^>]+)>>", text):
+        registered_token = "originally_available[" if token.startswith("originally_available[") else token
+        if registered_token not in valid_variables:
+            if any(registered_token in tokens for tokens in vars_by_type.values()):
+                raise OverlayError(f"Overlay Error: Text variable '{token}' is not supported for {level} overlays")
+            continue
         if token.startswith("originally_available["):
             variables.add("originally_available")
-            continue
-        if token not in valid_variables:
             continue
         for variable, modifiers in var_mods.items():
             if token in {f"{variable}{modifier}" for modifier in modifiers}:

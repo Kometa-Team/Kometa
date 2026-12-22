@@ -494,6 +494,8 @@ Each Special Text Variables has multiple modifiers that can be used to format th
 
 ##### Other special text
 
+The `bitrate` values use `kbps` on Plex, Jellyfin, Emby, and Silo. Native version counts use the server's media sources, and episode counts use episode totals rather than a show's season count. Missing media details are loaded before reading bitrate values or version counts; unavailable values produce an overlay warning. Runtime aggregates also produce a warning when no child durations are available.
+
 | Special Text Variables & Mods                                                                                                                                                                                                                                   | Item Types                                  |
 |:----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:--------------------------------------------|
 | `<<bitrate>>`: Bitrate of the first media file for an item.<br>`<<bitrateH>>`: Bitrate of the media file with the highest bitrate<br>`<<bitrateL>>`: Bitrate of the media file with the lowest bitrate                                                          | `Movies` or `Episodes`                      |

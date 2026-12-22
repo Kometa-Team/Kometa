@@ -16700,18 +16700,9 @@
           ]
         },
         "region": {
+          "description": "Region for the streaming overlay, as an uppercase ISO 3166-1 code such as `US`, `GB` or `DE`. Picks the regional streaming services and the TMDb watch region.\nDefault: US",
           "type": "string",
-          "enum": [
-            "us",
-            "uk",
-            "ca",
-            "da",
-            "de",
-            "es",
-            "fr",
-            "it",
-            "pt-br"
-          ]
+          "pattern": "^[A-Z]{2}$"
         },
         "remove_overlays": {
           "type": "boolean"

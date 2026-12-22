@@ -1020,6 +1020,7 @@ class MetadataFile(DataFile):
                         default_template = None
                         auto_list = {}
                         all_keys = {}
+                        cached_tmdb_collection_ids = set()
                         extra_template_vars = {}
                         dynamic_data = None
 
@@ -1115,9 +1116,12 @@ class MetadataFile(DataFile):
                                 tmdb_id, tvdb_id, imdb_id = library.get_ids(item)
                                 tmdb_item = config.TMDb.get_item(item, tmdb_id, tvdb_id, imdb_id, is_movie=True, ignore_not_found=True)
                                 if tmdb_item and tmdb_item.collection_id and tmdb_item.collection_name:
-                                    all_keys[str(tmdb_item.collection_id)] = tmdb_item.collection_name
-                                    if str(tmdb_item.collection_id) not in exclude and tmdb_item.collection_name not in exclude:
-                                        auto_list[str(tmdb_item.collection_id)] = tmdb_item.collection_name
+                                    collection_key = str(tmdb_item.collection_id)
+                                    all_keys[collection_key] = tmdb_item.collection_name
+                                    if getattr(tmdb_item, "collection_id_from_cache", False):
+                                        cached_tmdb_collection_ids.add(collection_key)
+                                    if collection_key not in exclude and tmdb_item.collection_name not in exclude:
+                                        auto_list[collection_key] = tmdb_item.collection_name
                             logger.exorcise()
                         elif auto_type == "original_language":
                             all_items = library.get_all(ignore_schedule_scope=True)
@@ -1608,6 +1612,10 @@ class MetadataFile(DataFile):
                             else:
                                 logger.info(template_call)
                                 col = {"template": template_call, "append_label": str(map_name)}
+                                if auto_type == "tmdb_collection":
+                                    col_cached_ids = [int(k) for k in key_value if k in cached_tmdb_collection_ids]
+                                    if col_cached_ids:
+                                        col["cached_tmdb_collection_ids"] = col_cached_ids
                                 # Only set col["name"] for name_format/title_override — lets builder.py resolve translation naturally while still matching our sync key.
                                 _name_fmt_check = og_call.get("name_format") or self.temp_vars.get("name_format")
                                 if key_name_override_var in self.temp_vars or key in title_override or isinstance(_name_fmt_check, str):
@@ -1637,6 +1645,10 @@ class MetadataFile(DataFile):
                                 new_call["name"] = other_template
                                 other_call.append(new_call)
                             col = {"template": other_call, "append_label": str(map_name)}
+                            if auto_type == "tmdb_collection":
+                                other_cached_ids = [int(k) for k in other_keys if k in cached_tmdb_collection_ids]
+                                if other_cached_ids:
+                                    col["cached_tmdb_collection_ids"] = other_cached_ids
                             if test:
                                 col["test"] = True
                             if other_name.casefold() in sync:

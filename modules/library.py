@@ -590,6 +590,18 @@ class Library(ABC):
         ]
         return f"native:{hashlib.sha256(json.dumps(identity).encode()).hexdigest()}"
 
+    def overlay_bitrates(self, item):
+        """Return media bitrates in kilobits per second, in source order."""
+        return [getattr(media, "bitrate", None) for media in getattr(item, "media", [])]
+
+    def overlay_version_count(self, item):
+        media = getattr(item, "media", None)
+        return len(media) if media is not None else None
+
+    def overlay_season_title(self, item):
+        """Return an episode's season title, or None when it is unknown."""
+        return getattr(item, "parentTitle", None)
+
     def fetch_overlay_value(self, item, variable_name):
         """Reuse provider rating lookup and its cache for non-Plex adapters."""
         from modules.plex import Plex
@@ -630,7 +642,7 @@ class Library(ABC):
             except people_posters.Missing as e:
                 logger.warning(e)
                 return False
-            except Failed as e:
+            except (Failed, OSError) as e:
                 error = str(e)
             else:
                 if image is None:
