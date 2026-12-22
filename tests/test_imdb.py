@@ -1,5 +1,8 @@
 """Tests for modules/imdb.py -- focused on parental_guide edge cases."""
 
+import gzip
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -414,6 +417,7 @@ def test_get_genres_returns_genre_list():
     assert imdb.get_genres("tt0111161") == ["Drama", "Crime"]
     imdb._service_post.assert_called_once_with("genre", {"imdb_ids": ["tt0111161"]})
     imdb._service_request.assert_not_called()
+    imdb.requests.get_stream.assert_not_called()
 
 
 def test_get_genres_splits_comma_string():
@@ -1114,3 +1118,159 @@ def test_chart_empty_document_is_contextual_service_error(monkeypatch):
     assert "Retry later" in message
     assert "Kometa host" in message
     logger.stacktrace.assert_not_called()
+
+
+def _basics_gzip():
+    rows = [
+        "tconst\ttitleType\tprimaryTitle\toriginalTitle\tisAdult\tstartYear\tendYear\truntimeMinutes\tgenres",
+        "tt0111161\tmovie\tThe Shawshank Redemption\tThe Shawshank Redemption\t0\t1994\t\\N\t142\tDrama,Crime",
+        "tt0068646\tmovie\tThe Godfather\tThe Godfather\t0\t1972\t\\N\t175\tCrime,Drama",
+        "tt0133093\tmovie\tThe Matrix\tThe Matrix\t0\t1999\t\\N\t136\tAction,Sci-Fi",
+        "tt9999999\tmovie\tUnwanted\tUnwanted\t0\t2000\t\\N\t90\tHorror",
+        "tt0000001\ttvEpisode\tPilot\tPilot\t0\t2001\t\\N\t20\tComedy",
+        "tt0000002\tmovie\tBlank\tBlank\t0\t2002\t\\N\t80\t\\N",
+        "tt0000003\tmovie",
+    ]
+    return gzip.compress("\n".join(rows).encode("utf-8") + b"\n")
+
+
+def _imdb_with_basics_download(tmp_path):
+    imdb = IMDb(requests=MagicMock(), cache=None, default_dir=str(tmp_path))
+    payload = _basics_gzip()
+    tsv = tmp_path / "title.basics.tsv"
+    tsv.write_text("unpacked")
+    seen = {}
+
+    def get_stream(url, location, info="Item"):
+        seen["url"] = url
+        seen["tsv_during"] = tsv.exists()
+        Path(location).write_bytes(payload)
+
+    imdb.requests.get_stream.side_effect = get_stream
+    imdb._service_available = False
+    return imdb, seen
+
+
+def _operations_cls():
+    import modules.builder  # noqa: F401 -- pre-import to break plex<->builder circular import
+    from modules.operations import Operations
+
+    return Operations
+
+
+def test_operations_scope_streams_wanted_basics_rows(tmp_path):
+    imdb, seen = _imdb_with_basics_download(tmp_path)
+    library = SimpleNamespace(imdb_map={"tt0111161": [1]}, imdb_rating_key_map={2: "tt0068646"})
+    ops = _operations_cls()(config=SimpleNamespace(IMDb=imdb), library=library)
+
+    def body(target_keys=None):
+        imdb._fill_genres_from_tsv(["tt0133093", "tt0000001"])
+        assert imdb._genres["tt0111161"] == ["Drama", "Crime"]
+        assert imdb._genres["tt0068646"] == ["Crime", "Drama"]
+        assert imdb._genres["tt0133093"] == ["Action", "Sci-Fi"]
+        assert "tt0000001" not in imdb._genres
+        assert "tt9999999" not in imdb._genres
+        assert "tt0000002" not in imdb._genres
+        assert "tconst" not in imdb._genres
+        assert seen["tsv_during"] is False
+        assert not (tmp_path / "title.basics.tsv").exists()
+        assert not (tmp_path / "title.basics.tsv.gz").exists()
+        return "ran"
+
+    ops._run_operations = body
+    assert ops.run_operations() == "ran"
+    assert seen["url"] == "https://datasets.imdbws.com/title.basics.tsv.gz"
+    assert imdb._genres is None
+    assert imdb._basics_ids is None
+    assert not (tmp_path / "title.basics.tsv").exists()
+    assert not (tmp_path / "title.basics.tsv.gz").exists()
+
+
+def test_operations_scope_clears_basics_genres_when_the_body_raises(tmp_path):
+    imdb, seen = _imdb_with_basics_download(tmp_path)
+    library = SimpleNamespace(imdb_map={"tt0111161": [1]}, imdb_rating_key_map={})
+    ops = _operations_cls()(config=SimpleNamespace(IMDb=imdb), library=library)
+
+    def body(target_keys=None):
+        imdb._fill_genres_from_tsv(["tt0111161"])
+        assert imdb._genres["tt0111161"] == ["Drama", "Crime"]
+        raise RuntimeError("operations failed")
+
+    ops._run_operations = body
+    with pytest.raises(RuntimeError, match="operations failed"):
+        ops.run_operations()
+    assert seen["tsv_during"] is False
+    assert imdb._genres is None
+    assert not (tmp_path / "title.basics.tsv").exists()
+    assert not (tmp_path / "title.basics.tsv.gz").exists()
+
+
+def test_empty_library_basics_ids_do_not_keep_the_rest_of_the_catalog(tmp_path):
+    imdb, _seen = _imdb_with_basics_download(tmp_path)
+    library = SimpleNamespace(imdb_map={}, imdb_rating_key_map={})
+    ops = _operations_cls()(config=SimpleNamespace(IMDb=imdb), library=library)
+
+    def body(target_keys=None):
+        imdb._fill_genres_from_tsv(["tt0111161"])
+        assert imdb._genres == {"tt0111161": ["Drama", "Crime"]}
+        return "ran"
+
+    ops._run_operations = body
+    assert ops.run_operations() == "ran"
+    assert imdb._genres is None
+
+
+def test_fill_outside_operations_streams_only_the_requested_id(tmp_path):
+    imdb, seen = _imdb_with_basics_download(tmp_path)
+    imdb._fill_genres_from_tsv(["tt0111161"])
+    assert imdb.get_genres("tt0111161") == ["Drama", "Crime"]
+    assert "tt0068646" not in imdb._direct_genres
+    assert "tt0000001" not in imdb._direct_genres
+    assert "tt9999999" not in imdb._direct_genres
+    assert imdb._genres is None
+    assert seen["url"] == "https://datasets.imdbws.com/title.basics.tsv.gz"
+    assert seen["tsv_during"] is False
+    assert not (tmp_path / "title.basics.tsv").exists()
+    assert not (tmp_path / "title.basics.tsv.gz").exists()
+
+
+def test_direct_genres_read_skips_tv_episodes(tmp_path):
+    imdb, _seen = _imdb_with_basics_download(tmp_path)
+    assert imdb.genres["tt0111161"] == ["Drama", "Crime"]
+    assert imdb.genres["tt9999999"] == ["Horror"]
+    assert "tt0000001" not in imdb.genres
+    assert "tt0000002" not in imdb.genres
+    assert imdb._genres is imdb.genres
+
+
+def test_failed_basics_read_keeps_utilities_genres(tmp_path, monkeypatch):
+    from modules.imdb import genres_batch_max
+
+    logger = MagicMock()
+    monkeypatch.setattr("modules.imdb.logger", logger)
+    imdb = IMDb(requests=MagicMock(), cache=None, default_dir=str(tmp_path))
+    calls = {"n": 0}
+
+    def post(endpoint, body, not_found_ok=False):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise Failed("IMDb Service Error: 503")
+        return _genre_batch({imdb_id: {"genres": ["Drama"]} for imdb_id in body["imdb_ids"]})
+
+    imdb._service_post = post
+
+    def get_stream(url, location, info="Item"):
+        Path(location).write_bytes(b"partial")
+        raise OSError("network")
+
+    imdb.requests.get_stream.side_effect = get_stream
+    leftover = tmp_path / "title.basics.tsv"
+    leftover.write_text("unpacked")
+    ids = ["tt0111161"] + [f"tt{i:07d}" for i in range(1, genres_batch_max + 1)]
+    imdb.cache_library_genres(ids)
+    assert imdb.get_genres("tt0111161") == ["Drama"]
+    assert imdb._direct_genres["tt0111161"] == ["Drama"]
+    assert not leftover.exists()
+    assert not (tmp_path / "title.basics.tsv.gz").exists()
+    logger.error.assert_called_once()
+    assert str(logger.error.call_args[0][0]).startswith("IMDb Error:")

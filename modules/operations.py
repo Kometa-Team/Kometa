@@ -4,7 +4,7 @@ import os
 import random
 import re
 from collections import Counter
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 
 from plexapi.exceptions import NotFound
@@ -285,8 +285,49 @@ class Operations:
 
         return all((less_check, managed_check, configured_check))
 
+    def _library_basics_ids(self):
+        ids = set()
+        library = getattr(self, "library", None)
+        if library is None:
+            return ids
+        imdb_map = getattr(library, "imdb_map", None)
+        if isinstance(imdb_map, dict):
+            ids.update(imdb_id for imdb_id in imdb_map if imdb_id)
+        rating_map = getattr(library, "imdb_rating_key_map", None)
+        if isinstance(rating_map, dict):
+            ids.update(imdb_id for imdb_id in rating_map.values() if imdb_id)
+        return ids
+
+    def _basics_imdb(self):
+        config = getattr(self, "config", None)
+        imdb = getattr(config, "IMDb", None) if config is not None else None
+        if imdb is None:
+            return None
+        genres = getattr(imdb, "_genres", None)
+        if genres is not None and not isinstance(genres, dict):
+            return None
+        return imdb
+
+    @contextmanager
+    def _imdb_basics_scope(self):
+        imdb = self._basics_imdb()
+        if imdb is None:
+            yield
+            return
+        previous_ids = getattr(imdb, "_basics_ids", None)
+        imdb._basics_ids = self._library_basics_ids()
+        try:
+            yield
+        finally:
+            imdb._genres = None
+            imdb._basics_ids = previous_ids
+
     @timings.timed("operations")
     def run_operations(self, target_keys=None):
+        with self._imdb_basics_scope():
+            return self._run_operations(target_keys)
+
+    def _run_operations(self, target_keys=None):
         operation_start = datetime.now()
         logger.info("")
         logger.separator(f"{self.library.name} Library Operations")
