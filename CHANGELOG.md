@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A text overlay that uses a special text variable on an item type that variable does not support, such as `<<bitrate>>` on a show or `<<episode_count>>` on a movie, is now a config error for that overlay. Before, the overlay rendered the placeholder text literally. `<<original_title>>` now works only on movies and shows, as documented; on a season overlay it is now a config error.
 
 ### Fixed
-
+- Music smart_url values with a multi-digit Plex type, such as a track collection (type=10), now keep that type. Before, Kometa read only the first digit, so the collection was created as a movie (type=1). (#4050)
 - Prevent Plex account lookups from changing the server's advertised capabilities and version, which could hide it from clients when a server token was used.
 - Fix Plex resolution filters rejecting numeric resolutions such as 480p, 720p, and 1080p, and resolution exclusions keeping those items. Compare Plex resolution keys consistently while preserving regex matching.
 - Restore discovery+ and Paramount+ streaming collections in the U.S. by using current TMDb watch provider IDs, including when the region is not set.

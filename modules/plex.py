@@ -1991,7 +1991,10 @@ class Plex(Library):
     def get_smart_filter_from_uri(self, uri):
         smart_filter = parse_qs(urlparse(uri.replace("/#!/", "/")).query)["key"][0]  # noqa
         args = smart_filter[smart_filter.index("?") :]
-        return args, int(args[args.index("type=") + 5 : args.index("type=") + 6])
+        smart_type = parse_qs(urlparse(args).query).get("type")
+        if not smart_type:
+            raise ValueError
+        return args, int(smart_type[0])
 
     def build_smart_filter(self, uri_args):
         return f"{self.PlexServer._uriRoot()}/library/sections/{self.Plex.key}/all{uri_args}"
