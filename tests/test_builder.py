@@ -2148,6 +2148,57 @@ class TestBuildFilter:
             )
 
     @staticmethod
+    def _year_library(*, music):
+        import modules.plex as plex_module
+
+        library = plex_module.Plex.__new__(plex_module.Plex)
+        library.is_movie = not music
+        library.is_show = False
+        library.is_music = music
+        library.fetchItems = MagicMock()
+        return library
+
+    @pytest.mark.parametrize(
+        ("attribute", "value", "expected"),
+        [
+            ("year.gt", 2019, "album.year%3E%3E=2019"),
+            ("year.gte", 2019, "album.year%3E=2019"),
+            ("year.lt", 2019, "album.year%3C%3C=2019"),
+            ("year.lte", 2019, "album.year%3C=2019"),
+            ("year.is", 2019, "album.year%3D=2019"),
+            ("year.isnot", 2019, "album.year!%3D=2019"),
+            ("year.not", 2019, "album.year!=2019"),
+            ("year.gt", "current_year-5", "current_year-5"),
+        ],
+    )
+    def test_music_plex_search_year_matches_album_year(self, attribute, value, expected):
+        from datetime import datetime
+
+        if expected == "current_year-5":
+            expected = f"album.year%3E%3E={datetime.now().year - 5}"
+        library = self._year_library(music=True)
+        builder = make_builder(library=library, builder_level="album", details={"show_options": False})
+
+        _, _, url = builder.build_filter("plex_search", {"any": {attribute: value}})
+
+        assert expected in url
+        if attribute == "year.gt" and value == 2019:
+            movie = make_builder(library=self._year_library(music=False), builder_level="movie", details={"show_options": False})
+            _, _, movie_url = movie.build_filter("plex_search", {"any": {"year.gt": 2019}})
+            assert "year%3E%3E=2019" in movie_url
+            assert "album.year%3E%3E=2019" in url
+
+    def test_music_plex_search_rejects_non_numeric_year(self):
+        library = self._year_library(music=True)
+        builder = make_builder(library=library, builder_level="album", builders=[], details={"show_options": False})
+
+        with pytest.raises(Failed, match="year.gt attribute nope must be an integer 0 or greater"):
+            builder._plex("plex_search", {"any": {"year.gt": "nope"}})
+
+        assert builder.builders == []
+        library.fetchItems.assert_not_called()
+
+    @staticmethod
     def _split(value):
         attribute = value.removesuffix(".not")
         modifier = ".not" if value.endswith(".not") else ""
