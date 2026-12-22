@@ -640,3 +640,51 @@ class TestOverlayText:
         text_overlay = SimpleNamespace(name="text(<<runtime>> min <<imdb_rating>>)", level="movie")
         assert overlays._overlay_text(SimpleNamespace(duration=5_400_000), "Movie", text_overlay) == "90 min 7.3"
         overlays.cache.update_overlay_value_cache.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["plex", "jellyfin", "emby"])
+@pytest.mark.parametrize("level", ["movie", "episode"])
+@pytest.mark.parametrize("mod,expected", [("", "12000"), ("H", "24000"), ("L", "6000")])
+def test_bitrate_text_uses_server_sources(kind, level, mod, expected):
+    from modules.mediabrowser import MediaBrowserItem
+    from tests.test_mediabrowser import _library
+
+    if kind == "plex":
+        library = Plex.__new__(Plex)
+        item = SimpleNamespace(media=[SimpleNamespace(bitrate=rate) for rate in (12000, 24000, 6000)])
+    else:
+        library = _library(MagicMock(), kind=kind)
+        item = MediaBrowserItem({"Id": "one", "Type": "Movie" if level == "movie" else "Episode", "Name": "Movie", "MediaSources": [{"Bitrate": rate} for rate in (12000000, 24000000, 6000000)]}, library)
+    text_overlay = SimpleNamespace(name=f"text(<<bitrate{mod}>>)", level=level)
+    assert make_overlays(library=library)._overlay_text(item, "Movie", text_overlay) == expected
+
+
+@pytest.mark.parametrize("kind", ["plex", "jellyfin", "emby"])
+def test_missing_bitrate_is_an_overlay_warning(kind):
+    from modules.mediabrowser import MediaBrowserItem
+    from tests.test_mediabrowser import _library
+
+    if kind == "plex":
+        library = Plex.__new__(Plex)
+        item = SimpleNamespace(media=[SimpleNamespace(bitrate=value) for value in (None, "bad", True)])
+    else:
+        library = _library(MagicMock(), kind=kind)
+        item = MediaBrowserItem({"Id": "one", "Type": "Movie", "MediaSources": [{}, {"Bitrate": None}, {"Bitrate": "bad"}, {"Bitrate": True}]}, library)
+    text_overlay = SimpleNamespace(name="text(<<bitrateH>>)", level="movie")
+    with pytest.raises(Failed, match="No 'bitrate' found"):
+        make_overlays(library=library)._overlay_text(item, "Movie", text_overlay)
+
+
+def test_bitrate_loads_missing_native_sources():
+    from modules.mediabrowser import MediaBrowserItem
+    from tests.test_mediabrowser import _library
+
+    library = _library(MagicMock())
+    item = MediaBrowserItem({"Id": "one", "Type": "Movie"}, library)
+    library._item_detail = MagicMock(return_value={"Id": "one", "Type": "Movie", "MediaSources": [{"Bitrate": 12000500}]})
+    text_overlay = SimpleNamespace(name="text(<<bitrate>>)", level="movie")
+    overlays = make_overlays(library=library)
+    assert overlays._overlay_text(item, "Movie", text_overlay) == "12000"
+    assert overlays._overlay_text(item, "Movie", text_overlay) == "12000"
+    # The detail read may be served from the persistent native response cache.
+    library._item_detail.assert_called_once_with("one", force=False)

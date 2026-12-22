@@ -521,3 +521,23 @@ def test_server_image_source_and_alias_are_supported_by_all_servers(kind, source
     configure_metadata_operations(params, kind, logger)
     assert params["mass_poster_update"] == {"source": "server", "sources": ["server", "tmdb"]}
     logger.warning.assert_not_called()
+
+
+def test_silo_backup_omits_read_only_ratings_so_restore_does_not_warn():
+    from modules.native_metadata import restore_native_metadata
+
+    library, item = native_item("silo", content_id="movie", type="movie", title="Example", rating_rt_critic=74, rating_rt_audience=81, user_rating=4)
+    assert (item.rating, item.audienceRating) == (7.4, 8.1)
+    library.name = "Films"
+    library.metadata_backup = {"path": "/tmp/backup.yml"}
+    library.get_all = lambda: [item]
+    library.reload = lambda item: item
+    library.client.request.return_value = ({}, {})
+    document = SimpleNamespace(data={}, save=MagicMock())
+    backup_metadata(SimpleNamespace(Requests=SimpleNamespace(file_yaml=lambda *args, **kwargs: document)), library, MagicMock())
+    record = next(iter(document.data["metadata"].values()))
+    assert "critic_rating" not in record and "audience_rating" not in record
+    assert record["user_rating"] == 8.0
+    logger = MagicMock()
+    restore_native_metadata(library, item, dict(record), logger)
+    logger.warning.assert_not_called()

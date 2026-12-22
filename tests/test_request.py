@@ -298,6 +298,21 @@ class TestGetOnce:
         assert req.session.calls[0][2]["headers"]["Authorization"] == "APIKEY secret"
         assert not hasattr(Requests.get_once, "retry")
 
+    def test_post_once_returns_429_without_retrying_and_keeps_the_timeout(self):
+        import modules.request as request_module
+        from modules.request import Requests
+
+        limited = SimpleNamespace(status_code=429, headers={"Retry-After": "46800"})
+        req = make_requests()
+        req.session = RecordingSession(limited)
+
+        assert req.post_once("https://api.mdblist.com/lists/1/items", json={"ids": [1]}, headers={"X-Test": "1"}) is limited
+        assert len(req.session.calls) == 1
+        assert req.session.calls[0][2]["timeout"] == request_module.DEFAULT_TIMEOUT
+        assert req.session.calls[0][2]["json"] == {"ids": [1]}
+        assert req.session.calls[0][2]["headers"]["X-Test"] == "1"
+        assert not hasattr(Requests.post_once, "retry")
+
 
 class TestGetStream:
     def test_progress_logging_is_throttled(self, monkeypatch, tmp_path):
