@@ -399,3 +399,112 @@ def test_text_rejects_empty_or_comment_only_input(value):
 def test_text_error_identifies_list_item_and_line():
     with pytest.raises(Failed, match="Text Error: Line not supported in text item 2 line 2: invalid"):
         TextFile(FakeRequests({})).get_text_ids(["tt1234567", "# comment\ninvalid"], is_movie=True)
+
+
+def test_text_music_parses_supported_lines_and_skips_malformed(monkeypatch):
+    import modules.util as util_module
+    from tests.conftest import FakeLogger
+
+    logger = FakeLogger()
+    monkeypatch.setattr(util_module, "logger", logger)
+
+    value = _yaml_text("""text: |-
+  # comment
+  mbid:8F6BD1E4-FBE1-4F50-AA9B-94C450EC0F11
+  plex://artist/5d07bc8c403c6402904a1b2a
+  plex://album/5d07bc8c403c6402904a1b2b
+  plex://track/5d07bc8c403c6402904a1b2c
+  5d07bc8c403c6402904a1b2d
+  plex:5d07bc8c403c6402904a1b2e
+  12345 # local:// track rating key
+  Daft Punk - Discovery - Digital Love
+  Daft Punk - Digital Love
+  local://12345
+  plex://movie/5d07bc8c403c6402904a1b2f
+  mbid:not-a-uuid
+  Four - Too - Many - Parts
+  Air - Moon Safari - La Femme d'Argent
+""")
+
+    ids = TextFile(FakeRequests({})).get_text_ids(value, is_movie=None, is_music=True)
+
+    assert ids == [
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+        ("plex://artist/5d07bc8c403c6402904a1b2a", "plex"),
+        ("plex://album/5d07bc8c403c6402904a1b2b", "plex"),
+        ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+        ("5d07bc8c403c6402904a1b2d", "plex"),
+        ("5d07bc8c403c6402904a1b2e", "plex"),
+        (12345, "ratingKey"),
+        (json.dumps({"artist": "Daft Punk", "album": "Discovery", "title": "Digital Love"}), "music_track"),
+        (json.dumps({"artist": "Air", "album": "Moon Safari", "title": "La Femme d'Argent"}), "music_track"),
+    ]
+    assert len(logger.warning_messages) == 5
+    assert any("Daft Punk - Digital Love" in msg for msg in logger.warning_messages)
+    assert any("local://12345" in msg for msg in logger.warning_messages)
+    assert any("plex://movie/5d07bc8c403c6402904a1b2f" in msg for msg in logger.warning_messages)
+    assert any("mbid:not-a-uuid" in msg for msg in logger.warning_messages)
+    assert any("Four - Too - Many - Parts" in msg for msg in logger.warning_messages)
+
+
+def test_text_music_raises_no_ids_found_when_every_line_is_skipped(monkeypatch):
+    import modules.util as util_module
+    from tests.conftest import FakeLogger
+
+    logger = FakeLogger()
+    monkeypatch.setattr(util_module, "logger", logger)
+
+    with pytest.raises(Failed, match="Text Error: No IDs found."):
+        TextFile(FakeRequests({})).get_text_ids(["Artist - Title", "not a valid music line"], is_movie=None, is_music=True)
+    assert len(logger.warning_messages) == 2
+
+
+def test_text_file_music_supports_local_file_and_json_url(monkeypatch):
+    import modules.util as util_module
+    from tests.conftest import FakeLogger
+
+    logger = FakeLogger()
+    monkeypatch.setattr(util_module, "logger", logger)
+    path = _write_temp_file("Daft Punk - Discovery - Digital Love\nurl:https://example.com/music.json\n")
+    try:
+        text_builder = TextFile(
+            FakeRequests(
+                {
+                    "https://example.com/music.json": [
+                        {"mbid": "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11"},
+                        {"plex_guid": "plex://track/5d07bc8c403c6402904a1b2c"},
+                        {"rating_key": 777},
+                        {"artist": "Air", "album": "Moon Safari", "title": "Sexy Boy"},
+                        {"artist": "Air", "title": "Missing Album"},
+                    ]
+                }
+            )
+        )
+
+        ids = text_builder.get_ids(path, is_movie=None, is_music=True)
+
+        assert ids == [
+            (json.dumps({"artist": "Daft Punk", "album": "Discovery", "title": "Digital Love"}), "music_track"),
+            ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+            ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+            (777, "ratingKey"),
+            (json.dumps({"artist": "Air", "album": "Moon Safari", "title": "Sexy Boy"}), "music_track"),
+        ]
+        assert len(logger.warning_messages) == 1
+    finally:
+        os.unlink(path)
+
+
+def test_text_file_music_raises_no_ids_found_when_every_line_is_skipped(monkeypatch):
+    import modules.util as util_module
+    from tests.conftest import FakeLogger
+
+    logger = FakeLogger()
+    monkeypatch.setattr(util_module, "logger", logger)
+    path = _write_temp_file("Artist - Missing Album\n")
+    try:
+        with pytest.raises(Failed, match="Text File Error: No IDs found."):
+            TextFile(FakeRequests({})).get_ids(path, is_movie=None, is_music=True)
+        assert len(logger.warning_messages) == 1
+    finally:
+        os.unlink(path)

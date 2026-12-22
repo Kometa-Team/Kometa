@@ -545,6 +545,178 @@ class TestFilterAndSaveItems:
         assert builder.filter_and_save_items([("6bcf8d06-9648-456b-970f-ae9ba1c9ae95", "mbid")]) is None
         assert builder.missing_artists == [{"name": "Alannah Myles", "mbid": "6bcf8d06-9648-456b-970f-ae9ba1c9ae95", "reason": "not found"}]
 
+    def test_music_text_track_matches_one_track_and_skips_unmatched_and_ambiguous(self, monkeypatch):
+        import json
+
+        class FakeTrack:
+            def __init__(self, rating_key, artist, album, title, guids=None):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.grandparentTitle = artist
+                self.parentTitle = album
+                self.title = title
+                self.guids = guids or []
+
+        digital_love = FakeTrack(201, "Daft Punk", "Discovery", "Digital Love")
+        dash_track = FakeTrack(202, "AC\u2013DC", "Back in Black", "Shoot to Thrill")
+        dup_one = FakeTrack(203, "Pink Floyd", "The Wall", "Another Brick")
+        dup_two = FakeTrack(204, "Pink Floyd", "The Wall", "Another Brick")
+        tracks_by_key = {track.ratingKey: track for track in (digital_love, dash_track, dup_one, dup_two)}
+
+        library = SimpleNamespace(
+            name="Music",
+            is_music=True,
+            is_movie=False,
+            Lidarr=None,
+            get_all=MagicMock(return_value=list(tracks_by_key.values())),
+            fetch_item=MagicMock(side_effect=lambda rk: tracks_by_key[rk]),
+        )
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
+        monkeypatch.setattr(builder_module, "logger", logger)
+        builder = make_builder(
+            library=library,
+            libraries=[library],
+            builder_level="track",
+            missing_tracks=[],
+            missing_artists=[],
+            missing_albums=[],
+        )
+
+        ids = [
+            (json.dumps({"artist": "daft punk", "album": "discovery", "title": "digital love"}), "music_track"),
+            (json.dumps({"artist": "Missing Artist", "album": "Missing Album", "title": "Missing Track"}), "music_track"),
+            (json.dumps({"artist": "Pink Floyd", "album": "The Wall", "title": "Another Brick"}), "music_track"),
+            (json.dumps({"artist": "AC-DC", "album": "Back in Black", "title": "Shoot to Thrill"}), "music_track"),
+        ]
+
+        builder.filter_and_save_items(ids)
+
+        assert builder.found_items == [digital_love, dash_track]
+        assert library.get_all.call_count == 1
+        assert builder.missing_tracks == []
+        assert any("Missing Track" in msg and "not found" in msg for msg in logger.warning_messages)
+        assert any("Another Brick" in msg and "ambiguous" in msg for msg in logger.warning_messages)
+
+    def test_music_mbid_resolves_without_lidarr_at_active_level_and_skips_misses(self, monkeypatch):
+        class FakeTrack:
+            def __init__(self, rating_key, title, mbid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.grandparentTitle = "Daft Punk"
+                self.parentTitle = "Discovery"
+                self.title = title
+                self.guids = [SimpleNamespace(id=f"mbid://{mbid}")]
+
+        track = FakeTrack(301, "Digital Love", "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11")
+        library = SimpleNamespace(
+            name="Music",
+            is_music=True,
+            is_movie=False,
+            Lidarr=None,
+            get_all=MagicMock(return_value=[track]),
+            fetch_item=MagicMock(return_value=track),
+        )
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
+        monkeypatch.setattr(builder_module, "logger", logger)
+        builder = make_builder(library=library, libraries=[library], builder_level="track", missing_tracks=[])
+
+        builder.filter_and_save_items(
+            [
+                ("00000000-0000-0000-0000-000000000000", "music_mbid"),
+                ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+            ]
+        )
+
+        assert builder.found_items == [track]
+        assert library.get_all.call_args.kwargs["builder_level"] == "track"
+        assert builder.missing_tracks == []
+        assert any("00000000-0000-0000-0000-000000000000" in msg for msg in logger.warning_messages)
+
+    def test_music_plex_guid_loads_music_plex_map_and_local_track_resolves_by_rating_key(self, monkeypatch):
+        from modules.library import Library
+
+        class FakeTrack:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        class FakeArtist:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        class FakeAlbum:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        matched_track = FakeTrack(401, "Digital Love", "plex://track/5d07bc8c403c6402904a1b2c")
+        local_track = FakeTrack(402, "Bootleg Demo", "local://402")
+        artist = FakeArtist(403, "Daft Punk", "plex://artist/5d07bc8c403c6402904a1b2a")
+        album = FakeAlbum(404, "Discovery", "plex://album/5d07bc8c403c6402904a1b2b")
+        items_by_key = {401: matched_track, 402: local_track, 403: artist, 404: album}
+
+        class FakeMusicLibrary:
+            name = "Music"
+            is_music = True
+            is_movie = False
+            is_show = False
+
+            def __init__(self):
+                self.plex_map = {}
+                self.plex_map_levels = set()
+
+            def get_all(self, builder_level=None):
+                if builder_level == "track":
+                    return [matched_track, local_track]
+                if builder_level == "album":
+                    return [album]
+                return [artist]
+
+            def fetch_item(self, rk):
+                return items_by_key[rk]
+
+            _add_to_plex_map = Library._add_to_plex_map
+            map_plex_ids = Library.map_plex_ids
+            ensure_plex_map = Library.ensure_plex_map
+
+        library = FakeMusicLibrary()
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
+        monkeypatch.setattr(builder_module, "Album", FakeAlbum)
+        monkeypatch.setattr(builder_module, "Artist", FakeArtist)
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+
+        track_builder = make_builder(library=library, libraries=[library], builder_level="track")
+        track_builder.filter_and_save_items(
+            [
+                ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+                ("local://402", "plex"),
+                (402, "ratingKey"),
+            ]
+        )
+
+        assert track_builder.found_items == [matched_track, local_track]
+        assert "plex://track/5d07bc8c403c6402904a1b2c" in library.plex_map
+        assert "local://402" not in library.plex_map
+
+        album_builder = make_builder(library=library, libraries=[library], builder_level="album")
+        album_builder.filter_and_save_items([("plex://album/5d07bc8c403c6402904a1b2b", "plex")])
+        assert album_builder.found_items == [album]
+        assert "album" in library.plex_map_levels
+
+        artist_builder = make_builder(library=library, libraries=[library], builder_level="artist")
+        artist_builder.filter_and_save_items([("5d07bc8c403c6402904a1b2a", "plex")])
+        assert artist_builder.found_items == [artist]
+        assert "artist" in library.plex_map_levels
+
     @staticmethod
     def _tmdb_filter_builder(monkeypatch, tmdb_error):
         class FakeMovie:
@@ -893,6 +1065,40 @@ class TestTextfile:
     def test_inline_text_supports_custom_sort_and_show_parts(self):
         assert "text" in custom_sort_builders
         assert "text" in parts_collection_valid
+
+    def test_music_attributes_and_default_level_for_text_builders(self):
+        for method in ("text", "text_file", "plex_id", "plex_rating_key"):
+            assert method in builder_module.music_attributes
+        assert builder_module._default_music_level({"text": "text"}) == "track"
+        assert builder_module._default_music_level({"text_file": "text_file"}) == "track"
+
+    @pytest.mark.parametrize(("extra", "expected_level"), [({}, "track"), ({"builder_level": "album"}, "album"), ({"builder_level": "artist"}, "artist")])
+    def test_music_text_collection_defaults_to_track_and_honors_explicit_level(self, monkeypatch, extra, expected_level):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        library = MagicMock()
+        library.name = "Music"
+        library.is_movie = False
+        library.is_show = False
+        library.is_music = True
+        library.type = "Music"
+        library.collections = []
+        library.mass_collection_mode = None
+        library.minimum_items = 1
+        library.default_collection_order = None
+        library.collection_order = "release"
+        library.sync_mode = "sync"
+        library.split.side_effect = lambda key: (key, "", key)
+        library.get_collection.return_value = None
+        config = MagicMock()
+        config.no_report = True
+        config.no_missing = True
+        config.TextFile.validate_text.side_effect = lambda value: value
+
+        definition = {"text": "Daft Punk - Discovery - Digital Love", **extra}
+        builder = CollectionBuilder(config, MagicMock(), "Late Night", definition, library=library)
+
+        assert builder.builder_level == expected_level
+        assert builder.builders == [("text", "Daft Punk - Discovery - Digital Love")]
 
     def test_value_filter_is_allowed_for_episode_overlays(self):
         assert "value_filter" in parts_collection_valid
@@ -1694,6 +1900,37 @@ class TestGatherIds:
 
         assert builder.gather_ids("text", [12345]) == [(12345, "tmdb")]
         text_file.get_text_ids.assert_called_once_with([12345], is_movie)
+
+    def test_dispatches_music_text_builders_only_when_every_library_is_music(self):
+        text_file = MagicMock()
+        text_file.get_text_ids.return_value = [(12345, "ratingKey")]
+        text_file.get_ids.return_value = [(12345, "ratingKey")]
+        music_library = SimpleNamespace(type="Music", is_movie=False, is_music=True)
+        movie_library = SimpleNamespace(type="Movie", is_movie=True, is_music=False)
+
+        music_builder = make_builder(
+            config=SimpleNamespace(Cache=None, TextFile=text_file, get_service_lock=lambda key: contextlib.nullcontext()),
+            library=music_library,
+            libraries=[music_library],
+            playlist=True,
+            details={"cache_builders": 0},
+        )
+        assert music_builder.gather_ids("text", [12345]) == [(12345, "ratingKey")]
+        text_file.get_text_ids.assert_called_once_with([12345], None, is_music=True)
+        assert music_builder.gather_ids("text_file", "tracks.txt") == [(12345, "ratingKey")]
+        text_file.get_ids.assert_called_once_with("tracks.txt", None, is_music=True)
+
+        text_file.reset_mock()
+        text_file.get_text_ids.return_value = [(12345, "number")]
+        mixed_builder = make_builder(
+            config=SimpleNamespace(Cache=None, TextFile=text_file, get_service_lock=lambda key: contextlib.nullcontext()),
+            library=music_library,
+            libraries=[music_library, movie_library],
+            playlist=True,
+            details={"cache_builders": 0},
+        )
+        assert mixed_builder.gather_ids("text", [12345]) == [(12345, "number")]
+        text_file.get_text_ids.assert_called_once_with([12345], None)
 
     def test_dispatches_tracearr_builder(self):
         tracearr = MagicMock()
