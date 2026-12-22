@@ -32,5 +32,5 @@ wcmatch==13.0
     # via kometa-docs-include
 zensical==0.1.6
     # via kometa-docs-include
-zensical-ui==0.0.44
+zensical-ui==0.0.45
     # via zensical
