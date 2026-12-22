@@ -1,0 +1,256 @@
+import csv
+import json
+import math
+import os
+from typing import NamedTuple
+
+from modules import util
+from modules.util import Failed
+
+logger = util.logger
+
+builders = ["track_file"]
+supported_extensions = (".csv", ".m3u", ".m3u8")
+
+csv_header_aliases = {
+    "artist": ("artist", "artist name"),
+    "album": ("album", "album name"),
+    "title": ("title", "track", "track name", "name"),
+    "duration": ("duration", "time"),
+}
+csv_required_headers = ("artist", "album", "title")
+
+_INVALID_EXTINF = object()
+
+
+class TrackEntry(NamedTuple):
+    artist: str
+    album: str | None
+    title: str
+    duration: float | None
+
+
+def _log_info(message):
+    active_logger = logger or util.logger
+    if active_logger:
+        active_logger.info(message)
+
+
+def _is_url(value):
+    return value.lower().startswith(("http://", "https://"))
+
+
+def _parse_duration(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        seconds = float(text)
+    except ValueError:
+        return None
+    return seconds if math.isfinite(seconds) and seconds > 0 else None
+
+
+def validate_file(data):
+    if isinstance(data, bool) or not isinstance(data, (str, list)):
+        raise Failed("Track File Error: track_file must be a file path or a list of file paths")
+    if isinstance(data, list):
+        if not data:
+            raise Failed("Track File Error: track_file cannot be empty")
+        for entry in data:
+            if isinstance(entry, bool) or not isinstance(entry, str):
+                raise Failed("Track File Error: track_file paths must be strings")
+
+    raw_paths = util.get_list(data, split=False, return_none=False)
+    if not raw_paths:
+        raise Failed("Track File Error: track_file cannot be empty")
+
+    valid_files = []
+    for entry in raw_paths:
+        path = str(entry).strip()
+        if not path:
+            raise Failed("Track File Error: track_file path cannot be blank")
+        if _is_url(path):
+            raise Failed(f"Track File Error: URLs are not supported by track_file: {path}")
+        file_path = os.path.abspath(path)
+        if not os.path.isfile(file_path):
+            raise Failed(f"Track File Error: File not found at {file_path}")
+        _, extension = os.path.splitext(file_path)
+        if extension.lower() not in supported_extensions:
+            raise Failed(f"Track File Error: Unsupported file type for {file_path} (expected .csv, .m3u, or .m3u8)")
+        valid_files.append(file_path)
+    return valid_files
+
+
+def _row_is_blank(row):
+    for key, value in row.items():
+        if key is None:
+            if isinstance(value, list) and any(str(part).strip() for part in value if part is not None):
+                return False
+        elif value is not None and str(value).strip():
+            return False
+    return True
+
+
+def _parse_csv(file_path):
+    entries = []
+    try:
+        with open(file_path, encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if not reader.fieldnames:
+                raise Failed(f"Track File Error: CSV file {file_path} is missing required headers: {', '.join(csv_required_headers)}")
+            normalized_headers = {}
+            for raw_header in reader.fieldnames:
+                if raw_header is None:
+                    continue
+                normalized = raw_header.strip().lower()
+                if normalized and normalized not in normalized_headers:
+                    normalized_headers[normalized] = raw_header
+            columns = {}
+            for field, aliases in csv_header_aliases.items():
+                for alias in aliases:
+                    if alias in normalized_headers:
+                        columns[field] = normalized_headers[alias]
+                        break
+            missing_headers = [field for field in csv_required_headers if field not in columns]
+            if missing_headers:
+                raise Failed(f"Track File Error: CSV file {file_path} is missing required header(s): {', '.join(missing_headers)}")
+
+            duration_column = columns.get("duration")
+            for row_number, row in enumerate(reader, 2):
+                if _row_is_blank(row):
+                    continue
+                artist = str(row.get(columns["artist"]) or "").strip()
+                album = str(row.get(columns["album"]) or "").strip() or None
+                title = str(row.get(columns["title"]) or "").strip()
+                duration = _parse_duration(row.get(duration_column)) if duration_column else None
+                if not artist or not title:
+                    if artist or title:
+                        missing_field = "title" if not title else "artist"
+                        present = artist or title
+                        _log_info(f"Track File: skipped {present} in {file_path} row {row_number} (missing {missing_field})")
+                    else:
+                        _log_info(f"Track File: skipped row {row_number} in {file_path} (missing artist and title)")
+                    continue
+                entries.append(TrackEntry(artist=artist, album=album, title=title, duration=duration))
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        raise Failed(f"Track File Error: Unable to read {file_path}: {e}") from e
+    return entries
+
+
+def _parse_m3u(file_path):
+    entries = []
+    pending_extinf: tuple[str, str, float | None] | object | None = None
+    pending_album: str | None = None
+
+    def flush_pending():
+        nonlocal pending_extinf, pending_album
+        if isinstance(pending_extinf, tuple):
+            artist, title, duration = pending_extinf
+            entries.append(TrackEntry(artist=artist, album=pending_album, title=title, duration=duration))
+        pending_extinf = None
+        pending_album = None
+
+    try:
+        with open(file_path, encoding="utf-8-sig") as handle:
+            for line_number, raw_line in enumerate(handle, 1):
+                line = raw_line.strip()
+                if not line:
+                    continue
+                if line.startswith("#"):
+                    upper = line.upper()
+                    if upper.startswith("#EXTINF:"):
+                        if pending_extinf is not None:
+                            flush_pending()
+                        payload = line[8:]
+                        if "," not in payload:
+                            _log_info(f"Track File: skipped malformed #EXTINF in {file_path} line {line_number}")
+                            pending_extinf = _INVALID_EXTINF
+                            continue
+                        duration_text, metadata = payload.split(",", 1)
+                        duration = _parse_duration(duration_text)
+                        metadata = metadata.strip()
+                        if " - " not in metadata:
+                            _log_info(f"Track File: skipped {metadata or line} in {file_path} line {line_number} (missing ' - ' separator)")
+                            pending_extinf = _INVALID_EXTINF
+                            continue
+                        artist, title = (part.strip() for part in metadata.split(" - ", 1))
+                        if not artist or not title:
+                            _log_info(f"Track File: skipped {metadata} in {file_path} line {line_number} (missing artist or title)")
+                            pending_extinf = _INVALID_EXTINF
+                            continue
+                        pending_extinf = (artist, title, duration)
+                    elif upper.startswith("#EXTALB:") or upper.startswith("#EXTALBUM:"):
+                        album_value = line.split(":", 1)[1].strip()
+                        pending_album = album_value or None
+                    continue
+
+                # Location line: never open, stat, or fetch it.
+                if pending_extinf is None:
+                    _log_info(f"Track File: skipped {line} in {file_path} line {line_number} (missing #EXTINF)")
+                    pending_album = None
+                else:
+                    flush_pending()
+    except (OSError, UnicodeDecodeError) as e:
+        raise Failed(f"Track File Error: Unable to read {file_path}: {e}") from e
+
+    if isinstance(pending_extinf, tuple):
+        flush_pending()
+    return entries
+
+
+def _parse_file(file_path):
+    _, extension = os.path.splitext(file_path)
+    if extension.lower() == ".csv":
+        return _parse_csv(file_path)
+    return _parse_m3u(file_path)
+
+
+def get_rating_keys(data, library):
+    from modules.plex import MusicMatcher, music_title_key
+
+    paths = validate_file(data)
+    entries = []
+    for file_path in paths:
+        _log_info(f"Processing Track File: {file_path}")
+        entries.extend(_parse_file(file_path))
+
+    matcher = MusicMatcher([library], "track")
+    results = []
+    seen = set()
+    seen_missing = set()
+    for entry in entries:
+        match = None
+        reason = "not found"
+        if entry.artist and entry.album and entry.title:
+            match, reason = matcher.match(artist=entry.artist, album=entry.album, track=entry.title)
+        if match is None and entry.duration is not None and entry.duration > 0:
+            duration_ms = int(round(entry.duration * 1000))
+            duration_match, duration_reason = matcher.match_track_duration(entry.artist, entry.title, duration_ms)
+            if duration_match is not None:
+                match, reason = duration_match, None
+            elif duration_reason == "ambiguous":
+                reason = "ambiguous"
+        if match is None:
+            candidates = matcher.tracks_by_artist_title.get((music_title_key(entry.artist), music_title_key(entry.title)), [])
+            if len(candidates) == 1:
+                match, reason = candidates[0], None
+            elif len(candidates) > 1:
+                reason = "ambiguous"
+
+        if match is not None:
+            rating_key = match.ratingKey
+            if rating_key not in seen:
+                results.append((rating_key, "ratingKey"))
+                seen.add(rating_key)
+        else:
+            label = f"{entry.artist} - {entry.album} - {entry.title}" if entry.album else f"{entry.artist} - {entry.title}"
+            _log_info(f"Track File: skipped {label} ({reason})")
+            missing = {"level": "track", "artist": entry.artist, "album": entry.album, "name": entry.title, "mbid": None, "reason": reason}
+            missing_key = (entry.artist, entry.album, entry.title, reason)
+            if missing_key not in seen_missing:
+                results.append((json.dumps(missing), "music_missing"))
+                seen_missing.add(missing_key)
+    return results

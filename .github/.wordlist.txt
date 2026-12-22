@@ -47,6 +47,7 @@ bitrate
 bitrateH
 bitrateL
 BOING
+BOM
 booleans
 BoxOfficeMojo
 boxofficemojo
@@ -95,6 +96,8 @@ CronJob
 cronjob
 crontab
 Crunchyroll
+CSV
+csv
 customizable
 customizations
 CY
@@ -141,6 +144,9 @@ env
 eventartworks
 ExecutionPolicy
 EXIF
+EXTALB
+EXTINF
+EXTM
 Favorited
 fbca
 FFFFFF
@@ -551,6 +557,7 @@ unwatched
 URI
 UserList
 userlist
+UTF
 UUID
 UY
 validator

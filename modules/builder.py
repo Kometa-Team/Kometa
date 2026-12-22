@@ -42,6 +42,7 @@ from modules import (
     timings,
     tmdb,
     tracearr,
+    trackfile,
     tvdb,
     util,
     wetrakr,
@@ -132,7 +133,7 @@ def _default_music_level(methods, data=None):
         return "album"
     if "tautulli_top" in methods or "tautulli_watched" in methods:
         return "album"
-    if any(method in methods for method in (*lastfm_track_builders, *ytmusic_track_builders)):
+    if any(method in methods for method in (*lastfm_track_builders, *ytmusic_track_builders, *trackfile.builders)):
         return "track"
     return "artist"
 
@@ -168,6 +169,8 @@ def _service_lock_key(method):
         return "letterboxd"
     if method in textfile.builders:
         return "textfile"
+    if method in trackfile.builders:
+        return "trackfile"
     if "stevenlu" in method:
         return "stevenlu"
     if "mojo" in method:
@@ -237,6 +240,7 @@ all_builders = (
     + ytmusic.builders
     + spotify_chart.builders
     + apple_chart.builders
+    + trackfile.builders
     + flicklist.builders
     + listrr.builders
     + wetrakr.builders
@@ -285,7 +289,7 @@ movie_only_builders = [
     "mojo_all_time",
     "mojo_never",
 ]
-music_only_builders = ["item_album_sorting", *lidarr.builders, *lastfm.builders, *ytmusic.builders, *spotify_chart.builders, *apple_chart.builders]
+music_only_builders = ["item_album_sorting", *lidarr.builders, *lastfm.builders, *ytmusic.builders, *spotify_chart.builders, *apple_chart.builders, *trackfile.builders]
 summary_details = [
     "summary",
     "tmdb_summary",
@@ -729,6 +733,7 @@ custom_sort_builders = [
     *ytmusic.builders,
     *spotify_chart.builders,
     *apple_chart.builders,
+    *trackfile.builders,
     "plex_search",
     "plex_watchlist",
     "plex_pilots",
@@ -856,6 +861,7 @@ parts_collection_valid = (
         *ytmusic.builders,
         *spotify_chart.builders,
         *apple_chart.builders,
+        *trackfile.builders,
         "collection_filtering",
         "collection_mode",
         "label",
@@ -976,6 +982,7 @@ music_attributes = (
     + ytmusic.builders
     + spotify_chart.builders
     + apple_chart.builders
+    + trackfile.builders
     + tautulli.music_builders
 )
 
@@ -2080,6 +2087,8 @@ class CollectionBuilder:
                     self._stevenlu(method_name, method_data)
                 elif method_name in textfile.builders:
                     self._textfile(method_name, method_data)
+                elif method_name in trackfile.builders:
+                    self._trackfile(method_name, method_data)
                 elif method_name in tautulli.builders:
                     self._tautulli(method_name, method_data)
                 elif method_name in tracearr.builders:
@@ -3922,6 +3931,12 @@ class CollectionBuilder:
         elif method_name == "text":
             self.builders.append((method_name, self.config.TextFile.validate_text(method_data)))
 
+    def _trackfile(self, method_name, method_data):
+        if self.builder_level != "track":
+            raise BuilderValidationError(f"{self.Type} Error: {method_name} only supports track-level collections")
+        paths = trackfile.validate_file(method_data)
+        self.builders.append((method_name, paths[0] if len(paths) == 1 else paths))
+
     def _mdblist(self, method_name, method_data):
         if method_name == "mdblist_streaming":
             self.builders.append((method_name, self.config.MDBList.validate_mdblist_streaming(self.Type, method_data)))
@@ -4485,7 +4500,7 @@ class CollectionBuilder:
         cache_method = ""
         if self.config.Cache and self.details["cache_builders"]:
             cache_method = f"{self.library.type}:{method}"
-            if method in lastfm.builders or method in ytmusic.builders:
+            if method in lastfm.builders or method in ytmusic.builders or method in trackfile.builders:
                 cache_method = f"{self.library.PlexServer.machineIdentifier}:{self.library.name}:{cache_method}"
             list_key, expired = self.config.Cache.query_list_cache(cache_method, str(value), self.details["cache_builders"])
             if list_key and expired is False:
@@ -4537,6 +4552,8 @@ class CollectionBuilder:
                 ids = self.config.TextFile.get_ids(value, self.library.is_movie if not self.playlist else None)
             elif method == "text":
                 ids = self.config.TextFile.get_text_ids(value, self.library.is_movie if not self.playlist else None)
+            elif method in trackfile.builders:
+                ids = trackfile.get_rating_keys(value, self.library)
             elif "stevenlu" in method:
                 ids = self.config.StevenLu.get_imdb_ids(method, value)
             elif "mojo" in method:

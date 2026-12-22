@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add the `track_file` builder for Music collections and `music_playlists`. It reads a local M3U, M3U8, or CSV track list in file order, matches tracks already in the Music library, and skips a track it cannot match. A movie or show library cannot use it.
 - Music `plex_search` and `smart_filter` accept `year` with the same comparison suffixes movies and shows already use, such as `year.gt: current_year-5`. The filter matches the album year. A value that is not a year is rejected and the collection is left unchanged.
 - Support descending Jellyfin collection orders for titles, release dates, years, dates added, runtime, content ratings, audience/critic/user ratings, play counts, last played dates, and playback progress through custom ordering on Jellyfin 10.11.5 or later. All library members are sorted, including earlier append results; missing values go last and other libraries' items keep their places in shared collections.
 - Add `server` as an image operation source for Plex, Silo, Jellyfin, and Emby, including supported season and episode artwork. Keep `plex` as an alias on every server type and resolve artwork from each server's image providers.

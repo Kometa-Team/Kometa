@@ -147,7 +147,7 @@ playlists:
 
 Use `music_playlists` in a Playlist File to create playlists from Music library builders or Plex smart playlist filters. Kometa runs each definition against every configured Music library. Configure those libraries under `libraries` in the main Configuration File.
 
-Music builders such as Lidarr, Last.fm, and YouTube Music create regular playlists that Kometa refreshes when it runs. Use one of `smart_filter`, `smart_label`, or `smart_url` to create a Plex smart playlist that updates from its filter automatically.
+Music builders such as Lidarr, Last.fm, YouTube Music, and `track_file` create regular playlists that Kometa refreshes when it runs. Use one of `smart_filter`, `smart_label`, or `smart_url` to create a Plex smart playlist that updates from its filter automatically.
 
 ```yaml
 music_playlists:
