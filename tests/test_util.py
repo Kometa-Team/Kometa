@@ -454,3 +454,37 @@ def test_normalize_imdb_id_logs_malformed_ids(patch_util_logger):
 
     assert normalize_imdb_id("nm0000123") is None
     assert patch_util_logger.debug_messages == ["Ignoring malformed IMDb ID: nm0000123"]
+
+
+def test_unresolvable_tz_warns_once(tmp_path, monkeypatch, patch_util_logger):
+    import os
+
+    from modules import util
+
+    calls = []
+    monkeypatch.setattr(util.time, "tzset", lambda: calls.append(1), raising=False)
+    monkeypatch.setenv("TZ", "keep-me")
+    util.warn_unresolvable_tz("US/Eastern", patch_util_logger, zoneinfo_root=str(tmp_path))
+    assert patch_util_logger.warning_messages == ["TZ Warning: US/Eastern does not resolve; the clock is UTC"]
+    assert calls == []
+    assert os.environ["TZ"] == "keep-me"
+
+
+def test_resolvable_tz_does_not_warn(tmp_path, monkeypatch, patch_util_logger):
+    import os
+
+    from modules import util
+
+    zone = tmp_path / "America" / "New_York"
+    zone.parent.mkdir()
+    zone.write_text("", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(util.time, "tzset", lambda: calls.append(1), raising=False)
+    monkeypatch.setenv("TZ", "keep-me")
+    util.warn_unresolvable_tz("America/New_York", patch_util_logger, zoneinfo_root=str(tmp_path))
+    util.warn_unresolvable_tz("EST5EDT", patch_util_logger, zoneinfo_root=str(tmp_path))
+    util.warn_unresolvable_tz(None, patch_util_logger, zoneinfo_root=str(tmp_path))
+    util.warn_unresolvable_tz("", patch_util_logger, zoneinfo_root=str(tmp_path))
+    assert patch_util_logger.warning_messages == []
+    assert calls == []
+    assert os.environ["TZ"] == "keep-me"

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Add `viewed_leaf_count` to `plex_search` and `smart_filter` on TV libraries. It matches Plex `show.viewedLeafCount` with the same number comparisons as `plays`. `viewed_leaf_count.is: 0` keeps shows that were never started. `unplayed` and `unplayed_episodes` are unchanged.
+- Music `plex_search` and `smart_filter` accept `year` with the same comparison suffixes movies and shows already use, such as `year.gt: current_year-5`. The filter matches the album year. A value that is not a year is rejected and the collection is left unchanged.
 - Support descending Jellyfin collection orders for titles, release dates, years, dates added, runtime, content ratings, audience/critic/user ratings, play counts, last played dates, and playback progress through custom ordering on Jellyfin 10.11.5 or later. All library members are sorted, including earlier append results; missing values go last and other libraries' items keep their places in shared collections.
 - Add `server` as an image operation source for Plex, Silo, Jellyfin, and Emby, including supported season and episode artwork. Keep `plex` as an alias on every server type and resolve artwork from each server's image providers.
 - Add `tmdb` as a `mass_content_rating_update` source. It uses the TMDb certification for the TMDb `region` (`US` if not set), written as the media server stores it, for example `de/12` for Germany (`FSK-12` on Jellyfin and Emby). Combined with other sources, such as `[tmdb, mdb_commonsense]`, items without a TMDb certification keep using the next source. If TMDb is unavailable, the current rating is kept. Certifications are cached for the TMDb cache expiration.
@@ -45,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A text overlay that uses a special text variable on an item type that variable does not support, such as `<<bitrate>>` on a show or `<<episode_count>>` on a movie, is now a config error for that overlay. Before, the overlay rendered the placeholder text literally. `<<original_title>>` now works only on movies and shows, as documented; on a season overlay it is now a config error.
 
 ### Fixed
+- A movie whose cached TMDb collection was deleted on TMDb no longer logs a TMDb error on every run. Kometa removes those cached movie rows and logs a warning, so the next run loads the movie from TMDb again. A collection id written in the config still fails if it is missing on TMDb. #4063
+- An unrecognized TZ, such as US/Eastern when the system zone data does not include it, now logs one warning and the schedule stays on UTC. Before, KOMETA_TIMES ran on UTC with no log line. A zone the system can resolve is left as it is. (#4058)
+- Sorting recommendation hubs now leaves Plex's hidden Continue Watching row first on Movies and TV Shows. Before, the first moved collection was placed above Continue Watching. (#4051)
+- Music smart_url values with a multi-digit Plex type, such as a track collection (type=10), now keep that type. Before, Kometa read only the first digit, so the collection was created as a movie (type=1). (#4050)
+- Prevent Plex account lookups from changing the server's advertised capabilities and version, which could hide it from clients when a server token was used.
+- Fix Plex resolution filters rejecting numeric resolutions such as 480p, 720p, and 1080p, and resolution exclusions keeping those items. Compare Plex resolution keys consistently while preserving regex matching.
 - Restore discovery+ and Paramount+ streaming collections in the U.S. by using current TMDb watch provider IDs, including when the region is not set.
 - Accept uppercase region codes such as `DE` or `GB` for the `streaming` overlay's `region` template variable in the config schema. It only allowed a copy of the lowercase language codes (`us`, `de`, `pt-br`), so valid configs were flagged in editors and `--validate`.
 - Complete native overlay text support for version counts, episode counts, editions, season titles, Silo bitrates, runtimes, and generic critic/audience ratings. Warn when aggregate runtime has no usable durations. Episode counts on Jellyfin and Emby count only episodes that exist, not missing ones. `<<season_title>>` on Silo episodes uses custom season names, and an untitled season 0 shows `Specials`, as on Plex.
@@ -129,10 +136,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject overlays that use the retired `<<trakt_rating>>` or `<<trakt_user_rating>>` text variables with the Trakt-removal message when the overlay file loads, instead of a "Trakt is not configured" or "No Trakt rating found" error for each item.
 - Report the Trakt-removal message for the retired `trakt_watched`, `trakt_collected`, and `trakt_recommended` builder aliases, like the other retired Trakt builders.
 - A library running in a schedule mode with no items in scope, such as `diff` when nothing is new, no longer reports `Plex Error: No Items found in Plex` as a warning or error for builders like `plex_all`. Kometa logs `No items in scope for schedule mode diff` instead. An empty library on a full run still reports the error. #3982
+- Stop Kometa from waiting out MDBList's daily API limit. Once the limit is used up, MDBList sends a Retry-After of many hours, and Kometa slept through it in the middle of a run. It now stops the MDBList lookups for the rest of the run instead, as it already did for the other limit messages.
 
 ### Security
 
 - `modules/mediabrowser.py`, `modules/silo.py`: the Jellyfin, Emby, and Silo `token` now goes only to the server that `url` names. An image download from another host, and a redirect to another host, port, or scheme, no longer carry it. The warning names the address to use as `url`.
+
+### Performance
+
+- When Kometa Utilities cannot supply IMDb genres, Kometa reads the title.basics download directly instead of unpacking the whole catalog into memory. TV episodes are skipped. A library operations pass keeps only that library's titles and releases them when the pass finishes. (#4059)
 
 ### Docs
 

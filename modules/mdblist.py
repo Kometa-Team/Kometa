@@ -2,10 +2,15 @@ import time
 from datetime import datetime
 from urllib.parse import quote, urlencode
 
+import requests
+
 from modules import util
 from modules.util import Failed, LimitReached, ServiceError
 
 logger = util.logger
+
+max_attempts = 3
+max_retry_after_seconds = 60
 
 
 class MDBListLimitReached(LimitReached, ServiceError):
@@ -356,22 +361,40 @@ class MDBList:
         # Respect API Rate limits
         time.sleep(0.2 if self.supporter else 1.0)
 
-        if json_data is not None:
-            separator = "&" if "?" in url else "?"
-            post_url = f"{url}{separator}{urlencode(final_params)}"
-            response = self.requests.post(post_url, json=json_data)
-        else:
-            response = self.requests.get(url, params=final_params)
-
-        if response.status_code == 429:
+        for attempt in range(1, max_attempts + 1):
+            try:
+                if json_data is not None:
+                    separator = "&" if "?" in url else "?"
+                    post_url = f"{url}{separator}{urlencode(final_params)}"
+                    response = self.requests.post_once(post_url, json=json_data)
+                else:
+                    response = self.requests.get_once(url, params=final_params)
+            except requests.exceptions.RequestException as e:
+                if attempt == max_attempts:
+                    raise Failed(f"MDBList Error: Request failed for {url}: {e}") from e
+                logger.warning(f"MDBList Warning: Request failed for {url}: {e}; trying again")
+                time.sleep(attempt * 2)
+                continue
+            if response.status_code != 429:
+                break
             try:
                 error = response.json().get("error", "")
             except (ValueError, AttributeError):
                 error = ""
-            if "daily" in str(error).lower():
+            daily = "daily" in str(error).lower()
+            wait = None if daily else util.wait_for_retry_after_header.parse(response.headers.get("Retry-After"))
+            if daily:
                 self.limit = True
                 raise MDBListLimitReached("MDBList Error: Daily API limit exceeded. Wait for the daily quota to reset or reduce API usage; check your MDBList account usage and plan limits.")
-            raise MDBListLimitReached("MDBList Error: API rate limit reached (HTTP 429). Wait before retrying and reduce request frequency.")
+            if wait is not None and wait > max_retry_after_seconds:
+                # Waiting that long would stall the run, so stop MDBList lookups for the rest of it
+                self.limit = True
+                raise MDBListLimitReached(f"MDBList Error: API rate limit reached (HTTP 429) with a Retry-After of {int(wait)} seconds.")
+            if attempt == max_attempts:
+                raise MDBListLimitReached("MDBList Error: API rate limit reached (HTTP 429). Wait before retrying and reduce request frequency.")
+            wait = attempt * 2 if wait is None else wait
+            logger.warning(f"MDBList Warning: Rate limited on {url}; waiting {wait} seconds")
+            time.sleep(wait)
 
         if not 200 <= response.status_code < 300:
             raise Failed(f"MDBList Error: {response.status_code} - {response.text}")

@@ -1687,3 +1687,48 @@ def test_init_drops_retired_tables(tmp_path, old_table):
     cache = make_cache(tmp_path)
 
     assert not table_exists(cache, old_table)
+
+
+def _tmdb_movie_obj(tmdb_id, collection_id, collection_name):
+    return SimpleNamespace(
+        tmdb_id=tmdb_id,
+        title=f"Movie {tmdb_id}",
+        original_title=f"Movie {tmdb_id}",
+        studio="Studio",
+        overview="Overview",
+        tagline="",
+        imdb_id=f"tt{tmdb_id:07d}",
+        poster_url="",
+        backdrop_url="",
+        vote_count=10,
+        vote_average=7.5,
+        language_iso="en",
+        language_name="English",
+        genres=["Action"],
+        keywords=[],
+        release_date=None,
+        collection_id=collection_id,
+        collection_name=collection_name,
+    )
+
+
+def test_delete_tmdb_movies_by_collection_id_removes_only_matching_rows(tmp_path):
+    cache = make_cache(tmp_path)
+    cache.update_tmdb_movie(True, _tmdb_movie_obj(100, 999, "Deleted Franchise"), "en", 60)
+    cache.update_tmdb_movie(True, _tmdb_movie_obj(100, 999, "Deleted Franchise"), "de", 60)
+    cache.update_tmdb_movie(True, _tmdb_movie_obj(101, 999, "Deleted Franchise"), "en", 60)
+    cache.update_tmdb_movie(True, _tmdb_movie_obj(200, 555, "Live Franchise"), "en", 60)
+    cache.update_tmdb_movie(True, _tmdb_movie_obj(300, None, None), "en", 60)
+
+    assert cache.delete_tmdb_movies_by_collection_id(999) == 3
+    assert cache.delete_tmdb_movies_by_collection_id(999) == 0
+
+    assert cache.query_tmdb_movie(100, "en", 60) == ({}, None)
+    assert cache.query_tmdb_movie(100, "de", 60) == ({}, None)
+    assert cache.query_tmdb_movie(101, "en", 60) == ({}, None)
+
+    kept_franchise, _ = cache.query_tmdb_movie(200, "en", 60)
+    assert kept_franchise["collection_id"] == 555
+    kept_standalone, _ = cache.query_tmdb_movie(300, "en", 60)
+    assert kept_standalone["title"] == "Movie 300"
+    assert kept_standalone["collection_id"] is None

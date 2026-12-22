@@ -291,6 +291,8 @@ logger = MyLogger("Kometa", default_dir, run_args["width"], run_args["divider"][
 from modules import util  # noqa: E402
 
 util.logger = logger
+if hasattr(time, "tzset"):
+    util.warn_unresolvable_tz(os.environ.get("TZ"), logger)
 from modules import timings  # noqa: E402
 
 # Must be set before modules.cache/modules.request are imported below - both read this at import/decoration time, not per-call.
@@ -378,8 +380,10 @@ if not uuid_num:
         handle.write(str(uuid_num))
 
 plexapi.BASE_HEADERS["X-Plex-Client-Identifier"] = str(uuid_num)
-plexapi.BASE_HEADERS["X-Plex-Provides"] = "sync"
 plexapi.BASE_HEADERS["X-Plex-Product"] = "Kometa"
+# With a server token, plex.tv copies these headers onto the server even on GET /api/v2/user.
+plexapi.BASE_HEADERS.pop("X-Plex-Provides", None)
+plexapi.BASE_HEADERS.pop("X-Plex-Version", None)
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 

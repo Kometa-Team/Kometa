@@ -678,6 +678,28 @@ def is_locked(filepath):
         return True
 
 
+_POSIX_TZ_WITH_OFFSET = re.compile(r"^(?:<[^>]+>|[A-Za-z]{3,})[+-]?\d{1,2}(?::\d{2}(?::\d{2})?)?")
+
+
+def _zoneinfo_file_exists(tz: str, root: str) -> bool:
+    if os.path.isabs(tz) or "\x00" in tz:
+        return False
+    parts = tz.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return False
+    return os.path.isfile(os.path.join(root, *parts))
+
+
+def warn_unresolvable_tz(tz: str | None, logger, zoneinfo_root: str | None = None) -> None:
+    """Log once when TZ names no installed zone and no POSIX offset. Leave the clock alone."""
+    if tz is None or not tz.strip():
+        return
+    root = zoneinfo_root if zoneinfo_root is not None else os.environ.get("TZDIR") or "/usr/share/zoneinfo"
+    if _zoneinfo_file_exists(tz, root) or _POSIX_TZ_WITH_OFFSET.match(tz):
+        return
+    logger.warning(f"TZ Warning: {tz} does not resolve; the clock is UTC")
+
+
 def time_window(tw):
     today = datetime.now()
     if tw == "today":

@@ -1329,3 +1329,56 @@ def test_dynamic_sync_leaves_collections_holding_only_other_libraries_items(monk
     library.delete_collection.assert_called_once_with(own_stale)
     # False: the collection was kept for another library's items, which delete_collection logs.
     assert ("Decades Dynamic Collection: Best shows of the 1970s Deleted" in logger.info_messages) is (delete_result is None)
+
+
+def test_dynamic_tmdb_collection_marks_only_cached_ids(monkeypatch):
+    monkeypatch.setattr("modules.meta.logger", FakeLogger())
+    monkeypatch.setattr(
+        DataFile,
+        "load_file",
+        lambda *args, **kwargs: {
+            "dynamic_collections": {
+                "TMDb Collections": {
+                    "type": "tmdb_collection",
+                    "addons": {"999": ["777"]},
+                }
+            }
+        },
+    )
+    items = [
+        SimpleNamespace(title="Cached Movie", guid="plex://movie/100"),
+        SimpleNamespace(title="Fresh Movie", guid="plex://movie/200"),
+        SimpleNamespace(title="Fresh Addon Movie", guid="plex://movie/300"),
+    ]
+    library = SimpleNamespace(
+        original_mapping_name="Movies",
+        type="Movie",
+        is_movie=True,
+        is_show=False,
+        is_music=False,
+        agent="tv.plex.agents.movie",
+        collections=[],
+        metadatas=[],
+        get_all=MagicMock(return_value=items),
+        get_ids=MagicMock(side_effect=[(100, None, None), (200, None, None), (300, None, None)]),
+    )
+    tmdb_client = SimpleNamespace(
+        get_item=MagicMock(
+            side_effect=[
+                SimpleNamespace(collection_id=999, collection_name="Stale Franchise", collection_id_from_cache=True),
+                SimpleNamespace(collection_id=555, collection_name="Fresh Franchise", collection_id_from_cache=False),
+                SimpleNamespace(collection_id=777, collection_name="Addon Franchise", collection_id_from_cache=False),
+            ]
+        )
+    )
+    config = SimpleNamespace(
+        GitHub=SimpleNamespace(configs_url="", translation_keys=["en"]),
+        requested_files=[],
+        TMDb=tmdb_client,
+    )
+
+    metadata_file = MetadataFile(config, library, "File", "test.yml", {}, None, "collection")
+
+    assert metadata_file.collections["Stale Franchise"]["template"][0]["tmdb_collection"] == ["999", "777"]
+    assert metadata_file.collections["Stale Franchise"]["cached_tmdb_collection_ids"] == [999]
+    assert "cached_tmdb_collection_ids" not in metadata_file.collections["Fresh Franchise"]

@@ -59,6 +59,14 @@ SUMMARY_NORMALIZATIONS = [
     (r"TMDb Error: No Episode found for TMDb ID \d+ Season \d+ Episode \d+: .+", "TMDb Error: No Episode found for TMDb ID"),
     (r"TMDb Error: No (Collection|Movie|Show) found for TMDb ID:? \d+(?:: .+)?$", r"TMDb Error: No \1 found for TMDb ID"),
     (r"TMDb Error: No valid TMDb IDs in .+", "TMDb Error: No valid TMDb IDs"),
+    (
+        r"TMDb Warning: Collection ID \d+ from the movie cache is no longer on TMDb\. Removed the cached movie rows so the next run can refresh them\.$",
+        "TMDb Warning: Cached Collection ID is no longer on TMDb; removed cached movie rows",
+    ),
+    (
+        r"TMDb Warning: Cached Collection ID\(s\) \[[\d,\s]+\] are no longer on TMDb and were removed from the movie cache\.$",
+        "TMDb Warning: Cached Collection ID(s) no longer on TMDb",
+    ),
     (r"TMDb Warning: unable to load (movie|show) TMDb ID \d+; skipping item: (.+)", r"TMDb Warning: Unable to load \1; skipping item: \2"),
     (r"TVDb Error: No TVDb IDs found at .+", "TVDb Error: No TVDb IDs found"),
     (r"TVDb Error: Skipping Movie: .+", "TVDb Error: Skipping movie"),
