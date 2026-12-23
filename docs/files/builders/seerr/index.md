@@ -23,8 +23,8 @@ Selects movies or shows from Seerr requests that are already present in your lib
 
 - **Library match required**: Titles in Seerr that are not already in the library are skipped and are not recorded as missing items (so they will not be re-submitted through `seerr_add_missing`).
 - **Declined requests excluded**: Pending, approved, failed, and completed requests are included; declined requests are skipped. Duplicate requests (such as Standard and 4K requests for the same title) are deduplicated.
-- **API key scope**: Kometa reads requests using the configured Seerr API key. An admin or manage-requests key returns all requests; other keys return only the requests that key is permitted to view.
-- **Outage safety**: If Seerr cannot be reached or returns an error, Kometa logs a warning and leaves existing collection membership unchanged.
+- **API key scope**: Kometa reads requests using the configured Seerr API key. An admin or manage-requests key returns all requests; other keys return only the requests that key is permitted to view. If a successful read matches no items in the library, a `sync_mode: sync` collection is emptied, matching `radarr_all` and `sonarr_all`.
+- **Outage safety**: If Seerr cannot be reached or returns an error, Kometa logs a warning, marks the collection as failed, and leaves existing collection membership unchanged.
 
 === "Movies"
 

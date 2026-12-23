@@ -1,6 +1,7 @@
 import hashlib
 
 from requests.exceptions import RequestException
+from tenacity import RetryError
 
 from modules import util
 from modules.util import Failed
@@ -65,8 +66,9 @@ class Seerr:
             params = {"take": REQUEST_PAGE_SIZE, "skip": skip, "mediaType": media_type}
             try:
                 response = self.requests.get(url, params=params, headers=headers)
-            except RequestException as error:
-                message = f"Seerr Warning: Failed to read requests: {error}"
+            except (RequestException, RetryError) as error:
+                reason = error.last_attempt.exception() if isinstance(error, RetryError) else error
+                message = f"Seerr Warning: Failed to read requests: {reason}"
                 logger.warning(message)
                 raise Failed(message) from error
 
