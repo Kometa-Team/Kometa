@@ -11,9 +11,10 @@ import os
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import MagicMock
+from xml.etree.ElementTree import Element, SubElement
 
 import pytest
-from plexapi.audio import Album, Artist
+from plexapi.audio import Album, Artist, Track
 from plexapi.exceptions import BadRequest, NotFound
 from plexapi.video import Episode, Movie, Season, Show
 from requests.exceptions import ConnectionError, ConnectTimeout, ReadTimeout
@@ -2491,7 +2492,16 @@ def test_music_track_original_title_fallback_and_album_artist_precedence():
     compilation_shadow.duration = 210000
 
     library = SimpleNamespace(is_music=True, get_all=MagicMock(return_value=[compilation_early, compilation_late, album_artist_track, compilation_shadow]))
-    matcher = MusicMatcher([library], "track")
+
+    # Default MusicMatcher keeps track-artist fallback off for other music builders.
+    default_matcher = MusicMatcher([library], "track")
+    assert default_matcher.match(artist="Real Artist", album="Now 1", track="Song") == (None, "not found")
+    assert default_matcher.match_track_duration("Real Artist", "Song", 240500) == (None, "not found")
+    assert default_matcher.match_earliest_track("Real Artist", "Song") == (None, "not found")
+    assert default_matcher.match_track_artist_title("Real Artist", "Song") == (None, "not found")
+    assert default_matcher.match(artist="Main Artist", album="Shared Album", track="Shared") == (album_artist_track, None)
+
+    matcher = MusicMatcher([library], "track", track_artist_fallback=True)
 
     assert matcher.match(artist="Real Artist", album="Now 1", track="Song") == (compilation_early, None)
     assert matcher.match_track_duration("Real Artist", "Song", 240500) == (compilation_late, None)
@@ -2501,6 +2511,52 @@ def test_music_track_original_title_fallback_and_album_artist_precedence():
     assert matcher.match(artist="Main Artist", album="Shared Album", track="Shared") == (album_artist_track, None)
     assert matcher.match_track_duration("Main Artist", "Shared", 210000) == (album_artist_track, None)
     assert matcher.match_track_artist_title("Main Artist", "Shared") == (album_artist_track, None)
+
+
+def test_music_matcher_track_artist_fallback_does_not_reload_partial_plexapi_tracks():
+    server = MagicMock()
+    server.query.side_effect = AssertionError("unexpected Plex reload")
+    initpath = "/library/sections/3/all?type=10"
+
+    normal_el = Element(
+        "Track",
+        ratingKey="101",
+        key="/library/metadata/101",
+        parentRatingKey="201",
+        title="Regular Song",
+        grandparentTitle="Regular Artist",
+        parentTitle="Regular Album",
+        duration="200000",
+    )
+    SubElement(normal_el, "Guid", id="mbid://11111111-1111-1111-1111-111111111111")
+    normal_track = Track(server, normal_el, initpath=initpath)
+
+    compilation_el = Element(
+        "Track",
+        ratingKey="102",
+        key="/library/metadata/102",
+        parentRatingKey="202",
+        title="Comp Song",
+        grandparentTitle="Various Artists",
+        parentTitle="Now 1",
+        originalTitle="Real Artist",
+        duration="215000",
+    )
+    SubElement(compilation_el, "Guid", id="mbid://22222222-2222-2222-2222-222222222222")
+    compilation_track = Track(server, compilation_el, initpath=initpath)
+
+    assert normal_track.isFullObject() is False
+    assert compilation_track.isFullObject() is False
+
+    library = SimpleNamespace(is_music=True, get_all=MagicMock(return_value=[normal_track, compilation_track]))
+    matcher = MusicMatcher([library], "track", track_artist_fallback=True)
+
+    assert server.query.call_count == 0
+    assert matcher.match(artist="Regular Artist", album="Regular Album", track="Regular Song") == (normal_track, None)
+    assert matcher.match(artist="Real Artist", album="Now 1", track="Comp Song") == (compilation_track, None)
+    assert matcher.match_track_duration("Real Artist", "Comp Song", 215500) == (compilation_track, None)
+    assert matcher.match_track_artist_title("Real Artist", "Comp Song") == (compilation_track, None)
+    assert server.query.call_count == 0
 
 
 def _rating(image, value, rating_type):

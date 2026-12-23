@@ -298,7 +298,7 @@ def get_rating_keys(data, library):
     if not entries:
         raise Failed("Track File Error: No tracks found.")
 
-    matcher = MusicMatcher([library], "track")
+    matcher = MusicMatcher([library], "track", track_artist_fallback=True)
     results = []
     seen = set()
     seen_missing = set()

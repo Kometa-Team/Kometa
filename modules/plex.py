@@ -38,7 +38,7 @@ def music_title_key(value):
 class MusicMatcher:
     """Resolve external music IDs and unique titles against Plex items."""
 
-    def __init__(self, libraries, level, load_dates=False):
+    def __init__(self, libraries, level, load_dates=False, track_artist_fallback=False):
         if level not in ("artist", "album", "track"):
             raise ValueError(f"Unsupported music level: {level}")
         self.by_mbid = {}
@@ -73,12 +73,13 @@ class MusicMatcher:
                     track_key = music_title_key(item.title)
                     title_key = (album_artist_key, album_key, track_key)
                     self.tracks_by_artist_title.setdefault((album_artist_key, track_key), []).append(item)
-                    track_artist = getattr(item, "originalTitle", None)
-                    if isinstance(track_artist, str):
-                        track_artist_key = music_title_key(track_artist.strip())
-                        if track_artist_key and track_artist_key != album_artist_key:
-                            self.by_track_artist_title.setdefault((track_artist_key, album_key, track_key), []).append(item)
-                            self.tracks_by_track_artist_title.setdefault((track_artist_key, track_key), []).append(item)
+                    if track_artist_fallback:
+                        track_artist = vars(item).get("originalTitle") if hasattr(item, "__dict__") else getattr(item, "originalTitle", None)
+                        if isinstance(track_artist, str):
+                            track_artist_key = music_title_key(track_artist.strip())
+                            if track_artist_key and track_artist_key != album_artist_key:
+                                self.by_track_artist_title.setdefault((track_artist_key, album_key, track_key), []).append(item)
+                                self.tracks_by_track_artist_title.setdefault((track_artist_key, track_key), []).append(item)
                     album_date = album_dates.get(getattr(item, "parentRatingKey", None))
                     self.track_album_dates[item.ratingKey] = album_date or getattr(item, "parentYear", None)
                 self.by_title.setdefault(title_key, []).append(item)
