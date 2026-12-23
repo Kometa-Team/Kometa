@@ -203,15 +203,16 @@ collections:
     collection_order: custom
     summary: Top 25 internationally for weekend 15 of 2024.
 
-  International Quarterly Box Office:
+  German Quarterly Box Office:
     mojo_international:
       range: quarterly
+      chart: germany
       year: 2023
       range_data: q4
       limit: 30
     sync_mode: sync
     collection_order: custom
-    summary: Top 30 international earners Q4 2023.
+    summary: Top 30 earners in Germany Q4 2023.
 
   # ---------------------------------------------------------------------------
   # mojo_record — named record charts (opening weekends, per-theater averages, etc.)
