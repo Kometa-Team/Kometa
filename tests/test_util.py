@@ -99,6 +99,25 @@ class TestPipeSeparatedSchedules:
         with pytest.raises(NotScheduled):
             schedule_check("schedule", "yearly(01/01|08/14|12/25)", datetime(2026, 8, 15), 0)
 
+    def test_date_only_runs_on_that_date(self):
+        from modules.util import NotScheduled, schedule_check
+
+        schedule_check("schedule", "date(12/25/2026)", datetime(2026, 12, 25), 0)
+        with pytest.raises(NotScheduled):
+            schedule_check("schedule", "date(12/25/2026)", datetime(2027, 12, 25), 0)
+
+    @pytest.mark.parametrize("schedule", ["date(25/12/2026)", "date(12/2026)", "date(2026-12-25)"])
+    def test_invalid_date_is_reported_and_not_scheduled(self, schedule, monkeypatch):
+        from modules import util
+        from tests.conftest import FakeLogger
+
+        logger = FakeLogger()
+        monkeypatch.setattr(util, "logger", logger)
+
+        with pytest.raises(util.NotScheduled):
+            util.schedule_check("schedule", schedule, datetime(2026, 12, 25), 0)
+        assert len(logger.error_messages) == 1 and "MM/DD/YYYY" in logger.error_messages[0]
+
 
 class TestNonExistingSchedules:
     outside_range = datetime(2026, 10, 3)
