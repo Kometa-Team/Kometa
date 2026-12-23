@@ -3811,18 +3811,9 @@ class CollectionBuilder:
                             except ValueError:
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            final["range_data"] = util.parse(
-                                self.Type,
-                                "range_data",
-                                dict_data,
-                                methods=dict_methods,
-                                parent=method_name,
-                                default="current",
-                                datatype="date",
-                                date_return="%Y-%m-%d",
-                            )
-                            if final["range_data"] == "current":
-                                final["range_data"] = datetime.strftime(self.current_time, "%Y-%m-%d")  # noqa
+                            if re.fullmatch(r"\d{1,2}-\d{1,2}-\d{4}", str(og_data)):
+                                og_data = og_data.replace("-", "/")
+                            final["range_data"] = util.parse(self.Type, "range_data", og_data, parent=method_name, default="current", datatype="date", date_return="%Y-%m-%d")
                     elif final["range"] in ["weekend", "weekly"]:
                         if str(og_data).startswith("current-"):
                             try:
@@ -3843,13 +3834,13 @@ class CollectionBuilder:
                                 options=["current"] + [str(i) for i in range(1, 54)],
                             )
                             current_iso = chart_date.isocalendar()
-                            final["range_data"] = current_iso.week if _v == "current" else _v
+                            final["range_data"] = current_iso.week if _v == "current" else int(_v)
                             final["year"] = current_iso.year
                     elif final["range"] == "monthly":
                         if str(og_data).startswith("current-"):
                             try:
                                 final_date = chart_date - relativedelta(months=int(og_data.split("-")[1]))
-                                final["range_data"] = final_date.month
+                                final["range_data"] = util.pretty_months[final_date.month].lower()
                                 final["year"] = final_date.year
                             except ValueError:
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
@@ -3863,7 +3854,7 @@ class CollectionBuilder:
                                 default="current",
                                 options=["current"] + [k for k in util.lower_months],
                             )
-                            final["range_data"] = chart_date.month if _v == "current" else util.lower_months[_v]
+                            final["range_data"] = util.pretty_months[chart_date.month].lower() if _v == "current" else str(_v).lower()
                     elif final["range"] == "quarterly":
                         if str(og_data).startswith("current-"):
                             try:

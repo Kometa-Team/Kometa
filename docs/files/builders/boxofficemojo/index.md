@@ -49,7 +49,7 @@ Domestic and International share these options:
 
 | `range` | `range_data` | Available for |
 |:--------|:-------------|:--------------|
-| `daily` | Date as `MM-DD-YYYY`, `current`, or `current-#` | Domestic |
+| `daily` | Date as `MM-DD-YYYY`, `MM/DD/YYYY`, or `YYYY-MM-DD`, `current`, or `current-#` | Domestic |
 | `weekend`, `weekly` | Week number `1`-`53`, `current`, or `current-#` | Both for `weekend`; Domestic for `weekly` |
 | `monthly` | Lowercase month name (`january` through `december`), `current`, or `current-#` | Both |
 | `quarterly` | `q1`, `q2`, `q3`, `q4`, `current`, or `current-#` | Both |
@@ -86,7 +86,7 @@ Use a named month and explicit year when you want a specific historical month.
 === "Specific day"
 
     Selects up to 10 movies from the domestic chart for July 4, 2020.
-    Daily dates use `MM-DD-YYYY`; a separate `year` would be ignored.
+    The date uses `MM-DD-YYYY`; a separate `year` would be ignored.
 
     ```yaml
     collections:
