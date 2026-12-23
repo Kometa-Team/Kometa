@@ -444,8 +444,8 @@ Reference = [
     { "YouTube Music" = "files/builders/ytmusic/index.md" },
 ] },
     { "Your Library and Activity" = [
-    { Plex = [
-    { Builders = "files/builders/plex/builders.md" },
+    { "Media Server" = [
+    { "Server builders" = "files/builders/plex/builders.md" },
     { "Smart filters" = "files/builders/plex/smart-filter.md" },
     { Search = "files/builders/plex/search.md" },
 ] },

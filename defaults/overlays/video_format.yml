@@ -60,7 +60,7 @@ templates:
           - key: telesync
             value: '(?i)\b(TS|HDTS|TELESYNC)\b'
     ignore_blank_results: true
-    plex_all: true
+    library_all: true
     filters:
       filepath.regex: <<regex_<<key>>>>
 

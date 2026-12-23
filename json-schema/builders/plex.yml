@@ -2,10 +2,10 @@
 collections:
 
   # ---------------------------------------------------------------------------
-  # plex_all — every item in the library; useful with filters
+  # library_all — every item in the library; useful with filters
   # ---------------------------------------------------------------------------
   All Movies (High-Rated):
-    plex_all: true
+    library_all: true
     filters:
       audience_rating.gte: 7.5
       genre: Action
@@ -13,12 +13,12 @@ collections:
     sync_mode: sync
 
   # ---------------------------------------------------------------------------
-  # plex_search — filter-block builder (all/any + sort_by + limit)
+  # library_search — filter-block builder (all/any + sort_by + limit)
   # ---------------------------------------------------------------------------
   Recent Action Hits:
     collection_order: custom
     sync_mode: sync
-    plex_search:
+    library_search:
       all:
         genre: Action
         year.gte: 2018
@@ -30,7 +30,7 @@ collections:
   Action or Comedy - Last 5 Years:
     collection_order: custom
     sync_mode: sync
-    plex_search:
+    library_search:
       any:
         genre:
           - Action
@@ -46,7 +46,7 @@ collections:
   4K HDR Library:
     collection_order: alpha
     sync_mode: sync
-    plex_search:
+    library_search:
       all:
         hdr: true
         resolution: 4K
@@ -56,7 +56,7 @@ collections:
   Unwatched Dramas:
     collection_order: custom
     sync_mode: sync
-    plex_search:
+    library_search:
       all:
         genre: Drama
         unplayed: true
@@ -67,7 +67,7 @@ collections:
   Recently Added (This Year):
     collection_order: custom
     sync_mode: sync
-    plex_search:
+    library_search:
       all:
         release.after: 01/01/2024
         critic_rating.gte: 6.0
@@ -143,11 +143,11 @@ collections:
     collection_mode: hide
 
   # ---------------------------------------------------------------------------
-  # plex_pilots — first episode of every show (requires builder_level: episode)
+  # library_pilots — first episode of every show (requires builder_level: episode)
   # ---------------------------------------------------------------------------
   Pilots:
     builder_level: episode
-    plex_pilots: true
+    library_pilots: true
     collection_order: alpha
     sync_mode: sync
 
@@ -168,7 +168,7 @@ collections:
   # item_* operation keys — applied to every item found by the builder
   # ---------------------------------------------------------------------------
   Item Operations Demo:
-    plex_all: true
+    library_all: true
     sync_mode: sync
 
     # item rating writes
@@ -249,3 +249,8 @@ collections:
     collection_name: My Override Name
     tmdb_deathday: "1993-08-31"
     smart_url: plex://collection/abc123
+
+  Server Watchlist:
+    server_watchlist: title.asc
+    collection_order: custom
+    sync_mode: sync

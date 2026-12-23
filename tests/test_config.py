@@ -1613,3 +1613,33 @@ tmdb:
     assert captured[0]["mass_poster_update"]["source"] == "server"
     assert captured[0]["mass_poster_update"]["sources"] == ["server"]
     assert not any("source plex is not supported" in message for message in config_module.logger.warning_messages)
+
+
+@pytest.mark.parametrize("global_value,library_value,expected", [(None, None, True), (False, None, False), (False, True, True), (True, False, False)])
+def test_allow_smart_fallback_inherits_and_library_overrides(tmp_path, monkeypatch, global_value, library_value, expected):
+    captured = []
+    original = config_module.Plex
+
+    def capture(config, params):
+        captured.append(params["allow_smart_fallback"])
+        return original(config, params)
+
+    monkeypatch.setattr(config_module, "Plex", capture)
+    yaml = BASE_CONFIG
+    if global_value is not None:
+        yaml = yaml.replace("  cache: false", f"  cache: false\n  allow_smart_fallback: {str(global_value).lower()}")
+    if library_value is not None:
+        yaml = yaml.replace("    collection_files: []", f"    collection_files: []\n    settings:\n      allow_smart_fallback: {str(library_value).lower()}")
+    config = make_config(tmp_path, config_yaml=yaml)
+    assert config.general["allow_smart_fallback"] is (True if global_value is None else global_value)
+    assert captured == [expected]
+
+
+def test_allow_smart_fallback_schema_accepts_only_booleans():
+    schema = json.loads(Path("json-schema/config-schema.json").read_text())
+    validator = Draft7Validator({"$ref": "#/definitions/settings", "definitions": schema["definitions"]})
+    for value in (True, False):
+        validator.validate({"allow_smart_fallback": value})
+    for value in ("false", 0, None):
+        with pytest.raises(ValidationError):
+            validator.validate({"allow_smart_fallback": value})
