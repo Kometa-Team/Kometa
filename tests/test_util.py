@@ -521,12 +521,24 @@ class TestRelativeDates:
 
         assert parse("Test", "release.after", value, datatype="date", date_return="%Y-%m-%d") == expected
 
-    @pytest.mark.parametrize("value", ["today-", "today-abc", "today--5", "today-1.5", "today-99999999", "today-99999999999999", "today+5", "todayish"])
+    @pytest.mark.parametrize("value", ["today-", "today-abc", "today--5", "today-1.5", "today-99999999", "today-99999999999999", "today+5", "Today + 5"])
     def test_parse_date_rejects_invalid_offsets(self, value):
         from modules.util import Failed, parse
 
-        with pytest.raises(Failed, match="must match pattern"):
+        with pytest.raises(Failed, match="must match pattern today-N where N is a number of days in the past"):
             parse("Test", "release.after", value, datatype="date", date_return="%Y-%m-%d")
+
+    def test_parse_date_leaves_other_words_to_the_date_check(self):
+        from modules.util import Failed, parse
+
+        with pytest.raises(Failed, match="todayish must match pattern YYYY-MM-DD"):
+            parse("Test", "release.after", "todayish", datatype="date")
+
+    @pytest.mark.parametrize(("value", "expected"), [("2020-01-02", "2020-01-02"), ("today", "2026-03-01"), ("today-90", "2025-12-01")])
+    def test_parse_date_reads_the_attribute_named_in_methods(self, value, expected):
+        from modules.util import parse
+
+        assert parse("Test", "start", {"Start": value}, methods={"start": "Start"}, datatype="date", date_return="%Y-%m-%d") == expected
 
     def test_current_is_not_a_keyword_by_default(self):
         from modules.util import resolve_relative_date

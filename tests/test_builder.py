@@ -2047,12 +2047,13 @@ class TestBuildFilter:
         [
             ("_imdb", "imdb_search", {"type": "movie", "release.after": "today-90"}, "release.after", "%Y-%m-%d"),
             ("_tmdb", "tmdb_discover", {"primary_release_date.gte": "today-90"}, "primary_release_date.gte", "%m/%d/%Y"),
+            ("_anilist", "anilist_search", {"start.after": "today-90"}, "start.after", "%m/%d/%Y"),
         ],
     )
     def test_builders_accept_relative_dates(self, parser, method, data, key, date_format):
         from datetime import datetime, timedelta
 
-        builder = make_builder(library=SimpleNamespace(is_movie=True, is_show=False), builders=[], Type="Collection")
+        builder = make_builder(library=SimpleNamespace(is_movie=True, is_show=False), builders=[], current_time=datetime.now(), current_year=datetime.now().year)
         before = datetime.now()
         getattr(builder, parser)(method, data)
         after = datetime.now()

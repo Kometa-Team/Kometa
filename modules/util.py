@@ -446,18 +446,19 @@ def validate_date(date_text, return_as=None):
 
 def resolve_relative_date(value, keywords=("today",)):
     """Turn ``today`` or ``today-N`` (N days ago) into a datetime; any other value is returned unchanged."""
-    keyword, separator, days = str(value).lower().partition("-")
-    if keyword.strip() not in keywords:
+    match = re.fullmatch(rf"\s*({'|'.join(keywords)})\s*([+-].*)?", str(value), re.IGNORECASE)
+    if match is None:
         return value
-    if not separator:
+    keyword, offset = match.group(1).lower(), match.group(2)
+    if offset is None:
         return datetime.now()
-    days = days.strip()
+    days = re.fullmatch(r"-\s*([0-9]+)\s*", offset)
     try:
-        if not (days.isascii() and days.isdigit()):
+        if days is None:
             raise ValueError
-        return datetime.now() - timedelta(days=int(days))
+        return datetime.now() - timedelta(days=int(days.group(1)))
     except (ValueError, OverflowError):
-        raise Failed(f"{value} must match pattern {keyword.strip()}-N where N is a number of days (e.g. {keyword.strip()}-90)")
+        raise Failed(f"{value} must match pattern {keyword}-N where N is a number of days in the past (e.g. {keyword}-90)")
 
 
 def validate_regex(data, col_type, validate=True):
@@ -1321,7 +1322,7 @@ def parse(error, attribute, data, datatype=None, methods=None, parent=None, defa
         try:
             if default in ["today", "current"]:
                 default = validate_date(datetime.now(), return_as=date_return)
-            return validate_date(resolve_relative_date(data, keywords=("today", "current")), return_as=date_return)
+            return validate_date(resolve_relative_date(value, keywords=("today", "current")), return_as=date_return)
         except Failed as e:
             message = f"{e}"
     elif (translation is not None and str(value).lower() not in translation) or (options is not None and translation is None and str(value).lower() not in options):
