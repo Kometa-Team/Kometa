@@ -122,7 +122,7 @@ A minimal Overlay File would look like this:
 ```yaml
 overlays:
   4K:
-    plex_search:
+    library_search:
       all:
         resolution: 4K
 ```

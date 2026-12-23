@@ -14,7 +14,7 @@ Collection posters and backdrops are supported. Collection logos and square artw
 
 ## Apply overlays and local assets
 
-Use `silo_all: true` to select all items at the configured level, or a supported [overlay selector](silo_filtering.md#select-items-for-overlays) to choose items by metadata.
+Use `library_all: true` to select all items at the configured level, or a supported [overlay selector](silo_filtering.md#select-items-for-overlays) to choose items by metadata.
 
 Season overlays discover seasons through each show's season list and load season details from the season endpoint. Episode-based season filters use the episodes belonging to that season.
 

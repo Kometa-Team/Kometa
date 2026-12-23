@@ -21,6 +21,10 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # Every zensical release pins one exact zensical-ui version, so a separate
+    # zensical-ui bump can never resolve. It is updated along with zensical.
+    ignore:
+      - dependency-name: "zensical-ui"
   # Base image for docker/Dockerfile.base. The root Dockerfile builds FROM
   # kometateam/kometa:${BASE_TAG}, which Dependabot can't resolve, so only
   # /docker is watched.

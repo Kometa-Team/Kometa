@@ -3,6 +3,7 @@
 import math
 from datetime import datetime, timezone
 
+from modules.local_search import SHOW_BOOLEAN_FIELDS
 from modules.local_search import compile_selector as compile_local_selector
 from modules.local_search import values as common_values
 from modules.util import Failed
@@ -73,6 +74,7 @@ TRACK_FIELDS = {
     "audio_track_title": ("Audio", "Title"),
     "subtitle_track_title": ("Subtitle", "Title"),
 }
+BOOLEAN_FIELDS |= SHOW_BOOLEAN_FIELDS
 FIELD_TYPES = {
     **dict.fromkeys(TEXT_FIELDS, "text"),
     **dict.fromkeys(TAG_FIELDS, "tags"),
@@ -150,6 +152,13 @@ def _max(values):
 
 
 def values(item, field):
+    if field in SHOW_BOOLEAN_FIELDS:
+        original = item.original
+        if field == "show_unmatched":
+            return values(item, "unmatched") if original.type == "show" else []
+        if original.type not in ("show", "season", "episode"):
+            return []
+        return original.library.episode_state_values(original, field)
     if field == "network":
         return common_values(item, "studio")
     if field == "episode_duplicate":

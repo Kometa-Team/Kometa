@@ -10,7 +10,7 @@ collections:
     template:
       name: separator
   Kometa Multi-Server Shelf Earlier:
-    plex_all: true
+    library_all: true
     limit: 3
     minimum_items: 1
     sync_mode: sync
