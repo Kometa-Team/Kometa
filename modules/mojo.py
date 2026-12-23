@@ -179,7 +179,7 @@ class BoxOfficeMojo:
             if output:
                 break
         for i in range(1, pages):
-            response = self._request(url, params={"offset": 200 * i})
+            response = self._request(url, params={**(params or {}), "offset": 200 * i})
             output.extend(response.xpath(f"//td[contains(@class, 'mojo-field-type-{field_name}')]/a/@href"))
         if not limit or len(output) < limit:
             limit = len(output)
@@ -217,6 +217,8 @@ class BoxOfficeMojo:
                 params["area"] = self.never_options[data["chart"]]
         else:
             chart = data["chart"].capitalize() if "chart" in data else "Domestic"
+            if "chart" in data:
+                params = {"area": self.intl_options[data["chart"].lower()]}
 
             if data["range"] == "daily":
                 day = datetime.strptime(data["range_data"], "%Y-%m-%d")
