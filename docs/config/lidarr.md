@@ -6,7 +6,11 @@ hide:
 ---
 # Lidarr Attributes
 
-Lidarr integration is optional. It manages **artists** from a Plex music library and, when `add_missing` is enabled, can also add and monitor individual missing **albums** (by MusicBrainz album ID) from album and track Music collections and `music_playlists`. For artist-level operations (`lidarr_add_all_existing`), Kometa reads a Plex artist's `mbid://` GUID and adds the artist only when it contains one valid MusicBrainz artist ID; artists without that GUID are reported and skipped. See the [Lidarr builders](../files/builders/lidarr/index.md) for artist collections sourced from Lidarr.
+Lidarr integration is optional. It manages **artists** from a Plex music library and, when `add_missing` is enabled (or overridden per collection with [`lidarr_add_missing`](../files/arr.md#lidarr-definition-settings)), can also add and monitor individual missing **albums** (by MusicBrainz album ID) from album-level Music collections (not track collections or `music_playlists`). For artist-level operations (`lidarr_add_all_existing`), Kometa reads a Plex artist's `mbid://` GUID and adds the artist only when it contains one valid MusicBrainz artist ID; artists without that GUID are reported and skipped. See the [Lidarr builders](../files/builders/lidarr/index.md) for artist collections sourced from Lidarr.
+
+!!! warning "Upgrade note for existing configs"
+
+    `add_missing` was previously reserved and did not add items. Existing configurations with `lidarr.add_missing: true` will begin adding missing albums from album-level Music collections on upgrade unless you set `add_missing: false` or opt out per collection with `lidarr_add_missing: false`.
 
 ```yaml title="config.yml Lidarr sample"
 lidarr:
@@ -33,7 +37,7 @@ The settings may be declared globally or overridden in an individual library's `
 |:--|:--|
 | `url` | Lidarr URL. |
 | `token` | Lidarr API key. |
-| `add_missing` | Adds missing albums from album and track Music collections and `music_playlists` to Lidarr by MusicBrainz album ID (both MusicBrainz release-group IDs and release IDs, such as Last.fm album IDs, are accepted because Lidarr's lookup resolves them). Missing artists are added with monitoring disabled (`monitored: false`, `monitorNewItems: none`) and only the named album is monitored; existing artists keep their `monitor_new_albums` setting. Missing IDs and Lidarr 404 responses are logged and skipped. |
+| `add_missing` | Adds missing albums from album-level Music collections (not track collections or `music_playlists`) to Lidarr by MusicBrainz album ID (both MusicBrainz release-group IDs and release IDs, such as Last.fm album IDs, are accepted because Lidarr's lookup resolves them). Can be overridden per collection with [`lidarr_add_missing`](../files/arr.md#lidarr-definition-settings). Newly added artists are created monitored (`monitored: true`, `monitorNewItems: none`) with only the named album monitored so Lidarr RSS sync and missing searches can pick it up; existing artists keep their current artist-level monitored and `monitor_new_albums` settings. Ambiguous Plex matches, missing IDs, and Lidarr 404 responses are skipped, and a failed album add is logged without stopping remaining albums. |
 | `add_existing` | Enables `lidarr_add_all_existing`, which adds the current Plex artists. |
 | `upgrade_existing` | Changes an existing artist to the configured quality profile. |
 | `monitor_existing` | Changes an existing artist's monitored state. |

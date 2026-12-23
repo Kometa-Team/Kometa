@@ -1323,6 +1323,7 @@
                 "seerr_add_existing": { "type": "boolean", "description": "Submit movies or shows already in the Plex library to Seerr." },
                 "seerr_instance": { "type": "string", "enum": ["standard", "4k", "both"], "description": "Seerr request tier(s) to use; both submits a separate request to each tier." },
                 "seerr_overrides": { "$ref": "#/definitions/seerr-overrides", "description": "Optional per-tier Seerr server, quality profile, and root folder overrides." },
+                "lidarr_add_missing": { "type": "boolean", "description": "Add missing albums from album-level Music collections to Lidarr." },
 
                 "filters": {
                     "description": "Filters applied to items found by builders.",

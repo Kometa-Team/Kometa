@@ -491,6 +491,28 @@ class TestAddAlbums:
             "Lidarr Warning: Invalid MusicBrainz Album ID: not-an-mbid",
         ]
 
+    @pytest.mark.parametrize(
+        ("extra_routes", "expected_warning"),
+        [
+            ({("GET", "/album/lookup"): FakeResponse(status_code=404)}, f"Lidarr Warning: MusicBrainz Album ID not found: {ALBUM_A}"),
+            ({("GET", "/album/lookup"): []}, f"Lidarr Warning: MusicBrainz Album ID not found: {ALBUM_A}"),
+            ({("GET", "/album/lookup"): [{"title": "Album A", "foreignAlbumId": ""}]}, f"Lidarr Warning: Album metadata unavailable for Album ID: {ALBUM_A}"),
+            (
+                {
+                    ("GET", "/album/lookup"): [{"foreignAlbumId": ALBUM_A, "title": "Album A", "artist": {"foreignArtistId": ARTIST_A}}],
+                    ("GET", "/artist"): [],
+                    ("GET", "/artist/lookup"): [],
+                },
+                f"Lidarr Warning: Artist metadata unavailable for Album ID: {ALBUM_A}",
+            ),
+        ],
+    )
+    def test_unresolvable_lookup_warns_and_writes_nothing(self, logger, extra_routes, expected_warning):
+        lidarr, session = make_lidarr(make_routes() | extra_routes)
+        assert lidarr.add_albums([ALBUM_A]) == []
+        assert [call for call in session.calls if call.method != "GET"] == []
+        assert logger.warning_messages == [expected_warning]
+
     def test_404_response_warns_writes_nothing_and_continues(self, logger):
         existing = artist(ARTIST_A, 5, "Artist A", qualityProfileId=2, monitored=True, monitorNewItems="all")
 
@@ -510,41 +532,54 @@ class TestAddAlbums:
         assert logger.warning_messages == [f"Lidarr Warning: MusicBrainz Album ID not found: {ALBUM_A}"]
         assert [put.json for put in session.sent("PUT", "/album/monitor")] == [{"albumIds": [51], "monitored": True}]
 
-    def test_404_only_leaves_lidarr_without_writes(self, logger):
-        lidarr, session = make_lidarr(make_routes() | {("GET", "/album/lookup"): FakeResponse(status_code=404)})
-        assert lidarr.add_albums([ALBUM_A]) == []
-        assert [(call.method, call.path) for call in session.calls] == [("GET", "/album/lookup")]
-        assert session.sent("GET", "/album/lookup")[0].params == {"term": f"lidarr:{ALBUM_A}"}
-        assert logger.warning_messages == [f"Lidarr Warning: MusicBrainz Album ID not found: {ALBUM_A}"]
+    @pytest.mark.parametrize(
+        ("failure_mode", "expected_error_fragment"),
+        [
+            ("post_400", "400 Client Error"),
+            ("lookup_500", "500 Client Error"),
+            ("invalid_post_payload", "Expected an album object when adding an album"),
+        ],
+    )
+    def test_album_failure_logs_error_and_continues_to_next_album(self, logger, failure_mode, expected_error_fragment):
+        cache = FakeAddsCache()
 
-    def test_empty_lookup_warns_and_writes_nothing(self, logger):
-        lidarr, session = make_lidarr(make_routes() | {("GET", "/album/lookup"): []})
-        assert lidarr.add_albums([ALBUM_A]) == []
-        assert [call for call in session.calls if call.method != "GET"] == []
-        assert logger.warning_messages == [f"Lidarr Warning: MusicBrainz Album ID not found: {ALBUM_A}"]
+        def album_lookup(kwargs):
+            if kwargs["params"] == {"term": f"lidarr:{ALBUM_A}"}:
+                if failure_mode == "lookup_500":
+                    return FakeResponse(status_code=500)
+                return [self.lookup_album(ALBUM_A, "Album A", artist_mbid=ARTIST_A, artist_name="Artist A")]
+            return [self.lookup_album(ALBUM_B, "Album B", artist_mbid=ARTIST_B, artist_name="Artist B")]
 
-    def test_lookup_without_foreign_album_id_warns_and_writes_nothing(self, logger):
-        lidarr, session = make_lidarr(make_routes() | {("GET", "/album/lookup"): [{"title": "Album A", "foreignAlbumId": ""}]})
-        assert lidarr.add_albums([ALBUM_A]) == []
-        assert [call for call in session.calls if call.method != "GET"] == []
-        assert logger.warning_messages == [f"Lidarr Warning: Album metadata unavailable for Album ID: {ALBUM_A}"]
+        def post_album(kwargs):
+            if kwargs["json"]["foreignAlbumId"] == ALBUM_A:
+                if failure_mode == "post_400":
+                    return FakeResponse(status_code=400)
+                if failure_mode == "invalid_post_payload":
+                    return ["unexpected"]
+            return {
+                "id": 62,
+                "artistId": 10,
+                "foreignAlbumId": ALBUM_B,
+                "artist": {"id": 10, "foreignArtistId": ARTIST_B, "artistName": "Artist B"},
+            }
 
-    def test_non_404_lookup_error_still_raises_failed(self):
-        lidarr, _ = make_lidarr(make_routes() | {("GET", "/album/lookup"): FakeResponse(status_code=500)})
-        with pytest.raises(Failed, match="Lidarr Error: 500"):
-            lidarr.add_albums([ALBUM_A])
-
-    def test_missing_artist_metadata_warns_and_skips_without_posting(self, logger):
         routes = make_routes() | {
-            ("GET", "/album/lookup"): [{"foreignAlbumId": ALBUM_A, "title": "Album A", "artist": {"foreignArtistId": ARTIST_A}}],
+            ("GET", "/album/lookup"): album_lookup,
             ("GET", "/artist"): [],
-            ("GET", "/artist/lookup"): [],
+            ("POST", "/album"): post_album,
         }
-        lidarr, session = make_lidarr(routes)
-        assert lidarr.add_albums([ALBUM_A]) == []
-        assert not session.sent("POST", "/album")
-        assert not session.sent("POST", "/artist")
-        assert logger.warning_messages == [f"Lidarr Warning: Artist metadata unavailable for Album ID: {ALBUM_A}"]
+        lidarr, _ = make_lidarr(routes, cache=cache)
+        assert lidarr.add_albums([(ALBUM_A, "Artist A - Album A"), (ALBUM_B, "Artist B - Album B")]) == [ALBUM_B]
+        assert len(logger.error_messages) == 1
+        assert "Artist A - Album A" in logger.error_messages[0]
+        assert expected_error_fragment in logger.error_messages[0]
+        assert cache.updates == [(f"album:{ALBUM_B}", LIBRARY)]
+
+    def test_invalid_quality_profile_override_raises_failed(self):
+        lidarr, session = make_lidarr()
+        with pytest.raises(Failed, match="Invalid Quality Profile: FLAC"):
+            lidarr.add_albums([ALBUM_A], quality="FLAC")
+        assert session.calls == []
 
     def test_missing_artist_falls_back_to_artist_lookup_when_name_missing(self):
         routes = make_routes() | {
@@ -559,7 +594,15 @@ class TestAddAlbums:
         assert len(session.sent("POST", "/album")) == 1
         assert not session.sent("POST", "/artist")
 
-    def test_existing_artist_monitors_only_named_album_and_preserves_artist_settings(self, logger):
+    @pytest.mark.parametrize(
+        ("input_item", "expected_cache_id", "search"),
+        [
+            (ALBUM_A, ALBUM_A, False),
+            (ALBUM_A, ALBUM_A, True),
+            ((RELEASE_A, "Artist A - Album A"), RELEASE_A, False),
+        ],
+    )
+    def test_existing_artist_monitors_only_named_album_and_preserves_artist_settings(self, logger, input_item, expected_cache_id, search):
         cache = FakeAddsCache()
         existing = artist(ARTIST_A, 5, "Artist A", qualityProfileId=1, monitored=True, monitorNewItems="new")
         routes = make_routes() | {
@@ -570,48 +613,19 @@ class TestAddAlbums:
                 {"id": 51, "foreignAlbumId": ALBUM_A, "monitored": False},
             ],
             ("PUT", "/album/monitor"): None,
+            ("POST", "/command"): {"id": 99},
         }
-        lidarr, session = make_lidarr(routes, cache=cache, monitor_new_albums="all", monitor_existing=True, upgrade_existing=True)
-        assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
+        lidarr, session = make_lidarr(routes, cache=cache, search=search, monitor_new_albums="all", monitor_existing=True, upgrade_existing=True)
+        assert lidarr.add_albums([input_item]) == [ALBUM_A]
+        assert session.sent("GET", "/album/lookup")[0].params == {"term": f"lidarr:{expected_cache_id}"}
         assert not session.sent("POST", "/artist")
         assert not session.sent("POST", "/album")
         assert not session.sent("PUT", "/artist/5")
-        assert not session.sent("POST", "/command")
         assert session.sent("GET", "/album")[0].params == {"artistId": 5}
         assert [put.json for put in session.sent("PUT", "/album/monitor")] == [{"albumIds": [51], "monitored": True}]
+        assert [post.json for post in session.sent("POST", "/command")] == ([{"name": "AlbumSearch", "albumIds": [51]}] if search else [])
         assert existing["monitorNewItems"] == "new"
-        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY)]
-        assert logger.info_messages == ["Monitored Album in Lidarr | Artist A - Album A"]
-
-    def test_existing_artist_with_search_triggers_album_search(self):
-        existing = artist(ARTIST_A, 5, "Artist A", qualityProfileId=2, monitored=True, monitorNewItems="all")
-        routes = make_routes() | {
-            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A", artist_id=5)],
-            ("GET", "/artist"): [existing],
-            ("GET", "/album"): [{"id": 51, "foreignAlbumId": ALBUM_A, "monitored": False}],
-            ("PUT", "/album/monitor"): None,
-            ("POST", "/command"): {"id": 99},
-        }
-        lidarr, session = make_lidarr(routes, search=True)
-        assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
-        assert [put.json for put in session.sent("PUT", "/album/monitor")] == [{"albumIds": [51], "monitored": True}]
-        assert [post.json for post in session.sent("POST", "/command")] == [{"name": "AlbumSearch", "albumIds": [51]}]
-
-    def test_existing_artist_redirected_release_id_matches_lookup_foreign_album_id(self, logger):
-        cache = FakeAddsCache()
-        existing = artist(ARTIST_A, 5, "Artist A", qualityProfileId=2, monitored=True, monitorNewItems="all")
-        routes = make_routes() | {
-            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A", artist_id=5)],
-            ("GET", "/artist"): [existing],
-            ("GET", "/album"): [{"id": 51, "foreignAlbumId": ALBUM_A, "monitored": False}],
-            ("PUT", "/album/monitor"): None,
-        }
-        lidarr, session = make_lidarr(routes, cache=cache)
-        assert lidarr.add_albums([(RELEASE_A, "Artist A - Album A")]) == [ALBUM_A]
-        assert session.sent("GET", "/album/lookup")[0].params == {"term": f"lidarr:{RELEASE_A}"}
-        assert [put.json for put in session.sent("PUT", "/album/monitor")] == [{"albumIds": [51], "monitored": True}]
-        assert not session.sent("POST", "/album")
-        assert cache.updates == [(f"album:{RELEASE_A}", LIBRARY)]
+        assert cache.updates == [(f"album:{expected_cache_id}", LIBRARY)]
         assert logger.info_messages == ["Monitored Album in Lidarr | Artist A - Album A"]
 
     def test_existing_artist_already_monitored_album_skips_redundant_put(self, logger):
@@ -651,7 +665,7 @@ class TestAddAlbums:
         assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY)]
         assert logger.info_messages == ["Added Album to Lidarr | Artist A - Album A"]
 
-    def test_missing_artist_is_added_via_post_album_with_unmonitored_artist(self, logger):
+    def test_missing_artist_is_added_via_post_album_with_monitored_artist_and_single_album_target(self, logger):
         cache = FakeAddsCache()
         routes = make_routes() | {
             ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A", metadataProfileId=3)],
@@ -682,16 +696,17 @@ class TestAddAlbums:
                 "metadataProfileId": 3,
                 "qualityProfileId": 2,
                 "rootFolderPath": "/music",
-                "monitored": False,
+                "monitored": True,
                 "monitorNewItems": "none",
                 "tags": [KOMETA],
-                "addOptions": {"monitor": "none", "searchForMissingAlbums": False},
+                "addOptions": {"albumsToMonitor": [ALBUM_A], "searchForMissingAlbums": False},
             },
         }
+        assert "monitor" not in post.json["artist"]["addOptions"]
         assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY)]
         assert logger.info_messages == ["Added Album to Lidarr | Artist A - Album A"]
 
-    def test_missing_artist_redirected_release_id_adds_lookup_album_and_caches_requested_id(self, logger):
+    def test_missing_artist_redirected_release_id_targets_lookup_foreign_album_id(self, logger):
         cache = FakeAddsCache()
         routes = make_routes() | {
             ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A")],
@@ -710,9 +725,10 @@ class TestAddAlbums:
         assert post.json["foreignAlbumId"] == ALBUM_A
         assert post.json["monitored"] is True
         assert post.json["addOptions"] == {"searchForNewAlbum": True}
-        assert post.json["artist"]["monitored"] is False
+        assert post.json["artist"]["monitored"] is True
         assert post.json["artist"]["monitorNewItems"] == "none"
-        assert post.json["artist"]["addOptions"] == {"monitor": "none", "searchForMissingAlbums": False}
+        assert post.json["artist"]["addOptions"] == {"albumsToMonitor": [ALBUM_A], "searchForMissingAlbums": False}
+        assert "monitor" not in post.json["artist"]["addOptions"]
         assert not session.sent("POST", "/artist")
         assert not session.sent("POST", "/command")
         assert cache.updates == [(f"album:{RELEASE_A}", LIBRARY)]
@@ -746,16 +762,6 @@ class TestAddAlbums:
         assert len(session.sent("GET", "/artist")) == 1
         assert session.sent("GET", "/album")[0].params == {"artistId": 9}
         assert [put.json for put in session.sent("PUT", "/album/monitor")] == [{"albumIds": [61], "monitored": True}]
-
-    def test_post_album_invalid_response_raises_failed(self):
-        routes = make_routes() | {
-            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A")],
-            ("GET", "/artist"): [],
-            ("POST", "/album"): ["unexpected"],
-        }
-        lidarr, _ = make_lidarr(routes)
-        with pytest.raises(Failed, match="Expected an album object when adding an album"):
-            lidarr.add_albums([ALBUM_A])
 
     def test_cached_album_is_skipped_unless_ignore_cache_is_set(self, logger):
         routes = make_routes() | {

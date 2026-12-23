@@ -547,7 +547,7 @@ class TestFilterAndSaveItems:
 
 
 class TestLidarrMissingAlbums:
-    def test_run_missing_sends_album_and_track_ids_but_not_artist_ids_to_lidarr(self, monkeypatch):
+    def test_run_missing_sends_only_not_found_albums_and_skips_ambiguous_tracks_and_artists(self, monkeypatch):
         logger = FakeLogger()
         monkeypatch.setattr(builder_module, "logger", logger)
         recorded = []
@@ -558,7 +558,10 @@ class TestLidarrMissingAlbums:
             details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
             do_report=False,
             missing_artists=[{"name": "Artist Only", "mbid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "reason": "not found"}],
-            missing_albums=[{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}],
+            missing_albums=[
+                {"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"},
+                {"artist": "Artist D", "name": "Album D", "mbid": "44444444-4444-4444-8444-444444444444", "reason": "ambiguous"},
+            ],
             missing_tracks=[
                 {"artist": "Artist B", "album": "Album B", "name": "Track B", "mbid": "22222222-2222-4222-8222-222222222222", "reason": "not found"},
                 {"artist": "Artist C", "album": "Album C", "name": "Track C", "mbid": "", "reason": "not found"},
@@ -566,14 +569,10 @@ class TestLidarrMissingAlbums:
         )
 
         assert builder.run_missing() == (0, 0)
-        assert recorded == [
-            ("11111111-1111-4111-8111-111111111111", "Artist A - Album A"),
-            ("22222222-2222-4222-8222-222222222222", "Artist B - Album B - Track B"),
-            (None, "Artist C - Album C - Track C"),
-        ]
+        assert recorded == [("11111111-1111-4111-8111-111111111111", "Artist A - Album A")]
         lidarr_fake.add_artists.assert_not_called()
 
-    def test_run_missing_skips_lidarr_when_add_missing_is_off_or_only_artists_missing(self, monkeypatch):
+    def test_run_missing_skips_lidarr_when_add_missing_is_off_or_playlist_or_no_albums_missing(self, monkeypatch):
         monkeypatch.setattr(builder_module, "logger", FakeLogger())
         add_albums = MagicMock()
         library = SimpleNamespace(name="Music", is_movie=False, is_show=False, is_music=True, Lidarr=SimpleNamespace(add_missing=False, add_albums=add_albums))
@@ -588,28 +587,34 @@ class TestLidarrMissingAlbums:
         add_albums.assert_not_called()
 
         library.Lidarr = SimpleNamespace(add_missing=True, add_albums=add_albums)
-        builder.missing_albums = []
+        builder.playlist = True
+        builder.music_playlist = True
+        builder.run_missing()
+        add_albums.assert_not_called()
+
+        builder.playlist = False
+        builder.music_playlist = False
+        builder.missing_albums = [{"artist": "Artist D", "name": "Album D", "mbid": "44444444-4444-4444-8444-444444444444", "reason": "ambiguous"}]
+        builder.missing_tracks = [{"artist": "Artist B", "album": "Album B", "name": "Track B", "mbid": "22222222-2222-4222-8222-222222222222", "reason": "not found"}]
         builder.missing_artists = [{"name": "Artist Only", "mbid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "reason": "not found"}]
         builder.run_missing()
         add_albums.assert_not_called()
 
-    def test_run_missing_handles_music_playlists_and_logs_lidarr_failures(self, monkeypatch):
+    def test_run_missing_logs_lidarr_failures_for_album_collections(self, monkeypatch):
         logger = FakeLogger()
         monkeypatch.setattr(builder_module, "logger", logger)
         add_albums = MagicMock(side_effect=Failed("Lidarr Error: 500 Server Error"))
         library = SimpleNamespace(name="Music", is_movie=False, is_show=False, is_music=True, Lidarr=SimpleNamespace(add_missing=True, add_albums=add_albums))
         builder = make_builder(
             library=library,
-            playlist=True,
-            music_playlist=True,
             details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
             missing_artists=[],
-            missing_albums=[],
-            missing_tracks=[{"artist": "Artist B", "album": "Album B", "name": "Track B", "mbid": "22222222-2222-4222-8222-222222222222", "reason": "not found"}],
+            missing_albums=[{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}],
+            missing_tracks=[],
         )
 
         assert builder.run_missing() == (0, 0)
-        add_albums.assert_called_once_with([("22222222-2222-4222-8222-222222222222", "Artist B - Album B - Track B")])
+        add_albums.assert_called_once_with([("11111111-1111-4111-8111-111111111111", "Artist A - Album A")])
         assert logger.error_messages == ["Lidarr Error: 500 Server Error"]
 
     def test_run_missing_does_not_call_lidarr_on_non_music_backends(self, monkeypatch):
@@ -626,10 +631,10 @@ class TestLidarrMissingAlbums:
         builder.run_missing()
         add_albums.assert_not_called()
 
-    def test_do_missing_enables_for_music_lidarr_add_missing_when_reports_off(self, monkeypatch):
+    def test_lidarr_add_missing_collection_override_and_do_missing(self, monkeypatch):
         monkeypatch.setattr(builder_module, "logger", FakeLogger())
 
-        def make_music_library(add_missing):
+        def make_music_library(add_missing, add_albums_mock):
             library = MagicMock()
             library.is_movie = False
             library.is_show = False
@@ -645,7 +650,7 @@ class TestLidarrMissingAlbums:
             library.save_report = False
             library.Radarr = None
             library.Sonarr = None
-            library.Lidarr = SimpleNamespace(add_missing=add_missing)
+            library.Lidarr = SimpleNamespace(add_missing=add_missing, add_albums=add_albums_mock)
             library.split.side_effect = lambda key: (key, "", key)
             library.get_collection.side_effect = Failed("Plex Error: Collection not found")
             return library
@@ -657,11 +662,47 @@ class TestLidarrMissingAlbums:
         config.save_report = False
         config.Seerr = None
 
-        enabled = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(True))
-        disabled = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(False))
+        sample_album = [{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}]
 
-        assert enabled.do_missing is True
-        assert disabled.do_missing is False
+        # Inherited from library setting
+        inherited_on_mock = MagicMock()
+        inherited_on = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(True, inherited_on_mock))
+        assert inherited_on.lidarr_details["add_missing"] is True
+        assert inherited_on.do_missing is True
+
+        inherited_off_mock = MagicMock()
+        inherited_off = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(False, inherited_off_mock))
+        assert inherited_off.lidarr_details["add_missing"] is False
+        assert inherited_off.do_missing is False
+
+        # Per-collection opt-out when library add_missing is true
+        opted_out_mock = MagicMock()
+        opted_out = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True, "lidarr_add_missing": False}, library=make_music_library(True, opted_out_mock))
+        assert opted_out.lidarr_details["add_missing"] is False
+        assert opted_out.do_missing is False
+        opted_out.missing_albums = list(sample_album)
+        opted_out.run_missing()
+        opted_out_mock.assert_not_called()
+
+        # Per-collection opt-in when library add_missing is false
+        opted_in_mock = MagicMock()
+        opted_in = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True, "lidarr_add_missing": True}, library=make_music_library(False, opted_in_mock))
+        assert opted_in.lidarr_details["add_missing"] is True
+        assert opted_in.do_missing is True
+        opted_in.missing_albums = list(sample_album)
+        opted_in.run_missing()
+        opted_in_mock.assert_called_once_with([("11111111-1111-4111-8111-111111111111", "Artist A - Album A")])
+
+        # Non-album Music levels stay off even when library add_missing is true
+        track_mock = MagicMock()
+        track_builder = CollectionBuilder(config, MagicMock(), "Tracks", {"builder_level": "track", "library_all": True}, library=make_music_library(True, track_mock))
+        assert track_builder.lidarr_details["add_missing"] is False
+        assert track_builder.do_missing is False
+
+        # Excluded from playlists, included in music and parts-collection attributes
+        assert "lidarr_add_missing" not in playlist_attributes
+        assert "lidarr_add_missing" in builder_module.music_attributes
+        assert "lidarr_add_missing" in parts_collection_valid
 
     @staticmethod
     def _tmdb_filter_builder(monkeypatch, tmdb_error):
@@ -2441,6 +2482,7 @@ class TestDispatchTables:
             "none_builders",
             "radarr_details",
             "sonarr_details",
+            "lidarr_details",
         ],
     )
     def test_table_has_no_duplicates(self, table_name):
@@ -2471,6 +2513,7 @@ class TestDispatchTables:
             "none_builders",
             "radarr_details",
             "sonarr_details",
+            "lidarr_details",
         ],
     )
     def test_table_entries_are_non_empty_strings(self, table_name):

@@ -47,27 +47,29 @@ tags:
   - item_sonarr_tag
   - item_sonarr_tag.remove
   - item_sonarr_tag.sync
+  - lidarr_add_missing
 ---
 
-# Radarr, Sonarr, and Seerr Options
+# Radarr, Sonarr, Lidarr, and Seerr Options
 
 Control media additions, requests, and tag updates for an individual collection
 or playlist definition. Put these options beside a builder, rather than inside
 its dictionary. For source selection, see the
-[Radarr](builders/radarr/index.md) and [Sonarr](builders/sonarr/index.md) builders.
+[Radarr](builders/radarr/index.md), [Sonarr](builders/sonarr/index.md), and
+[Lidarr](builders/lidarr/index.md) builders.
 
 !!! warning "Configure the service first"
 
-    Configure [Radarr](../config/radarr.md), [Sonarr](../config/sonarr.md), or
-    [Seerr](../config/seerr.md) globally or for the library before using its
-    definition options. Radarr/Sonarr values inherit their global/library
-    configuration unless overridden here.
+    Configure [Radarr](../config/radarr.md), [Sonarr](../config/sonarr.md),
+    [Lidarr](../config/lidarr.md), or [Seerr](../config/seerr.md) globally or
+    for the library before using its definition options. Radarr/Sonarr/Lidarr
+    values inherit their global/library configuration unless overridden here.
 
 ## Adding to arr
 
 | Option | Selects for addition |
 |:-------|:---------------------|
-| `radarr_add_missing`, `sonarr_add_missing` | Builder results missing from Plex |
+| `radarr_add_missing`, `sonarr_add_missing`, `lidarr_add_missing` | Builder results missing from Plex |
 | `radarr_add_existing`, `sonarr_add_existing` | Builder results already in Plex but not in Radarr/Sonarr |
 
 <span id="arr-add-missing"></span>
@@ -216,6 +218,26 @@ service's addition settings. Values accept a YAML list or comma-separated string
         radarr_taglist: curated
         item_radarr_tag.sync: "kometa,curated"
     ```
+
+## Lidarr options {#lidarr-definition-settings}
+
+`lidarr_add_missing` overrides the global or library `lidarr.add_missing`
+setting for an individual album-level Music collection (it is not supported on
+track collections or `music_playlists`). See
+[Lidarr configuration](../config/lidarr.md) for connection settings and how
+newly added artists and albums are monitored.
+
+| Attribute | Value | Purpose |
+|:----------|:------|:--------|
+| `lidarr_add_missing` | Boolean | Override Lidarr's `add_missing` setting for an album-level Music collection |
+
+```yaml
+collections:
+  Top Albums to Add:
+    builder_level: album
+    lastfm_user_top_albums: username
+    lidarr_add_missing: true
+```
 
 ## Seerr options {#seerr-definition-settings}
 
