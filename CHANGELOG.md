@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add the `track_file` builder for Music collections and `music_playlists`. It reads a local M3U, M3U8, or CSV track list in file order, matches tracks already in the Music library, and skips a track it cannot match. A movie or show library cannot use it.
+- Add the `track_file` builder for Music collections and `music_playlists`. It reads a local M3U, M3U8, or CSV track list in file order, accepting `Artist Name(s)` CSV headers and durations in seconds, `m:ss`, or `h:mm:ss` (logging and ignoring unusable or out-of-range durations). It matches tracks already in the Music library, skips tracks it cannot match, and raises an error when no tracks are parsed from the file(s). A movie or show library cannot use it.
 
 - Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
 

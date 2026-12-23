@@ -63,22 +63,22 @@ after trimming whitespace). The `album` header is required, though individual
 
 | Field | Required | Accepted headers | Notes |
 |:------|:---------|:-----------------|:------|
-| Artist | Yes | `artist`, `artist name` | Required on each track row |
+| Artist | Yes | `artist`, `artist name`, `artist name(s)` | Required on each track row |
 | Album | Yes | `album`, `album name` | Header required; cell may be empty |
 | Title | Yes | `title`, `track`, `track name`, `name` | Required on each track row |
-| Duration | No | `duration`, `time` | Positive seconds (whole or decimal) |
+| Duration | No | `duration`, `time` | Positive seconds (whole or decimal), `m:ss`, or `h:mm:ss` up to 24 hours; unusable or out-of-range values are logged and ignored |
 
 Extra columns such as `Playlist name`, `Type`, `ISRC`, or `Spotify - id` are
 ignored. One collection or playlist definition always creates one list; a
 playlist-name column does not split the file into multiple playlists.
 
-If any required header is missing, Kometa fails the definition and leaves the
-collection unchanged. Blank rows are ignored, and rows missing either artist or
-title are skipped and logged.
+If any required header is missing, or if no tracks are parsed from the file(s),
+Kometa fails the definition and leaves the collection unchanged. Blank rows are
+ignored, and rows missing either artist or title are skipped and logged.
 
 ```csv
-Track name,Artist name,Album,Duration,Playlist name
-First Song,First Artist,Album A,180.5,Road Trip
+Track name,Artist Name(s),Album,Duration,Playlist name
+First Song,First Artist,Album A,3:00.5,Road Trip
 Second Song,Second Artist,,210,Road Trip
 ```
 
@@ -87,9 +87,11 @@ Second Song,Second Artist,,210,Road Trip
 Extended playlist files (`.m3u` and `.m3u8`) are read as UTF-8 (with or without
 a BOM) using their metadata directives:
 
-* `#EXTINF:<seconds>,<artist> - <title>` supplies the track metadata. Positive
-  `<seconds>` values set duration in seconds; `-1`, `0`, or non-numeric values
-  count as no duration. Artist and title split on the first ` - `.
+* `#EXTINF:<duration>,<artist> - <title>` supplies the track metadata. Positive
+  seconds (whole or decimal), `m:ss`, or `h:mm:ss` values up to 24 hours set the
+  duration; `-1` and `0` count as no duration, and values that cannot be parsed
+  or exceed 24 hours are logged and ignored. Artist and title split on the first
+  ` - `.
 * Optional `#EXTALB:<album>` or `#EXTALBUM:<album>` before the location line
   sets the album name for that track.
 * Blank lines and other `#` lines (such as `#EXTM3U` and comments) are ignored.
@@ -122,4 +124,7 @@ at their first position.
 
 Any entry that cannot be matched (not found or ambiguous) is omitted from the
 collection or playlist, logged as `Track File: skipped ...`, and recorded in the
-missing-tracks report.
+missing-tracks report. If no tracks are parsed from the configured file(s) (such
+as a header-only CSV or an empty M3U), Kometa raises
+`Track File Error: No tracks found.` so `sync_mode: sync` will not clear the
+collection.

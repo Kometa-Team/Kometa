@@ -226,6 +226,8 @@ def test_csv_aliases_bom_extra_columns_order_and_duplicate_deduplication(tmp_pat
         "Artist,Album Name,Title,Time",
         " artist , album , track , duration ",
         "ARTIST NAME,ALBUM NAME,NAME",
+        "Artist Name(s),Album,Track Name,Duration",
+        "ARTIST NAME(S),ALBUM NAME,TITLE",
     ],
 )
 def test_csv_supports_case_insensitive_header_aliases(tmp_path, header):
@@ -236,6 +238,147 @@ def test_csv_supports_case_insensitive_header_aliases(tmp_path, header):
     library = make_music_library([plex_track("Artist One", "Album One", "Song One", 11, 180000)])
 
     assert trackfile.get_rating_keys(str(csv_path), library) == [(11, "ratingKey")]
+
+
+@pytest.mark.parametrize(
+    "filename, content",
+    [
+        ("header-only.csv", "Artist,Album,Title\n"),
+        ("blank-rows.csv", "Artist,Album,Title\n , , \n\n"),
+        ("skipped-rows.csv", "Artist,Album,Title\nOnly Artist,Album A,\n,Album B,Only Title\n"),
+        ("empty.m3u", ""),
+        ("comments-only.m3u8", "#EXTM3U\n# just a comment\n\n"),
+    ],
+)
+def test_empty_parsed_track_list_raises_failed(tmp_path, filename, content):
+    file_path = tmp_path / filename
+    file_path.write_text(content, encoding="utf-8")
+    library = make_music_library([plex_track("Artist One", "Album One", "Song One", 11, 180000)])
+
+    with pytest.raises(Failed, match=r"^Track File Error: No tracks found\.$"):
+        trackfile.get_rating_keys(str(file_path), library)
+
+    library.get_all.assert_not_called()
+
+
+def test_multiple_files_succeed_when_one_is_header_only_and_another_has_tracks(tmp_path):
+    empty_csv = tmp_path / "header-only.csv"
+    empty_csv.write_text("Artist Name(s),Album,Track Name\n", encoding="utf-8")
+    tracks_csv = tmp_path / "tracks.csv"
+    tracks_csv.write_text("Artist Name(s),Album,Track Name\nArtist One,Album One,Song One\n", encoding="utf-8")
+
+    library = make_music_library([plex_track("Artist One", "Album One", "Song One", 11, 180000)])
+
+    assert trackfile.get_rating_keys([str(empty_csv), str(tracks_csv)], library) == [(11, "ratingKey")]
+
+
+@pytest.mark.parametrize(
+    "raw_value, expected",
+    [
+        ("180", 180.0),
+        ("180.5", 180.5),
+        ("3:20", 200.0),
+        ("03:20", 200.0),
+        ("3:20.5", 200.5),
+        ("0:45", 45.0),
+        ("1:02:03", 3723.0),
+        ("01:02:03.5", 3723.5),
+        (str(trackfile.max_duration_seconds), float(trackfile.max_duration_seconds)),
+        ("24:00:00", float(trackfile.max_duration_seconds)),
+        ("1440:00", float(trackfile.max_duration_seconds)),
+    ],
+)
+def test_parse_duration_accepts_seconds_and_clock_formats(raw_value, expected, patch_loggers):
+    assert trackfile._parse_duration(raw_value, source="playlist.csv row 2") == pytest.approx(expected)
+    assert patch_loggers.info_messages == []
+
+
+@pytest.mark.parametrize("raw_value", [None, "", "   ", "0", 0, "-1", -1])
+def test_parse_duration_quietly_ignores_empty_and_unknown_sentinels(raw_value, patch_loggers):
+    assert trackfile._parse_duration(raw_value, source="playlist.m3u line 2") is None
+    assert patch_loggers.info_messages == []
+
+
+@pytest.mark.parametrize(
+    "raw_value",
+    [
+        "bad",
+        "abc",
+        "3:99",
+        "3:75",
+        "1:60:00",
+        "1:02:60",
+        "1:2:3:4",
+        "0:00",
+        "0:00:00",
+        "-5",
+        "nan",
+        "inf",
+        "200000",
+        str(trackfile.max_duration_seconds + 1),
+        "24:00:01",
+    ],
+)
+def test_parse_duration_logs_and_ignores_invalid_or_out_of_range_values(raw_value, patch_loggers):
+    source = "/tmp/list.csv row 7"
+    assert trackfile._parse_duration(raw_value, source=source) is None
+    assert any(source in msg and raw_value in msg for msg in patch_loggers.info_messages)
+
+
+def test_clock_and_millisecond_durations_in_csv_and_m3u(tmp_path, patch_loggers):
+    csv_path = tmp_path / "clock.csv"
+    csv_path.write_text(
+        "Artist Name(s),Album,Track Name,Duration\n" "Band,,Short Track,3:20\n" "Band,,Long Track,1:02:03\n" "Band,,Millis Track,200000\n" "Band,,Millis Ambiguous,200000\n" "Band,,Broken Clock,3:99\n" "Band,,Bad Text,bad\n",
+        encoding="utf-8",
+    )
+    m3u_path = tmp_path / "clock.m3u8"
+    m3u_path.write_text(
+        "#EXTM3U\n"
+        "#EXTINF:3:20,Band - Short Track\n"
+        "/unused/short.flac\n"
+        "#EXTINF:1:02:03,Band - Long Track\n"
+        "/unused/long.flac\n"
+        "#EXTINF:200000,Band - Millis Track\n"
+        "/unused/millis.flac\n"
+        "#EXTINF:200000,Band - Millis Ambiguous\n"
+        "/unused/millis-ambiguous.flac\n"
+        "#EXTINF:3:99,Band - Broken Clock\n"
+        "/unused/broken.flac\n",
+        encoding="utf-8",
+    )
+
+    library = make_music_library(
+        [
+            plex_track("Band", "Album One", "Short Track", 101, 200000),
+            plex_track("Band", "Album Two", "Short Track", 102, 260000),
+            plex_track("Band", "Album One", "Long Track", 201, 3723000),
+            plex_track("Band", "Album Two", "Long Track", 202, 180000),
+            plex_track("Band", "Album One", "Millis Track", 301, 200000),
+            plex_track("Band", "Album One", "Millis Ambiguous", 302, 200000000),
+            plex_track("Band", "Album Two", "Millis Ambiguous", 303, 200000),
+            plex_track("Band", "Album One", "Broken Clock", 401, 200000),
+            plex_track("Band", "Album Two", "Broken Clock", 402, 250000),
+            plex_track("Band", "Album One", "Bad Text", 501, 200000),
+            plex_track("Band", "Album Two", "Bad Text", 502, 250000),
+        ]
+    )
+
+    csv_result = trackfile.get_rating_keys(str(csv_path), library)
+    assert csv_result[:3] == [(101, "ratingKey"), (201, "ratingKey"), (301, "ratingKey")]
+    assert [json.loads(payload)["reason"] for payload, kind in csv_result[3:] if kind == "music_missing"] == ["ambiguous", "ambiguous", "ambiguous"]
+    assert any(f"{csv_path.resolve()} row 4" in msg and "200000" in msg for msg in patch_loggers.info_messages)
+    assert any(f"{csv_path.resolve()} row 5" in msg and "200000" in msg for msg in patch_loggers.info_messages)
+    assert any(f"{csv_path.resolve()} row 6" in msg and "3:99" in msg for msg in patch_loggers.info_messages)
+    assert any(f"{csv_path.resolve()} row 7" in msg and "bad" in msg for msg in patch_loggers.info_messages)
+
+    patch_loggers.info_messages.clear()
+    m3u_result = trackfile.get_rating_keys(str(m3u_path), library)
+    assert m3u_result[:3] == [(101, "ratingKey"), (201, "ratingKey"), (301, "ratingKey")]
+    assert len(m3u_result) == 5
+    assert [json.loads(payload)["reason"] for payload, kind in m3u_result[3:] if kind == "music_missing"] == ["ambiguous", "ambiguous"]
+    assert any(f"{m3u_path.resolve()} line 6" in msg and "200000" in msg for msg in patch_loggers.info_messages)
+    assert any(f"{m3u_path.resolve()} line 8" in msg and "200000" in msg for msg in patch_loggers.info_messages)
+    assert any(f"{m3u_path.resolve()} line 10" in msg and "3:99" in msg for msg in patch_loggers.info_messages)
 
 
 @pytest.mark.parametrize(

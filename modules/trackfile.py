@@ -2,6 +2,7 @@ import csv
 import json
 import math
 import os
+import re
 from typing import NamedTuple
 
 from modules import util
@@ -11,9 +12,10 @@ logger = util.logger
 
 builders = ["track_file"]
 supported_extensions = (".csv", ".m3u", ".m3u8")
+max_duration_seconds = 86400
 
 csv_header_aliases = {
-    "artist": ("artist", "artist name"),
+    "artist": ("artist", "artist name", "artist name(s)"),
     "album": ("album", "album name"),
     "title": ("title", "track", "track name", "name"),
     "duration": ("duration", "time"),
@@ -21,6 +23,8 @@ csv_header_aliases = {
 csv_required_headers = ("artist", "album", "title")
 
 _INVALID_EXTINF = object()
+_CLOCK_MM_SS_PATTERN = re.compile(r"^(\d+):(\d{2}(?:\.\d+)?)$")
+_CLOCK_HH_MM_SS_PATTERN = re.compile(r"^(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$")
 
 
 class TrackEntry(NamedTuple):
@@ -40,17 +44,69 @@ def _is_url(value):
     return value.lower().startswith(("http://", "https://"))
 
 
-def _parse_duration(value):
+def _log_ignored_duration(text, source, reason=None):
+    location = f" in {source}" if source else ""
+    if reason:
+        _log_info(f"Track File: ignored duration '{text}'{location} ({reason})")
+    else:
+        _log_info(f"Track File: ignored invalid duration '{text}'{location}")
+
+
+def _parse_duration(value, source=None):
     if value is None:
         return None
     text = str(value).strip()
     if not text:
         return None
+
+    if ":" in text:
+        mm_ss = _CLOCK_MM_SS_PATTERN.fullmatch(text)
+        hh_mm_ss = _CLOCK_HH_MM_SS_PATTERN.fullmatch(text) if mm_ss is None else None
+        if mm_ss:
+            minutes = int(mm_ss.group(1))
+            seconds_part = float(mm_ss.group(2))
+            if not math.isfinite(seconds_part) or seconds_part >= 60:
+                _log_ignored_duration(text, source)
+                return None
+            total = minutes * 60 + seconds_part
+        elif hh_mm_ss:
+            hours = int(hh_mm_ss.group(1))
+            minutes = int(hh_mm_ss.group(2))
+            seconds_part = float(hh_mm_ss.group(3))
+            if minutes >= 60 or not math.isfinite(seconds_part) or seconds_part >= 60:
+                _log_ignored_duration(text, source)
+                return None
+            total = hours * 3600 + minutes * 60 + seconds_part
+        else:
+            _log_ignored_duration(text, source)
+            return None
+
+        if total <= 0:
+            _log_ignored_duration(text, source)
+            return None
+        if total > max_duration_seconds:
+            _log_ignored_duration(text, source, f"exceeds {max_duration_seconds} seconds")
+            return None
+        return total
+
     try:
         seconds = float(text)
     except ValueError:
+        _log_ignored_duration(text, source)
         return None
-    return seconds if math.isfinite(seconds) and seconds > 0 else None
+
+    if not math.isfinite(seconds):
+        _log_ignored_duration(text, source)
+        return None
+    if seconds in (0, -1):
+        return None
+    if seconds < 0:
+        _log_ignored_duration(text, source)
+        return None
+    if seconds > max_duration_seconds:
+        _log_ignored_duration(text, source, f"exceeds {max_duration_seconds} seconds")
+        return None
+    return seconds
 
 
 def validate_file(data):
@@ -125,7 +181,6 @@ def _parse_csv(file_path):
                 artist = str(row.get(columns["artist"]) or "").strip()
                 album = str(row.get(columns["album"]) or "").strip() or None
                 title = str(row.get(columns["title"]) or "").strip()
-                duration = _parse_duration(row.get(duration_column)) if duration_column else None
                 if not artist or not title:
                     if artist or title:
                         missing_field = "title" if not title else "artist"
@@ -134,6 +189,7 @@ def _parse_csv(file_path):
                     else:
                         _log_info(f"Track File: skipped row {row_number} in {file_path} (missing artist and title)")
                     continue
+                duration = _parse_duration(row.get(duration_column), source=f"{file_path} row {row_number}") if duration_column else None
                 entries.append(TrackEntry(artist=artist, album=album, title=title, duration=duration))
     except (OSError, UnicodeDecodeError, csv.Error) as e:
         raise Failed(f"Track File Error: Unable to read {file_path}: {e}") from e
@@ -170,7 +226,6 @@ def _parse_m3u(file_path):
                             pending_extinf = _INVALID_EXTINF
                             continue
                         duration_text, metadata = payload.split(",", 1)
-                        duration = _parse_duration(duration_text)
                         metadata = metadata.strip()
                         if " - " not in metadata:
                             _log_info(f"Track File: skipped {metadata or line} in {file_path} line {line_number} (missing ' - ' separator)")
@@ -181,6 +236,7 @@ def _parse_m3u(file_path):
                             _log_info(f"Track File: skipped {metadata} in {file_path} line {line_number} (missing artist or title)")
                             pending_extinf = _INVALID_EXTINF
                             continue
+                        duration = _parse_duration(duration_text, source=f"{file_path} line {line_number}")
                         pending_extinf = (artist, title, duration)
                     elif upper.startswith("#EXTALB:") or upper.startswith("#EXTALBUM:"):
                         album_value = line.split(":", 1)[1].strip()
@@ -216,6 +272,9 @@ def get_rating_keys(data, library):
     for file_path in paths:
         _log_info(f"Processing Track File: {file_path}")
         entries.extend(_parse_file(file_path))
+
+    if not entries:
+        raise Failed("Track File Error: No tracks found.")
 
     matcher = MusicMatcher([library], "track")
     results = []
