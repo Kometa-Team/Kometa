@@ -3750,7 +3750,7 @@ class CollectionBuilder:
                     methods=dict_methods,
                     parent=method_name,
                     options=mojo.dome_range_options if dome else mojo.intl_range_options,
-                )
+                ).lower()
                 if not dome:
                     final["chart"] = util.parse(
                         self.Type,
@@ -3769,29 +3769,33 @@ class CollectionBuilder:
                     og_year = dict_data[dict_methods[_m]]
                     if not og_year:
                         raise BuilderValidationError(f"{self.Type} Error: {method_name} {_m} attribute is blank")
-                    if str(og_year).startswith("current-"):
+                    year_text = str(og_year).strip().lower()
+                    if year_text.startswith("current-"):
                         try:
-                            chart_date = self.current_time - relativedelta(years=int(og_year.split("-")[1]))
-                        except ValueError:
+                            chart_date = self.current_time - relativedelta(years=int(year_text.split("-")[1]))
+                        except (ValueError, OverflowError):
                             raise BuilderValidationError(f"{self.Type} Error: {method_name} {_m} attribute invalid: {og_year}")
                     else:
-                        _y = util.parse(
-                            self.Type,
-                            _m,
-                            dict_data,
-                            methods=dict_methods,
-                            parent=method_name,
-                            default="current",
-                            options=mojo.year_options,
-                        )
+                        _y = str(
+                            util.parse(
+                                self.Type,
+                                _m,
+                                dict_data,
+                                methods=dict_methods,
+                                parent=method_name,
+                                default="current",
+                                options=mojo.year_options,
+                            )
+                        ).lower()
                         if _y != "current":
-                            chart_date = self.current_time - relativedelta(years=self.current_time.year - _y)
+                            chart_date = self.current_time - relativedelta(years=self.current_time.year - int(_y))
                 if final["range"] != "yearly":
                     if "range_data" not in dict_methods:
                         raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute not found")
                     og_data = dict_data[dict_methods["range_data"]]
                     if not og_data:
                         raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute is blank")
+                    period = str(og_data).strip().lower()
 
                     if final["range"] == "holiday":
                         final["range_data"] = util.parse(
@@ -3801,89 +3805,100 @@ class CollectionBuilder:
                             methods=dict_methods,
                             parent=method_name,
                             options=mojo.holiday_options,
-                        )
+                        ).lower()
                     elif final["range"] == "daily":
-                        if og_data == "current":
-                            final["range_data"] = datetime.strftime(self.current_time, "%Y-%m-%d")  # noqa
-                        elif str(og_data).startswith("current-"):
+                        if period.startswith(("current", "today")):
+                            offset = re.fullmatch(r"(?:current|today)(?:\s*-\s*([0-9]+))?", period)
                             try:
-                                final["range_data"] = datetime.strftime(self.current_time - timedelta(days=int(og_data.split("-")[1])), "%Y-%m-%d")  # noqa
-                            except ValueError:
+                                if offset is None:
+                                    raise ValueError
+                                final["range_data"] = datetime.strftime(self.current_time - timedelta(days=int(offset.group(1) or 0)), "%Y-%m-%d")  # noqa
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            if re.fullmatch(r"\d{1,2}-\d{1,2}-\d{4}", str(og_data)):
-                                og_data = og_data.replace("-", "/")
-                            final["range_data"] = util.parse(self.Type, "range_data", og_data, parent=method_name, default="current", datatype="date", date_return="%Y-%m-%d")
-                    elif final["range"] in ["weekend", "weekly"]:
-                        if str(og_data).startswith("current-"):
                             try:
-                                final_date = chart_date - timedelta(weeks=int(og_data.split("-")[1]))
+                                final["range_data"] = util.validate_date(re.sub(r"^(\d{1,2})-(\d{1,2})-(\d{4})$", r"\1/\2/\3", period), return_as="%Y-%m-%d")
+                            except Failed:
+                                final["range_data"] = datetime.strftime(self.current_time, "%Y-%m-%d")  # noqa
+                                logger.warning(f"{self.Type} Warning: {method_name} range_data attribute {og_data} must match pattern MM-DD-YYYY, MM/DD/YYYY, or YYYY-MM-DD (e.g. 12-25-2020) using {final['range_data']} as default")
+                    elif final["range"] in ["weekend", "weekly"]:
+                        if period.startswith("current-"):
+                            try:
+                                final_date = chart_date - timedelta(weeks=int(period.split("-")[1]))
                                 final_iso = final_date.isocalendar()
                                 final["range_data"] = final_iso.week
                                 final["year"] = final_iso.year
-                            except ValueError:
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            _v = util.parse(
-                                self.Type,
-                                "range_data",
-                                dict_data,
-                                methods=dict_methods,
-                                parent=method_name,
-                                default="current",
-                                options=["current"] + [str(i) for i in range(1, 54)],
-                            )
+                            _v = str(
+                                util.parse(
+                                    self.Type,
+                                    "range_data",
+                                    dict_data,
+                                    methods=dict_methods,
+                                    parent=method_name,
+                                    default="current",
+                                    options=["current"] + [str(i) for i in range(1, 54)],
+                                )
+                            ).lower()
                             current_iso = chart_date.isocalendar()
                             final["range_data"] = current_iso.week if _v == "current" else int(_v)
-                            final["year"] = current_iso.year
+                            final["year"] = current_iso.year if _v == "current" else chart_date.year
                     elif final["range"] == "monthly":
-                        if str(og_data).startswith("current-"):
+                        if period.startswith("current-"):
                             try:
-                                final_date = chart_date - relativedelta(months=int(og_data.split("-")[1]))
+                                final_date = chart_date - relativedelta(months=int(period.split("-")[1]))
                                 final["range_data"] = util.pretty_months[final_date.month].lower()
                                 final["year"] = final_date.year
-                            except ValueError:
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            _v = util.parse(
-                                self.Type,
-                                "range_data",
-                                dict_data,
-                                methods=dict_methods,
-                                parent=method_name,
-                                default="current",
-                                options=["current"] + [k for k in util.lower_months],
-                            )
-                            final["range_data"] = util.pretty_months[chart_date.month].lower() if _v == "current" else str(_v).lower()
+                            _v = str(
+                                util.parse(
+                                    self.Type,
+                                    "range_data",
+                                    dict_data,
+                                    methods=dict_methods,
+                                    parent=method_name,
+                                    default="current",
+                                    options=["current"] + [k for k in util.lower_months],
+                                )
+                            ).lower()
+                            final["range_data"] = util.pretty_months[chart_date.month].lower() if _v == "current" else _v
                     elif final["range"] == "quarterly":
-                        if str(og_data).startswith("current-"):
+                        if period.startswith("current-"):
                             try:
-                                final_date = chart_date - relativedelta(months=int(og_data.split("-")[1]) * 3)
+                                final_date = chart_date - relativedelta(months=int(period.split("-")[1]) * 3)
                                 final["range_data"] = mojo.quarters[final_date.month]
                                 final["year"] = final_date.year
-                            except ValueError:
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            _v = util.parse(
+                            _v = str(
+                                util.parse(
+                                    self.Type,
+                                    "range_data",
+                                    dict_data,
+                                    methods=dict_methods,
+                                    parent=method_name,
+                                    default="current",
+                                    options=mojo.quarter_options,
+                                )
+                            ).lower()
+                            final["range_data"] = mojo.quarters[chart_date.month] if _v == "current" else _v
+                    elif final["range"] == "season":
+                        _v = str(
+                            util.parse(
                                 self.Type,
                                 "range_data",
                                 dict_data,
                                 methods=dict_methods,
                                 parent=method_name,
                                 default="current",
-                                options=mojo.quarter_options,
+                                options=mojo.season_options,
                             )
-                            final["range_data"] = mojo.quarters[chart_date.month] if _v == "current" else _v
-                    elif final["range"] == "season":
-                        _v = util.parse(
-                            self.Type,
-                            "range_data",
-                            dict_data,
-                            methods=dict_methods,
-                            parent=method_name,
-                            default="current",
-                            options=mojo.season_options,
-                        )
+                        ).lower()
                         final["range_data"] = mojo.seasons[chart_date.month] if _v == "current" else _v
                 else:
                     final["range_data"] = chart_date.year

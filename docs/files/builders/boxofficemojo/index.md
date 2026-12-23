@@ -51,7 +51,7 @@ Domestic and International share these options:
 |:--------|:-------------|:--------------|
 | `daily` | Date as `MM-DD-YYYY`, `MM/DD/YYYY`, or `YYYY-MM-DD`, `current`, or `current-#` | Domestic |
 | `weekend`, `weekly` | Week number `1`-`53`, `current`, or `current-#` | Both for `weekend`; Domestic for `weekly` |
-| `monthly` | Lowercase month name (`january` through `december`), `current`, or `current-#` | Both |
+| `monthly` | Month name (`january` through `december`), `current`, or `current-#` | Both |
 | `quarterly` | `q1`, `q2`, `q3`, `q4`, `current`, or `current-#` | Both |
 | `yearly` | Omit `range_data` | Both |
 | `season` | `winter`, `spring`, `summer`, `fall`, `holiday`, or `current` | Domestic |
