@@ -4548,19 +4548,36 @@ class CollectionBuilder:
                 raise BuilderValidationError(f"{self.Type} Error: {method_name} threshold '{value}' for '{key}' must be a number")
             self.value_filters.append((variable_name, comparator, threshold))
 
+    def _filter_seerr_ids(self, ids):
+        if self.library.is_movie:
+            library_map = self.library.movie_map
+        elif self.library.is_show:
+            library_map = self.library.show_map
+        else:
+            return []
+        filtered = []
+        for item_id, id_type in ids:
+            parsed_id = seerr._parse_positive_int(item_id)
+            if parsed_id is not None and parsed_id in library_map:
+                filtered.append((parsed_id, id_type))
+        return filtered
+
     @timings.timed("gather_ids", source_arg=0)
     def gather_ids(self, method, value, target_keys=None):
         expired = None
         list_key = None
         cache_method = ""
-        if self.config.Cache and self.details["cache_builders"]:
+        if self.config.Cache and self.details["cache_builders"] and not (method in seerr.builders and not self.library.Seerr):
             cache_method = f"{self.library.type}:{method}"
             if method in lastfm.builders or method in ytmusic.builders:
                 cache_method = f"{self.library.PlexServer.machineIdentifier}:{self.library.name}:{cache_method}"
+            elif method in seerr.builders:
+                cache_method = f"{self.library.Seerr.cache_key}:{cache_method}"
             list_key, expired = self.config.Cache.query_list_cache(cache_method, str(value), self.details["cache_builders"])
             if list_key and expired is False:
                 logger.info(f"Builder: {method} loaded from Cache")
-                return self.config.Cache.query_list_ids(list_key)
+                cached_ids = self.config.Cache.query_list_ids(list_key)
+                return self._filter_seerr_ids(cached_ids) if method in seerr.builders else cached_ids
         # Experiment C: serializes gather_ids calls per service - tmdbapis' shared _api.response isn't thread-safe, assume others are too until audited.
         with self.config.get_service_lock(_service_lock_key(method)):
             if is_library_method(method):
@@ -4658,9 +4675,9 @@ class CollectionBuilder:
                 if not self.library.Seerr:
                     raise ServiceError(f"{self.Type} Error: '{method}' requires Seerr to be configured")
                 if self.library.is_movie:
-                    ids = [(item_id, id_type) for item_id, id_type in self.library.Seerr.list_requests("movie") if item_id in self.library.movie_map]
+                    ids = self.library.Seerr.list_requests("movie")
                 elif self.library.is_show:
-                    ids = [(item_id, id_type) for item_id, id_type in self.library.Seerr.list_requests("tv") if item_id in self.library.show_map]
+                    ids = self.library.Seerr.list_requests("tv")
                 else:
                     ids = []
             elif method in lastfm.builders:
@@ -4688,6 +4705,8 @@ class CollectionBuilder:
                 cache_method = f"{self.library.type}:{method}"
             list_key = self.config.Cache.update_list_cache(cache_method, str(value), expired, self.details["cache_builders"])
             self.config.Cache.update_list_ids(list_key, ids)
+        if method in seerr.builders:
+            ids = self._filter_seerr_ids(ids)
         if getattr(self, "sync_to_mdb_list", None) and method in mdb_list_arr_types:
             if self.mdb_list_arr_ids is None:
                 self.mdb_list_arr_ids = []

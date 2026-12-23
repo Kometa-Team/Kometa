@@ -1,3 +1,5 @@
+import hashlib
+
 from requests.exceptions import RequestException
 
 from modules import util
@@ -38,6 +40,10 @@ class Seerr:
         self.api_key = params["apikey"]
         logger.secret(self.url)
         logger.secret(self.api_key)
+
+    @property
+    def cache_key(self):
+        return hashlib.sha256(f"{self.url}\0{self.api_key}".encode("utf-8")).hexdigest()[:16]
 
     def list_requests(self, media_type):
         if media_type == "movie":

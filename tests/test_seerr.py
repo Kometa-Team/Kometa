@@ -1,14 +1,17 @@
-from contextlib import nullcontext
+import sqlite3
+from contextlib import closing, nullcontext
 from types import SimpleNamespace
 
 import pytest
 from requests.exceptions import ConnectionError as RequestsConnectionError
 
 import modules.builder as builder_module
+import modules.cache as cache_module
 import modules.seerr as seerr_module
 from modules.builder import CollectionBuilder
+from modules.cache import Cache
 from modules.seerr import DECLINED_STATUS, REQUEST_PAGE_SIZE, Seerr
-from modules.util import BuilderValidationError, Failed
+from modules.util import BuilderValidationError, Failed, ServiceError
 from tests.conftest import FakeLogger
 
 
@@ -303,3 +306,132 @@ def test_seerr_requests_builder_validation_and_registration():
     assert "seerr_requests" not in builder_module.music_attributes
     assert "seerr_requests" not in builder_module.playlist_attributes
     assert "seerr_requests" not in builder_module.parts_collection_valid
+
+
+def _make_cached_seerr_builder(seerr_client, cache, *, is_movie, library_map):
+    builder = object.__new__(CollectionBuilder)
+    builder.library = SimpleNamespace(
+        Seerr=seerr_client,
+        is_movie=is_movie,
+        is_show=not is_movie,
+        movie_map=library_map if is_movie else {},
+        show_map=library_map if not is_movie else {},
+        type="Movie" if is_movie else "Show",
+    )
+    builder.config = SimpleNamespace(Cache=cache, get_service_lock=lambda _key: nullcontext())
+    builder.details = {"cache_builders": 1}
+    builder.Type = "Collection"
+    builder.missing_movies = []
+    builder.missing_shows = []
+    return builder
+
+
+def test_gather_ids_seerr_cache_builders_filters_per_library_and_picks_up_new_items(monkeypatch, tmp_path):
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    monkeypatch.setattr(seerr_module, "logger", FakeLogger())
+    monkeypatch.setattr(cache_module, "logger", FakeLogger())
+
+    cache = Cache(config_path=str(tmp_path / "config.yml"), expiration=30)
+    try:
+        movie_requests = FakeRequests(
+            get_responses=[
+                _make_response(
+                    200,
+                    {
+                        "pageInfo": {"results": 3},
+                        "results": [
+                            {"status": 2, "type": "movie", "media": {"tmdbId": 1, "mediaType": "movie"}},
+                            {"status": 2, "type": "movie", "media": {"tmdbId": 2, "mediaType": "movie"}},
+                            {"status": 2, "type": "movie", "media": {"tmdbId": 3, "mediaType": "movie"}},
+                        ],
+                    },
+                ),
+                _make_response(
+                    200,
+                    {
+                        "pageInfo": {"results": 2},
+                        "results": [
+                            {"status": 2, "type": "tv", "media": {"tvdbId": 701, "mediaType": "tv"}},
+                            {"status": 2, "type": "tv", "media": {"tvdbId": 702, "mediaType": "tv"}},
+                        ],
+                    },
+                ),
+            ]
+        )
+        seerr_client = Seerr(movie_requests, {"url": "http://seerr-secret.local/", "apikey": "super-secret-api-key"})
+
+        movies_map = {1: [10]}
+        movies_builder = _make_cached_seerr_builder(seerr_client, cache, is_movie=True, library_map=movies_map)
+        uhd_builder = _make_cached_seerr_builder(seerr_client, cache, is_movie=True, library_map={2: [20], 3: [30]})
+
+        assert movies_builder.gather_ids("seerr_requests", True) == [(1, "tmdb")]
+        assert uhd_builder.gather_ids("seerr_requests", True) == [(2, "tmdb"), (3, "tmdb")]
+        assert movies_builder.missing_movies == []
+        assert uhd_builder.missing_movies == []
+
+        movies_map[2] = [12]
+        assert movies_builder.gather_ids("seerr_requests", True) == [(1, "tmdb"), (2, "tmdb")]
+
+        shows_builder = _make_cached_seerr_builder(seerr_client, cache, is_movie=False, library_map={701: [1]})
+        anime_builder = _make_cached_seerr_builder(seerr_client, cache, is_movie=False, library_map={702: [2]})
+
+        assert shows_builder.gather_ids("seerr_requests", True) == [(701, "tvdb")]
+        assert anime_builder.gather_ids("seerr_requests", True) == [(702, "tvdb")]
+        assert shows_builder.missing_shows == []
+        assert anime_builder.missing_shows == []
+
+        assert len(movie_requests.get_calls) == 2
+
+        with sqlite3.connect(cache.cache_path) as conn:
+            with closing(conn.cursor()) as cur:
+                cached_types = [row[0] for row in cur.execute("SELECT list_type FROM list_cache").fetchall()]
+        assert cached_types
+        assert all("seerr-secret.local" not in entry and "super-secret-api-key" not in entry for entry in cached_types)
+    finally:
+        cache.close()
+
+
+def test_gather_ids_seerr_cache_builders_isolates_servers_and_api_keys(monkeypatch, tmp_path):
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    monkeypatch.setattr(seerr_module, "logger", FakeLogger())
+    monkeypatch.setattr(cache_module, "logger", FakeLogger())
+
+    cache = Cache(config_path=str(tmp_path / "config.yml"), expiration=30)
+    try:
+        requests_a = FakeRequests(
+            get_responses=[
+                _make_response(200, {"pageInfo": {"results": 1}, "results": [{"status": 2, "type": "movie", "media": {"tmdbId": 10, "mediaType": "movie"}}]}),
+            ]
+        )
+        requests_b = FakeRequests(
+            get_responses=[
+                _make_response(200, {"pageInfo": {"results": 1}, "results": [{"status": 2, "type": "movie", "media": {"tmdbId": 20, "mediaType": "movie"}}]}),
+            ]
+        )
+        requests_c = FakeRequests(
+            get_responses=[
+                _make_response(200, {"pageInfo": {"results": 1}, "results": [{"status": 2, "type": "movie", "media": {"tmdbId": 30, "mediaType": "movie"}}]}),
+            ]
+        )
+
+        seerr_a = Seerr(requests_a, {"url": "http://seerr-a.local", "apikey": "key-1"})
+        seerr_b = Seerr(requests_b, {"url": "http://seerr-b.local", "apikey": "key-1"})
+        seerr_c = Seerr(requests_c, {"url": "http://seerr-a.local", "apikey": "key-2"})
+
+        shared_map = {10: [1], 20: [2], 30: [3]}
+        builder_a = _make_cached_seerr_builder(seerr_a, cache, is_movie=True, library_map=shared_map)
+        builder_b = _make_cached_seerr_builder(seerr_b, cache, is_movie=True, library_map=shared_map)
+        builder_c = _make_cached_seerr_builder(seerr_c, cache, is_movie=True, library_map=shared_map)
+        missing_seerr_builder = _make_cached_seerr_builder(None, cache, is_movie=True, library_map=shared_map)
+
+        assert builder_a.gather_ids("seerr_requests", True) == [(10, "tmdb")]
+        assert builder_b.gather_ids("seerr_requests", True) == [(20, "tmdb")]
+        assert builder_c.gather_ids("seerr_requests", True) == [(30, "tmdb")]
+        assert len(requests_a.get_calls) == 1
+        assert len(requests_b.get_calls) == 1
+        assert len(requests_c.get_calls) == 1
+
+        with pytest.raises(ServiceError, match="requires Seerr to be configured"):
+            missing_seerr_builder.gather_ids("seerr_requests", True)
+    finally:
+        cache.close()
