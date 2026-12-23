@@ -126,9 +126,16 @@ class TextFile:
         self._log_music_skip(source, entry, error_name=error_name)
         return []
 
-    def _is_music_id_entry(self, entry):
+    def _is_music_title_entry(self, entry):
+        parts = [part.strip() for part in entry.split(" - ")]
+        return len(parts) == 3 and all(parts)
+
+    def _has_explicit_music_id_prefix(self, entry):
         lower_entry = entry.lower()
-        return lower_entry.startswith(("mbid:", "plex://", "plex:", "url:")) or entry.startswith(("http://", "https://")) or bool(plex_id_pattern.match(entry)) or entry.isdigit()
+        return lower_entry.startswith(("mbid:", "plex://", "plex:", "url:")) or entry.startswith(("http://", "https://"))
+
+    def _is_music_id_entry(self, entry):
+        return self._has_explicit_music_id_prefix(entry) or bool(plex_id_pattern.match(entry)) or entry.isdigit()
 
     def _parse_music_line(self, entry, source, error_name="Text File"):
         lower_entry = entry.lower()
@@ -294,7 +301,8 @@ class TextFile:
             if not raw_entry or raw_entry.startswith("#"):
                 return []
             cleaned = self._clean_line(raw_entry)
-            music_entry = cleaned if self._is_music_id_entry(cleaned) else raw_entry
+            use_cleaned = self._has_explicit_music_id_prefix(cleaned) or (self._is_music_id_entry(cleaned) and not self._is_music_title_entry(raw_entry))
+            music_entry = cleaned if use_cleaned else raw_entry
             return self._parse_music_line(music_entry, source, error_name=error_name)
         entry = self._clean_line(line)
         if not entry:

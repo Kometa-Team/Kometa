@@ -596,3 +596,39 @@ def test_text_movie_and_show_lines_keep_trailing_comment_stripping():
         (361702, "tvdb"),
         (12345, "tvdb"),
     ]
+
+
+def test_text_music_three_field_title_with_leading_digits_and_hash_is_not_rating_key():
+    value = _yaml_text("""text: |-
+  1999 #2 - Album - Title
+  12345 # local:// track
+  mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # Artist - Album - Title
+  plex://track/5d07bc8c403c6402904a1b2c # Artist - Album - Title
+  Artist #1 - Album #2 - Song #3
+  5d07bc8c403c6402904a1b2d # bare plex id note
+""")
+    text_builder = TextFile(
+        FakeRequests(
+            {
+                "https://example.com/numeric-artist.json": [
+                    "1999 #2 - Album - Title",
+                    "12345 # local:// track",
+                    "mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # Artist - Album - Title",
+                ]
+            }
+        )
+    )
+
+    assert text_builder.get_text_ids(value, is_movie=None, is_music=True) == [
+        (json.dumps({"artist": "1999 #2", "album": "Album", "title": "Title"}), "music_track"),
+        (12345, "ratingKey"),
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+        ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+        (json.dumps({"artist": "Artist #1", "album": "Album #2", "title": "Song #3"}), "music_track"),
+        ("5d07bc8c403c6402904a1b2d", "plex"),
+    ]
+    assert text_builder.get_text_ids("url:https://example.com/numeric-artist.json", is_movie=None, is_music=True) == [
+        (json.dumps({"artist": "1999 #2", "album": "Album", "title": "Title"}), "music_track"),
+        (12345, "ratingKey"),
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+    ]

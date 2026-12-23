@@ -1071,6 +1071,8 @@ class TestTextfile:
             assert method in builder_module.music_attributes
         assert builder_module._default_music_level({"text": "text"}) == "track"
         assert builder_module._default_music_level({"text_file": "text_file"}) == "track"
+        assert builder_module._default_music_level({"plex_id": "plex_id"}) == "track"
+        assert builder_module._default_music_level({"plex_rating_key": "plex_rating_key"}) == "track"
 
     @pytest.mark.parametrize(("extra", "expected_level"), [({}, "track"), ({"builder_level": "album"}, "album"), ({"builder_level": "artist"}, "artist")])
     def test_music_text_collection_defaults_to_track_and_honors_explicit_level(self, monkeypatch, extra, expected_level):
@@ -1099,6 +1101,162 @@ class TestTextfile:
 
         assert builder.builder_level == expected_level
         assert builder.builders == [("text", "Daft Punk - Discovery - Digital Love")]
+
+    @staticmethod
+    def _make_music_library(get_all_fn, items_by_key):
+        import types
+
+        from modules.library import Library
+
+        library = MagicMock()
+        library.name = "Music"
+        library.is_movie = False
+        library.is_show = False
+        library.is_music = True
+        library.type = "Music"
+        library.collections = []
+        library.mass_collection_mode = None
+        library.minimum_items = 1
+        library.default_collection_order = None
+        library.collection_order = "release"
+        library.sync_mode = "sync"
+        library.users = []
+        library.account = SimpleNamespace(username="owner")
+        library.ignore_ids = []
+        library.ignore_imdb_ids = []
+        library.split.side_effect = lambda key: (key, "", key)
+        library.get_collection.return_value = None
+        library.get_playlist.return_value = None
+        library.plex_map = {}
+        library.plex_map_levels = set()
+        library.get_all.side_effect = get_all_fn
+        library.fetch_item.side_effect = lambda rk: items_by_key[rk]
+        library._add_to_plex_map = types.MethodType(Library._add_to_plex_map, library)
+        library.map_plex_ids = types.MethodType(Library.map_plex_ids, library)
+        library.ensure_plex_map = types.MethodType(Library.ensure_plex_map, library)
+        return library
+
+    def test_music_playlist_explicit_artist_level_resolves_artist_ids(self, monkeypatch):
+        class FakeArtist:
+            def __init__(self, rating_key, title, guid, mbid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+                self.guids = [SimpleNamespace(id=f"mbid://{mbid}")]
+
+        class FakeTrack:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.grandparentTitle = "Other Artist"
+                self.parentTitle = "Other Album"
+                self.title = title
+                self.guid = guid
+                self.guids = []
+
+        plex_artist = FakeArtist(501, "Daft Punk", "plex://artist/5d07bc8c403c6402904a1b2a", "056e4f3e-d505-4dad-8ec1-d04f521cbb56")
+        mbid_artist = FakeArtist(502, "Air", "plex://artist/5d07bc8c403c6402904a1b2b", "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11")
+        track = FakeTrack(503, "Digital Love", "plex://track/5d07bc8c403c6402904a1b2c")
+        items_by_key = {501: plex_artist, 502: mbid_artist, 503: track}
+        get_all_levels = []
+
+        def get_all(builder_level=None):
+            get_all_levels.append(builder_level)
+            return [plex_artist, mbid_artist] if builder_level == "artist" else [track]
+
+        monkeypatch.setattr(builder_module, "Artist", FakeArtist)
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        library = self._make_music_library(get_all, items_by_key)
+        config = MagicMock()
+        config.no_report = True
+        config.no_missing = True
+        config.general = {"playlist_sync_to_users": "all", "playlist_exclude_users": []}
+        config.TextFile.validate_text.side_effect = lambda value: value
+
+        definition = {
+            "builder_level": "artist",
+            "text": "plex:5d07bc8c403c6402904a1b2a\nmbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11",
+        }
+        builder = CollectionBuilder(config, MagicMock(), "Artist Playlist", definition, library=library, music_playlist=True)
+
+        assert builder.builder_level == "artist"
+        builder.filter_and_save_items(
+            [
+                ("5d07bc8c403c6402904a1b2a", "plex"),
+                ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+            ]
+        )
+
+        assert builder.found_items == [plex_artist, mbid_artist]
+        assert library.plex_map_levels == {"artist"}
+        assert set(get_all_levels) == {"artist"}
+
+    def test_music_plex_id_and_rating_key_default_to_track_and_honor_explicit_artist_level(self, monkeypatch):
+        class FakeArtist:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        class FakeTrack:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        artist = FakeArtist(601, "Daft Punk", "plex://artist/5d07bc8c403c6402904a1b2a")
+        track = FakeTrack(602, "Digital Love", "plex://track/5d07bc8c403c6402904a1b2c")
+        items_by_key = {601: artist, 602: track}
+
+        def get_all(builder_level=None):
+            return [track] if builder_level == "track" else [artist]
+
+        monkeypatch.setattr(builder_module, "Artist", FakeArtist)
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        config = MagicMock()
+        config.no_report = True
+        config.no_missing = True
+
+        track_id_library = self._make_music_library(get_all, items_by_key)
+        track_id_builder = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Track By Plex ID",
+            {"plex_id": "plex://track/5d07bc8c403c6402904a1b2c"},
+            library=track_id_library,
+        )
+        assert track_id_builder.builder_level == "track"
+        track_id_builder.filter_and_save_items([("plex://track/5d07bc8c403c6402904a1b2c", "plex")])
+        assert track_id_builder.found_items == [track]
+
+        rating_key_library = self._make_music_library(get_all, items_by_key)
+        rating_key_builder = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Track By Rating Key",
+            {"plex_rating_key": 602},
+            library=rating_key_library,
+        )
+        assert rating_key_builder.builder_level == "track"
+        rating_key_builder.filter_and_save_items([(602, "ratingKey")])
+        assert rating_key_builder.found_items == [track]
+
+        artist_id_library = self._make_music_library(get_all, items_by_key)
+        artist_id_builder = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Artist By Plex ID",
+            {"builder_level": "artist", "plex_id": "plex://artist/5d07bc8c403c6402904a1b2a"},
+            library=artist_id_library,
+        )
+        assert artist_id_builder.builder_level == "artist"
+        artist_id_builder.filter_and_save_items([("plex://artist/5d07bc8c403c6402904a1b2a", "plex")])
+        assert artist_id_builder.found_items == [artist]
 
     def test_value_filter_is_allowed_for_episode_overlays(self):
         assert "value_filter" in parts_collection_valid

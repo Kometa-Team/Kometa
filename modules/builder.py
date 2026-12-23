@@ -132,7 +132,7 @@ def _default_music_level(methods, data=None):
         return "album"
     if "tautulli_top" in methods or "tautulli_watched" in methods:
         return "album"
-    if any(method in methods for method in (*lastfm_track_builders, *ytmusic_track_builders, *textfile.builders)):
+    if any(method in methods for method in (*lastfm_track_builders, *ytmusic_track_builders, *textfile.builders, "plex_id", "plex_rating_key")):
         return "track"
     return "artist"
 
@@ -1480,6 +1480,8 @@ class CollectionBuilder:
                 logger.debug(f"Value: {level}")
                 level = level.lower()
                 if (self.library.is_show and level in plex.builder_level_show_options) or (self.library.is_music and level in plex.builder_level_music_options):
+                    self.builder_level = level
+                elif (self.library.is_show and level == "show") or (self.library.is_music and level == "artist"):
                     self.builder_level = level
                 elif (self.library.is_show and level != "show") or (self.library.is_music and level != "artist"):
                     if self.library.is_show:

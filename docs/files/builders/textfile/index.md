@@ -257,15 +257,30 @@ the music entry syntax:
 | Bare 24-character Plex metadata ID or `plex:<id>` | Plex metadata item at the active `builder_level` |
 | Numeric Plex rating key, such as `12345` | Exact Plex item by rating key, including unmatched `local://` tracks |
 | `Artist - Album - Title` | Track whose artist, album, and title match one track in the library |
-| `url:https://example.com/music.json` or a JSON-list URL | Expanded music entries from a JSON list |
+| `url:https://example.com/music.json` or a JSON-list URL | Expanded music entries from a JSON list (strings or objects with `mbid`, `plex_guid`/`plex_id`, `rating_key`, or `artist`/`album`/`title`) |
 
-Track lines (`Artist - Album - Title`) split on ` - ` into three non-empty
-fields and match case-insensitively with Unicode dashes treated as `-`. Literal
-`#` characters inside `Artist - Album - Title` entries are preserved rather than
-truncated, while lines starting with `#` are still ignored and trailing `#`
-notes remain supported on ID lines. A track line is kept only when exactly one
-library track matches all three fields; an artist and title without an album do
-not match.
+Plain-text track lines (`Artist - Album - Title`) split only on plain ASCII
+` - ` into three non-empty fields; Unicode dashes are normalized to `-` when
+matching the resulting fields, not when splitting a line. Artist matching uses
+the Plex album artist, and matching is case-insensitive. A track line is kept
+only when exactly one library track matches all three fields; an artist and
+title without an album do not match.
+
+Because plain-text lines split strictly on ` - `, a track whose artist, album,
+or title itself contains ` - ` (for example, `Under Pressure - Remastered 2011`)
+splits into more than three parts and is skipped. To include those tracks by
+name, use a JSON list containing track objects (`artist`, `album`, and `title`
+or `track`) via `text_file` or a `url:` entry:
+
+```json
+[
+  {"artist": "Queen", "album": "Hot Space", "title": "Under Pressure - Remastered 2011"}
+]
+```
+
+Literal `#` characters inside `Artist - Album - Title` entries are preserved
+rather than truncated, while lines starting with `#` are still ignored and
+trailing `#` notes remain supported on ID lines.
 
 Unmatched, ambiguous, or malformed music lines are logged and skipped, and the
 rest of the list is still applied. If every line is skipped, the builder fails
