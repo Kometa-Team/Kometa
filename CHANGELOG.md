@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix `range_data` in `mojo_domestic` and `mojo_international`. A specific date with `range: daily` now selects that day's chart; before, Kometa logged a warning and used today's chart. `range: monthly` no longer fails with an `AttributeError`, and a quoted week number such as `"5"` now selects week 5 instead of week 50. Values such as `Current`, `Q1`, and a quoted `year` no longer fail or request a missing chart, and a fixed week with an explicit `year` keeps that year when Kometa runs around New Year.
 - Fix native builder schema coverage, playlist search and watchlist dispatch, deprecated alias collisions and template precedence, pilot overlays with mixed targets, and stale native episode state and missing Silo sort dates. Preserve Silo validation errors for invalid sort options.
 
 - A movie whose cached TMDb collection was deleted on TMDb no longer logs a TMDb error on every run. Kometa removes those cached movie rows and logs a warning, so the next run loads the movie from TMDb again. A collection id written in the config still fails if it is missing on TMDb. #4063
