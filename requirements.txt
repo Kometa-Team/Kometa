@@ -69,9 +69,9 @@ jsonschema==4.26.0
     # via kometa
 jsonschema-specifications==2025.9.1
     # via jsonschema
-langcodes==3.5.1
+langcodes==3.5.2
     # via kometa
-letterboxdpy==6.7.0
+letterboxdpy==6.8.0
     # via kometa
 lxml==6.2.1
     # via
@@ -111,7 +111,7 @@ python-dotenv==1.2.4
     # via kometa
 pywin32==312 ; sys_platform == 'win32'
     # via kometa
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via apprise
 referencing==0.37.0
     # via
@@ -182,5 +182,5 @@ urllib3==2.8.0
     # via
     #   apprise
     #   requests
-ytmusicapi==1.12.4
+ytmusicapi==1.12.5
     # via kometa
