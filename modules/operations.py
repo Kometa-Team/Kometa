@@ -259,6 +259,21 @@ class Operations:
                         self.config.Cache.update_serializd_watched(self.config.Serializd.cache_key, show_tmdb_id, season_number, pending)
         logger.info(f"Serializd Watched | {'Synced' if updated else 'No Updates'}")
 
+    def _collection_title_configured(self, title, names):
+        """Return whether ``title`` matches a configured collection name, ignoring letter case.
+
+        The configured names are casefolded once for each ``names`` object, then reused.
+        """
+        if not isinstance(title, str):
+            return False
+        cached = getattr(self, "_casefolded_configured_names", None)
+        if cached is None or cached[0] is not names:
+            folded_names = {name.casefold() for name in names if isinstance(name, str)}
+            self._casefolded_configured_names = (names, folded_names)
+        else:
+            folded_names = cached[1]
+        return title.casefold() in folded_names
+
     def _should_be_deleted(self, col_in, labels_in, configured_in, managed_in, less_in, configured_names=None):
         # Return True if the collection matches the delete_collections criteria.
         if all((x is None for x in [configured_in, managed_in, less_in])):
@@ -279,7 +294,7 @@ class Operations:
         configured_check = True
         if configured_in is not None:
             names = configured_names if configured_names is not None else self.library.collection_names
-            is_configured = col_in.title in names
+            is_configured = self._collection_title_configured(col_in.title, names)
             configured_check = configured_in == is_configured
             logger.trace(f"{col_in.title} - collection configured: {is_configured} vs configured: {configured_in}, DELETE: {configured_check}")
 
@@ -2003,7 +2018,7 @@ class Operations:
                         logger.error(e)
                 else:
                     unmanaged = "PMM" not in labels and "Kometa" not in labels
-                    unconfigured = col.title not in configured_names
+                    unconfigured = not self._collection_title_configured(col.title, configured_names)
                     if (unmanaged or unconfigured) and lists_used and self.library.collection_belongs_to_other_libraries(col):
                         continue
                     if unmanaged:
