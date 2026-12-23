@@ -27,7 +27,7 @@ variety of sources including but not limited to:
     ```yaml
     collections:
       My Test Collection 1:
-        plex_search:
+        library_search:
           any:
             genre: Action
       My Test Collection 2:
@@ -38,7 +38,7 @@ variety of sources including but not limited to:
           limit: 100
           genre: action
           votes.gte: 1000
-        plex_search:
+        library_search:
           any:
             genre: Action
     ```
@@ -55,13 +55,13 @@ Running filters are often slower than builders so whenever possible use only bui
 
 ???+ example "Filter Example"
 
-    This uses the `plex_all` Buidler to get every item currently in the plex library and then checks TMDb if they have 
+    This uses the `library_all` Buidler to get every item currently in the plex library and then checks TMDb if they have 
     either `aftercreditsstinger` or `duringcreditsstinger` as a keyword.
     
     ```yaml
     collections:
       My Test Collection 1:
-        plex_all: true
+        library_all: true
         filters:
           tmdb_keyword: aftercreditsstinger, duringcreditsstinger
     ```
@@ -81,7 +81,7 @@ definition. Each setting will affect how the definition is run or shown in the l
       My Test Collection 1:
         sync_mode: sync
         minimum_items: 10
-        plex_search:
+        library_search:
           any:
             genre: Action
     ```
@@ -117,7 +117,7 @@ Collection/Playlist.
     collections:
       My Test Collection 1:
         summary: This is my test collection's summary
-        plex_search:
+        library_search:
           any:
             genre: Action
     ```
@@ -135,7 +135,7 @@ Place them at the top level of the definition; they are not supported for playli
     collections:
       My Test Collection 1:
         item_genre: Credits
-        plex_all: true
+        library_all: true
         filters:
           tmdb_keyword: aftercreditsstinger, duringcreditsstinger
     ```

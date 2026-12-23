@@ -52,6 +52,6 @@ overlays:
   Direct-Play:
     template:
       name: standard
-    plex_search:
+    library_search:
       any:
         resolution.regex: '(?i)2160|4k'

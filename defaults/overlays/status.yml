@@ -58,10 +58,10 @@ templates:
             last.exists: true
             value: <<last>>
     ignore_blank_results: true
-    plex_search:
+    library_search:
       any:
         episode_air_date: <<last_days>>
-    plex_all: <<all>>
+    library_all: <<all>>
     filters:
       tmdb_status: <<tmdb>>
 
