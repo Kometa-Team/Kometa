@@ -30,7 +30,7 @@ tomli==2.5.0
     # via zensical
 wcmatch==13.0
     # via kometa-docs-include
-zensical==0.1.6
+zensical==0.1.7
     # via kometa-docs-include
-zensical-ui==0.0.45
+zensical-ui==0.0.46
     # via zensical

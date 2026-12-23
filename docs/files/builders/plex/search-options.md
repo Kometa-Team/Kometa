@@ -1,11 +1,15 @@
 # Search Options
 
 <!--shared-content-start-->
-## Plex search options
+## Search options
 
 Use `attribute.modifier: value`, such as `title.not: "Harry Potter"`.
 The attribute and value are required; modifiers depend on the filter type below.
-These options are shared by `plex_search` and `smart_filter`.
+These options are shared by `library_search` and `smart_filter`.
+The server icons show which applications support each attribute in the listed
+form; select an icon to open that server's search reference. No icon means the
+attribute is unsupported. Modifiers and media levels can still vary by server;
+Silo's `progress` is a numeric ratio, not this boolean in-progress flag.
 
 === "Boolean filters"
 
@@ -13,26 +17,38 @@ These options are shared by `plex_search` and `smart_filter`.
 
     #### Boolean attributes
 
-    | Attribute | Matches / constraints | Supports |
-    |:----------|:----------------------|:---------|
-    | `hdr` | Is HDR | Movies, Shows |
-    | `hdr10plus` | Has HDR10+ | Movies, Shows |
-    | `atmos` | Has Dolby Atmos | Movies, Shows |
-    | `unmatched` | Is Unmatched (Music: Artist) | Movies, Music |
-    | `duplicate` | Is Duplicate | Movies |
-    | `unplayed` | Is Unplayed | Movies |
-    | `progress` | Is In Progress | Movies |
-    | `trash` | Is Trashed (Music: Track) | Movies, Shows, Music |
-    | `unplayed_episodes` | Has Unplayed Episodes | Shows |
-    | `episode_unplayed` | Has Episodes Unplayed | Shows |
-    | `episode_duplicate` | Has Duplicate Episodes | Shows |
-    | `episode_progress` | Has Episode Progress | Shows |
-    | `episode_unmatched` | Has Episodes Unmatched | Shows |
-    | `show_unmatched` | Has Shows Unmatched | Shows |
-    | `artist_unmatched` | Is Artist's Unmatched | Music |
-    | `album_unmatched` | Is Album's Unmatched | Music |
-    | `track_trash` | Is Track Trashed | Music |
-    | `dovi` | Has Dolby Vision | Movies, Shows |
+    | Attribute | Matches / constraints | Supports | Servers |
+    |:----------|:----------------------|:---------|:-------:|
+    | `hdr` | Is HDR | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `hdr10plus` | Has HDR10+ | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `atmos` | Has Dolby Atmos | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `unmatched` | Is Unmatched (Music: Artist) | Movies, Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `duplicate` | Is Duplicate | Movies | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `unplayed` | Is Unplayed | Movies | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs") |
+    | `progress` | Is In Progress | Movies | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs") |
+    | `trash` | Is Trashed (Music: Track) | Movies, Shows, Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `unplayed_episodes` | Has Unplayed Episodes | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `episode_unplayed` | Has Episodes Unplayed | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `episode_duplicate` | Has Duplicate Episodes | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs") |
+    | `episode_progress` | Has Episode Progress | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `episode_unmatched` | Has Episodes Unmatched | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `show_unmatched` | Has Shows Unmatched | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `artist_unmatched` | Is Artist's Unmatched | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_unmatched` | Is Album's Unmatched | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_trash` | Is Track Trashed | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `dovi` | Has Dolby Vision | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs") |
+
+    On Jellyfin, Emby, and Silo, `unplayed_episodes` checks whether any child episode
+    is unplayed. `false` requires all child episodes to have known played state;
+    a show with no episodes has no unplayed episodes. `episode_unplayed`,
+    `episode_progress`, and `episode_unmatched` instead match any child episode
+    with the requested state. A partly watched show can therefore match both
+    `episode_unplayed: true` and `episode_unplayed: false`.
+
+    Episode state belongs to the configured user/profile. Missing state matches
+    neither `true` nor `false`. Jellyfin and Emby treat an item with a provider-ID mapping with no
+    populated IDs as unmatched; Silo uses its reported match status.
+    These fields are evaluated locally and may require loading episode metadata.
 
 === "Date filters"
 
@@ -43,23 +59,23 @@ These options are shared by `plex_search` and `smart_filter`.
 
     #### Date attributes
 
-    | Attribute | Matches / constraints | Supports |
-    |:----------|:----------------------|:---------|
-    | `added` | date added | Movies, Shows |
-    | `episode_added` | date added | Shows |
-    | `release` | release date attribute (originally available) to match | Movies, Shows |
-    | `episode_air_date` | air date attribute (originally available) of the show's episodes to match | Shows |
-    | `last_played` | date last played | Movies, Shows |
-    | `episode_last_played` | date last played | Shows |
-    | `artist_added` / `date_artist_added` | Artist's date added | Music |
-    | `artist_last_played` | Artist's last played | Music |
-    | `album_last_played` | Album's last played | Music |
-    | `album_added` / `date_album_added` | Album's date added | Music |
-    | `album_released` / `date_album_released` | Album's release date | Music |
-    | `track_last_played` | Track's date last played | Music |
-    | `track_last_skipped` | Track's date last skipped | Music |
-    | `track_last_rated` | Track's date last rated | Music |
-    | `track_added` / `track_added_at` | Track's date added | Music |
+    | Attribute | Matches / constraints | Supports | Servers |
+    |:----------|:----------------------|:---------|:-------:|
+    | `added` | date added | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `episode_added` | date added | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `release` | release date attribute (originally available) to match | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `episode_air_date` | air date attribute (originally available) of the show's episodes to match | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `last_played` | date last played | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `episode_last_played` | date last played | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `artist_added` / `date_artist_added` | Artist's date added | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `artist_last_played` | Artist's last played | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_last_played` | Album's last played | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_added` / `date_album_added` | Album's date added | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_released` / `date_album_released` | Album's release date | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_last_played` | Track's date last played | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_last_skipped` | Track's date last skipped | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_last_rated` | Track's date last rated | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_added` / `track_added_at` | Track's date added | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
 
     ???+ tip "Date Filter Modifiers"
 
@@ -80,30 +96,30 @@ These options are shared by `plex_search` and `smart_filter`.
 
     #### Number attributes
 
-    | Attribute | Matches / constraints | Supports |
-    |:----------|:----------------------|:---------|
-    | `duration` | duration using minutes<br>Minimum: `0` | Movies |
-    | `year` | year (Music: Album)<br>Minimum: `0` | Movies, Shows, Music |
-    | `plays` | plays<br>Minimum: `0` | Movies, Shows |
-    | `critic_rating` | critic rating<br>Range: `0.0` - `10.0` | Movies, Shows |
-    | `audience_rating` | audience rating<br>Range: `0.0` - `10.0` | Movies, Shows |
-    | `user_rating` | user rating<br>Range: `0.0` - `10.0` | Movies, Shows |
-    | `commonsense_rating` | Uses Plex's Common Sense Media age rating to match<br>Range: `1` - `18` | Movies, Shows |
-    | `episode_year` | Episode's year<br> Minimum: `0` | Shows |
-    | `episode_plays` | Episode's plays<br>Minimum: `0` | Shows |
-    | `watched_episode_count` | Watched episode count<br>Minimum: `0` | Shows |
-    | `episode_critic_rating` | critic rating<br>Range: `0.0` - `10.0` | Shows |
-    | `episode_audience_rating` | audience rating<br>Range: `0.0` - `10.0` | Shows |
-    | `episode_user_rating` | user rating<br>Range: `0.0` - `10.0` | Shows |
-    | `album_year` | Album's year<br>Minimum: `0` | Music |
-    | `album_decade` | Album's decade<br>Minimum: `0` | Music |
-    | `album_plays` | Album's plays<br>Minimum: `0` | Music |
-    | `track_plays` | Track's plays<br>Minimum: `0` | Music |
-    | `track_skips` | Track's skips<br>Minimum: `0` | Music |
-    | `artist_rating` / `artist_user_rating` | Artist's user rating<br>Range: `0.0` - `10.0` | Music |
-    | `album_rating` / `album_user_rating` | Album's user rating<br>Range: `0.0` - `10.0` | Music |
-    | `album_critic_rating` | Album's critic rating<br>Range: `0.0` - `10.0` | Music |
-    | `track_rating` / `track_user_rating` | Track's user rating<br>Range: `0.0` - `10.0` | Music |
+    | Attribute | Matches / constraints | Supports | Servers |
+    |:----------|:----------------------|:---------|:-------:|
+    | `duration` | duration using minutes<br>Minimum: `0` | Movies | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `year` | year (Music: Album)<br>Minimum: `0` | Movies, Shows, Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `plays` | plays<br>Minimum: `0` | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `critic_rating` | critic rating<br>Range: `0.0` - `10.0` | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `audience_rating` | audience rating<br>Range: `0.0` - `10.0` | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `user_rating` | user rating<br>Range: `0.0` - `10.0` | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `commonsense_rating` | Uses Plex's Common Sense Media age rating to match<br>Range: `1` - `18` | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `episode_year` | Episode's year<br> Minimum: `0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `episode_plays` | Episode's plays<br>Minimum: `0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `watched_episode_count` | Watched episode count<br>Minimum: `0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `episode_critic_rating` | critic rating<br>Range: `0.0` - `10.0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `episode_audience_rating` | audience rating<br>Range: `0.0` - `10.0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `episode_user_rating` | user rating<br>Range: `0.0` - `10.0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_year` | Album's year<br>Minimum: `0` | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_decade` | Album's decade<br>Minimum: `0` | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_plays` | Album's plays<br>Minimum: `0` | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_plays` | Track's plays<br>Minimum: `0` | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_skips` | Track's skips<br>Minimum: `0` | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `artist_rating` / `artist_user_rating` | Artist's user rating<br>Range: `0.0` - `10.0` | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_rating` / `album_user_rating` | Album's user rating<br>Range: `0.0` - `10.0` | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_critic_rating` | Album's critic rating<br>Range: `0.0` - `10.0` | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_rating` / `track_user_rating` | Track's user rating<br>Range: `0.0` - `10.0` | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
 
     ???+ tip "Number Filter Modifiers"
 
@@ -127,17 +143,17 @@ These options are shared by `plex_search` and `smart_filter`.
 
     #### String attributes
 
-    | Attribute | Matches / constraints | Supports |
-    |:----------|:----------------------|:---------|
-    | `title` | title | Movies, Shows |
-    | `episode_title` | title | Shows |
-    | `studio` | studio | Movies, Shows |
-    | `edition` | edition | Movies, Shows |
-    | `artist_title` | Artist's Title | Music |
-    | `album_title` | Album's Title | Music |
-    | `track_title` | Track's Title | Music |
-    | `record_label` / `album_record_label` | Album's Record Label | Music |
-    | `audio_codec` | Track's audio codec | Music |
+    | Attribute | Matches / constraints | Supports | Servers |
+    |:----------|:----------------------|:---------|:-------:|
+    | `title` | title | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `episode_title` | title | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `studio` | studio | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `edition` | edition | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `artist_title` | Artist's Title | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_title` | Album's Title | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs") |
+    | `track_title` | Track's Title | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `record_label` / `album_record_label` | Album's Record Label | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `audio_codec` | Track's audio codec | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
 
     ???+ tip "String Filter Modifiers"
 
@@ -159,53 +175,53 @@ These options are shared by `plex_search` and `smart_filter`.
 
     #### Tag attributes
 
-    | Attribute | Matches / constraints | Supports |
-    |:----------|:----------------------|:---------|
-    | `actor` | actor | Movies, Shows |
-    | `episode_actor` | episode actor | Shows |
-    | `audio_language` | audio language | Movies, Shows |
-    | `collection` | collection for top level collections | Movies, Shows |
-    | `season_collection` | collection for season collections | Shows |
-    | `episode_collection` | collection for episode collections | Shows |
-    | `content_rating` | content rating | Movies, Shows |
-    | `country` | country | Movies, Shows |
-    | `decade` | year tag to match the decade | Movies |
-    | `director` | director | Movies |
-    | `folder_location` | Plex library root folder location to match | Movies, Shows, Music |
-    | `genre` | genre | Movies, Shows |
-    | `label` | label for top level collections; in Music, matches the selected artist, album, or track type | Movies, Shows, Music |
-    | `season_label` | label for season collections | Shows |
-    | `episode_label` | label for episode collections | Shows |
-    | `network` | network<br>**Only works with the New Plex TV Agent or a custom metadata provider that supplies networks** | Shows |
-    | `producer` | Producer tags | Movies |
-    | `resolution` | resolution | Movies, Shows |
-    | `subtitle_language` | subtitle language | Movies, Shows |
-    | `writer` | writer | Movies |
-    | `year` | year tag to match (Music: Album) | Movies, Shows, Music |
-    | `episode_year` | year tag to match | Shows |
-    | `artist_genre` | Artist's Genre | Music |
-    | `artist_collection` | Artist's Collection | Music |
-    | `artist_country` | Artist's Country | Music |
-    | `artist_mood` | Artist's Mood | Music |
-    | `artist_style` | Artist's Style | Music |
-    | `artist_label` | Artist's Label | Music |
-    | `album_genre` | Album's Genre | Music |
-    | `album_mood` | Album's Mood | Music |
-    | `album_style` | Album's Style | Music |
-    | `album_format` | Album's Format | Music |
-    | `album_type` | Album's Type | Music |
-    | `album_collection` | Album's Collection | Music |
-    | `album_source` | Album's Source | Music |
-    | `album_label` | Album's Label | Music |
-    | `track_mood` | Track's Mood | Music |
-    | `track_genre` | Track's Genre | Music |
-    | `track_source` | Track's Source | Music |
-    | `track_label` | Track's Label | Music |
+    | Attribute | Matches / constraints | Supports | Servers |
+    |:----------|:----------------------|:---------|:-------:|
+    | `actor` | actor | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `episode_actor` | episode actor | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `audio_language` | audio language | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `collection` | collection for top level collections | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs") |
+    | `season_collection` | collection for season collections | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `episode_collection` | collection for episode collections | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `content_rating` | content rating | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `country` | country | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `decade` | year tag to match the decade | Movies | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `director` | director | Movies | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `folder_location` | Library root folder location to match | Movies, Shows, Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs") |
+    | `genre` | genre | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `label` | label for top level collections; in Music, matches the selected artist, album, or track type | Movies, Shows, Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs") |
+    | `season_label` | label for season collections | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `episode_label` | label for episode collections | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `network` | network<br>**Only works with the New Plex TV Agent or a custom metadata provider that supplies networks** | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `producer` | Producer tags | Movies | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `resolution` | resolution | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `subtitle_language` | subtitle language | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `writer` | writer | Movies | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `year` | year tag to match (Music: Album) | Movies, Shows, Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search support docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search support docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search support docs") |
+    | `episode_year` | year tag to match | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `artist_genre` | Artist's Genre | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `artist_collection` | Artist's Collection | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `artist_country` | Artist's Country | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `artist_mood` | Artist's Mood | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `artist_style` | Artist's Style | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `artist_label` | Artist's Label | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_genre` | Album's Genre | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_mood` | Album's Mood | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_style` | Album's Style | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_format` | Album's Format | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_type` | Album's Type | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_collection` | Album's Collection | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_source` | Album's Source | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `album_label` | Album's Label | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_mood` | Track's Mood | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_genre` | Track's Genre | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_source` | Track's Source | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `track_label` | Track's Label | Music | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
 
     You can use `current_year` to have Kometa use the current year. This can be combined with a
     `-#` at the end to subtract that number of years. i.e. `current_year-2`
 
-    `folder_location` values must match a root folder configured in the Plex library. Plex does not expose nested
+    On Plex, `folder_location` values must match a root folder configured in the library. Plex does not expose nested
     subfolders as Folder Location filter choices. In music libraries, `folder_location` is only available with
     `builder_level: track`.
 

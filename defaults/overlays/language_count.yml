@@ -63,7 +63,7 @@ templates:
     optional:
       - lt
     ignore_blank_results: true
-    plex_all: true
+    library_all: true
     filters:
       <<search_attribute>>.count_gte: <<minimum>>
       <<search_attribute>>.count_lt: <<lt>>

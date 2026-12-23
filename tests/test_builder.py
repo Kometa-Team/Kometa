@@ -41,7 +41,7 @@ def test_silo_separator_skipped_before_template_expansion(templates, monkeypatch
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("definition", ["release.desc", {"sort_by": "release.desc", "limit": 20, "all": {"label": "<<smart_label>>"}}])
-@pytest.mark.parametrize("selector,value", [("imdb_list", "https://imdb.com/list/example"), ("plex_all", True), ("plex_search", {"all": {"resolution": "1080p"}})])
+@pytest.mark.parametrize("selector,value", [("imdb_list", "https://imdb.com/list/example"), ("library_all", True), ("library_search", {"all": {"resolution": "1080p"}})])
 def test_mediabrowser_list_smart_labels_become_ordinary_collections(kind, definition, selector, value, monkeypatch):
     from modules.mediabrowser import EmbyMediaServer, JellyfinMediaServer
 
@@ -1567,11 +1567,11 @@ class TestUnsupportedPoster:
         monkeypatch.setattr(CollectionBuilder, "build_filter", lambda *args, **kwargs: (2, "Label filter", filter_url))
         poster_url = "https://example.com/poster.png"
 
-        builder = CollectionBuilder(config, MagicMock(), "Week 7", {"smart_label": "release.desc", "plex_all": True, attribute: value, "url_poster": poster_url}, library=library)
+        builder = CollectionBuilder(config, MagicMock(), "Week 7", {"smart_label": "release.desc", "library_all": True, attribute: value, "url_poster": poster_url}, library=library)
 
         assert logger.error_messages == [f"Collection Error: {attribute.lower()} is not supported and will be ignored. Use file_poster, url_poster, or an asset directory instead."]
         assert builder.posters == {"url_poster": poster_url}
-        assert builder.builders == [("plex_all", "show")]
+        assert builder.builders == [("library_all", "show")]
         renderer.assert_not_called()
 
 
@@ -1601,7 +1601,7 @@ class TestUpdateSmartFilter:
         config.no_missing = True
         monkeypatch.setattr(CollectionBuilder, "build_filter", lambda *args, **kwargs: (2, "Label filter", filter_url))
 
-        builder = CollectionBuilder(config, MagicMock(), "Streaming Shows", {"smart_label": "release.desc", "plex_all": True}, library=library)
+        builder = CollectionBuilder(config, MagicMock(), "Streaming Shows", {"smart_label": "release.desc", "library_all": True}, library=library)
 
         assert builder.smart_label_url == filter_url
         assert builder.beginning_count == member_count
@@ -1791,7 +1791,7 @@ def _watched_episode_library(*, movie=False):
 
 
 class TestBuildFilter:
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     @pytest.mark.parametrize("attribute", ["hdr10plus", "atmos"])
     @pytest.mark.parametrize("level,type_key,plex_field", [("movie", 1, "{attribute}"), ("show", 2, "episode.{attribute}"), ("season", 3, "episode.{attribute}"), ("episode", 4, "{attribute}")])
     def test_new_media_boolean_uses_plex_filter_for_selected_level(self, method, attribute, level, type_key, plex_field):
@@ -1807,7 +1807,7 @@ class TestBuildFilter:
         assert f"{field}=1" in url
         plex_section.listFilters.assert_called_once_with(level)
 
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     @pytest.mark.parametrize("attribute", ["hdr10plus", "atmos"])
     def test_new_media_boolean_rejects_level_without_plex_filter(self, method, attribute):
         plex_section = MagicMock()
@@ -1818,7 +1818,7 @@ class TestBuildFilter:
         with pytest.raises(builder_module.BuilderValidationError, match="not supported by Plex for season searches"):
             builder.build_filter(method, {"all": {attribute: True}})
 
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     def test_watched_episode_count_is_zero_filters_never_started_shows(self, method):
         builder = make_builder(library=_watched_episode_library(), builder_level="show")
 
@@ -1827,7 +1827,7 @@ class TestBuildFilter:
         assert "type=2" in url
         assert "show.viewedLeafCount%3D=0" in url
 
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     def test_watched_episode_count_gte_filters_shows_with_watched_episodes(self, method):
         builder = make_builder(library=_watched_episode_library(), builder_level="show")
 
@@ -1835,7 +1835,7 @@ class TestBuildFilter:
 
         assert "show.viewedLeafCount%3E=1" in url
 
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     @pytest.mark.parametrize("value", ["nope", -1])
     def test_watched_episode_count_rejects_non_integer_and_negative(self, method, value):
         builder = make_builder(library=_watched_episode_library(), builder_level="show")
@@ -1845,14 +1845,14 @@ class TestBuildFilter:
 
         assert type(caught.value) is Failed
 
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     def test_watched_episode_count_rejects_movie_library(self, method):
         builder = make_builder(library=_watched_episode_library(movie=True), builder_level="movie")
 
         with pytest.raises(builder_module.BuilderValidationError, match="only works for show libraries"):
             builder.build_filter(method, {"all": {"watched_episode_count.is": 0}})
 
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     @pytest.mark.parametrize("level", ["season", "episode"])
     def test_watched_episode_count_rejects_non_show_builder_level(self, method, level):
         builder = make_builder(library=_watched_episode_library(), builder_level=level)
@@ -1860,7 +1860,7 @@ class TestBuildFilter:
         with pytest.raises(builder_module.BuilderValidationError, match="only works for show level searches"):
             builder.build_filter(method, {"all": {"watched_episode_count.is": 0}})
 
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     def test_viewed_leaf_count_is_not_registered(self, method):
         import modules.plex as plex_module
 
@@ -1872,7 +1872,7 @@ class TestBuildFilter:
         with pytest.raises(builder_module.BuilderValidationError, match="viewed_leaf_count"):
             builder.build_filter(method, {"all": {"viewed_leaf_count.is": 0}})
 
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     def test_unplayed_on_movie_library_still_maps_to_unwatched(self, method):
         builder = make_builder(library=_watched_episode_library(movie=True), builder_level="movie")
 
@@ -1880,7 +1880,7 @@ class TestBuildFilter:
 
         assert "unwatched=1" in url
 
-    @pytest.mark.parametrize("method", ["plex_search", "smart_filter"])
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     def test_unplayed_episodes_on_show_library_still_maps_to_unwatched_leaves(self, method):
         builder = make_builder(library=_watched_episode_library(), builder_level="show")
 
@@ -2252,7 +2252,7 @@ class TestBuildFilter:
             ("year.gt", "current_year-5", "current_year-5"),
         ],
     )
-    def test_music_plex_search_year_matches_album_year(self, attribute, value, expected):
+    def test_music_library_search_year_matches_album_year(self, attribute, value, expected):
         from datetime import datetime
 
         if expected == "current_year-5":
@@ -2260,21 +2260,21 @@ class TestBuildFilter:
         library = self._year_library(music=True)
         builder = make_builder(library=library, builder_level="album", details={"show_options": False})
 
-        _, _, url = builder.build_filter("plex_search", {"any": {attribute: value}})
+        _, _, url = builder.build_filter("library_search", {"any": {attribute: value}})
 
         assert expected in url
         if attribute == "year.gt" and value == 2019:
             movie = make_builder(library=self._year_library(music=False), builder_level="movie", details={"show_options": False})
-            _, _, movie_url = movie.build_filter("plex_search", {"any": {"year.gt": 2019}})
+            _, _, movie_url = movie.build_filter("library_search", {"any": {"year.gt": 2019}})
             assert "year%3E%3E=2019" in movie_url
             assert "album.year%3E%3E=2019" in url
 
-    def test_music_plex_search_rejects_non_numeric_year(self):
+    def test_music_library_search_rejects_non_numeric_year(self):
         library = self._year_library(music=True)
         builder = make_builder(library=library, builder_level="album", builders=[], details={"show_options": False})
 
         with pytest.raises(Failed, match="year.gt attribute nope must be an integer 0 or greater"):
-            builder._plex("plex_search", {"any": {"year.gt": "nope"}})
+            builder._plex("library_search", {"any": {"year.gt": "nope"}})
 
         assert builder.builders == []
         library.fetchItems.assert_not_called()
@@ -2594,8 +2594,8 @@ class TestServiceLockKey:
     @pytest.mark.parametrize(
         "method, expected",
         [
-            ("plex_all", "plex"),
-            ("plex_search", "plex"),
+            ("library_all", "plex"),
+            ("library_search", "plex"),
             ("tautulli_popular", "tautulli"),
             ("tracearr_watched", "tracearr"),
             ("anidb_id", "anidb"),
@@ -2910,7 +2910,7 @@ def test_collection_file_item_roots_preserve_mapping_inheritance(monkeypatch, gr
     from modules.meta import DataFile, MetadataFile
 
     monkeypatch.setattr("modules.meta.logger", FakeLogger())
-    monkeypatch.setattr(DataFile, "load_file", lambda *args, **kwargs: {"collections": {"Test": {"plex_all": True}}})
+    monkeypatch.setattr(DataFile, "load_file", lambda *args, **kwargs: {"collections": {"Test": {"library_all": True}}})
     library = SimpleNamespace(type="Movie", collections=[], collection_asset_directory=inherited)
     config = SimpleNamespace(GitHub=SimpleNamespace(configs_url=""), requested_files=[])
     roots = {"movies": ["file items"]} if grouped else ["file items"]
@@ -2924,10 +2924,10 @@ def test_collection_file_item_roots_preserve_mapping_inheritance(monkeypatch, gr
 
 @pytest.mark.parametrize("server", ["jellyfin", "emby", "silo"])
 @pytest.mark.parametrize("level", ["movie", "show", "season", "episode"])
-def test_native_all_builders_share_plex_all_selection(server, level):
+def test_native_all_builders_share_library_all_selection(server, level):
     builder = make_builder(library=SimpleNamespace(server=SimpleNamespace(type_name=server)), builder_level=level, builders=[])
     builder._plex(f"{server}_all", True)
-    assert builder.builders == [("plex_all", level)]
+    assert builder.builders == [("library_all", level)]
 
 
 @pytest.mark.parametrize("method", ["jellyfin_all", "emby_all", "silo_all"])
@@ -2980,7 +2980,7 @@ class TestOverlayCollectionLookup:
         monkeypatch.setattr(builder_module, "Overlay", lambda *args, **kwargs: SimpleNamespace(name="Gallop"))
         library = self._library()
 
-        builder = CollectionBuilder(self._config(), MagicMock(), "Gallop", {"overlay": {"name": "Gallop"}, "plex_all": True}, library=library, overlay=True)
+        builder = CollectionBuilder(self._config(), MagicMock(), "Gallop", {"overlay": {"name": "Gallop"}, "library_all": True}, library=library, overlay=True)
 
         assert builder.obj is None
         library.get_collection.assert_not_called()
@@ -2989,7 +2989,7 @@ class TestOverlayCollectionLookup:
         monkeypatch.setattr(builder_module, "logger", FakeLogger())
         library = self._library()
 
-        CollectionBuilder(self._config(), MagicMock(), "Gallop", {"plex_all": True}, library=library)
+        CollectionBuilder(self._config(), MagicMock(), "Gallop", {"library_all": True}, library=library)
 
         library.get_collection.assert_called_once_with("Gallop", force_search=True)
 
@@ -3177,10 +3177,141 @@ def test_native_overlay_resolution_search_uses_builder_level(kind, level, wrappe
     library.get_all = MagicMock(return_value=[child])
     builder = make_builder(library=library, builder_level=level)
     definition = {"all": {"any": {"resolution.regex": "(?i)720|hd"}}}
-    builder._plex("plex_search", {"local_collection_search": definition} if wrapped else definition)
+    builder._plex("library_search", {"local_collection_search": definition} if wrapped else definition)
     method, search = builder.builders[0]
     assert library.get_rating_keys(method, search) == [("child", "ratingKey")]
     assert library.get_all.call_args.kwargs["builder_level"] == level
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# library_all / library_search and their deprecated names
+# ═══════════════════════════════════════════════════════════════════════
+
+
+class TestDeprecatedBuilderNames:
+    @staticmethod
+    def build(monkeypatch, data, config=None, path="config/Movies.yml", template=None, is_show=False):
+        library = MagicMock()
+        library.is_movie, library.is_show, library.is_music = not is_show, is_show, False
+        library.type = "Show" if is_show else "Movie"
+        library.mass_collection_mode = None
+        library.minimum_items = 1
+        library.collection_order = "release"
+        library.sync_mode = "sync"
+        library.default_collection_order = None
+        library.split.side_effect = lambda key: (key, "", key)
+        if config is None:
+            config = MagicMock()
+            config.no_report = True
+            config.no_missing = True
+            config.deprecated_builder_warnings = set()
+        monkeypatch.setattr(CollectionBuilder, "build_filter", lambda *args, **kwargs: (1, "Search", "?genre=1"))
+        metadata = MagicMock()
+        metadata.path = path
+        metadata.apply_template.return_value = template or {}
+        return CollectionBuilder(config, metadata, "Picks", data, library=library)
+
+    @pytest.mark.parametrize(
+        "old, new, value, expected",
+        [
+            ("plex_all", "library_all", True, ("library_all", "movie")),
+            ("Plex_All", "library_all", True, ("library_all", "movie")),
+            ("plex_search", "library_search", {"any": {"genre": "Action"}}, ("library_search", (1, "Search", "?genre=1"))),
+        ],
+    )
+    def test_deprecated_name_builds_the_same_builder_and_warns(self, monkeypatch, old, new, value, expected):
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "logger", logger)
+        data = {old: value}
+
+        old_builder = self.build(monkeypatch, data)
+        assert old_builder.builders == [expected]
+        assert data == {old: value}
+        assert logger.warning_messages == [f"Collection Warning: {old.lower()} is deprecated; use {new} instead. Found in Picks in config/Movies.yml; later uses in the same file aren't reported."]
+
+        logger.warning_messages.clear()
+        assert self.build(monkeypatch, {new: value}).builders == [expected]
+        assert logger.warning_messages == []
+
+    def test_plex_pilots_is_a_deprecated_library_pilots_alias(self, monkeypatch):
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "logger", logger)
+        data = {"plex_pilots": True, "builder_level": "episode"}
+
+        builder = self.build(monkeypatch, data, is_show=True)
+
+        assert builder.builders == [("library_pilots", "episode")]
+        assert data == {"plex_pilots": True, "builder_level": "episode"}
+        assert logger.warning_messages == ["Collection Warning: plex_pilots is deprecated; use library_pilots instead. Found in Picks in config/Movies.yml; later uses in the same file aren't reported."]
+
+    def test_deprecated_name_is_reported_once_per_file(self, monkeypatch):
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "logger", logger)
+        config = MagicMock()
+        config.no_report = True
+        config.no_missing = True
+        config.deprecated_builder_warnings = set()
+
+        self.build(monkeypatch, {"plex_all": True}, config=config)
+        self.build(monkeypatch, {"plex_all": True}, config=config)
+        self.build(monkeypatch, {"plex_all": True}, config=config, path="config/Other.yml")
+        self.build(monkeypatch, {"plex_search": {"any": {"genre": "Action"}}}, config=config)
+
+        assert [message.split(";")[0] for message in logger.warning_messages] == [
+            "Collection Warning: plex_all is deprecated",
+            "Collection Warning: plex_all is deprecated",
+            "Collection Warning: plex_search is deprecated",
+        ]
+        assert "config/Other.yml" in logger.warning_messages[1]
+
+    @pytest.mark.parametrize(
+        "definition, template, expected, warned",
+        [
+            ({}, {"plex_all": True}, [("library_all", "movie")], ["plex_all"]),
+            ({}, {"plex_search": {"any": {"genre": "Action"}}}, [("library_search", (1, "Search", "?genre=1"))], ["plex_search"]),
+            ({"library_search": {"any": {"genre": "Action"}}}, {"plex_all": True}, [("library_search", (1, "Search", "?genre=1")), ("library_all", "movie")], ["plex_all"]),
+            # The definition's own library_all wins, so the template's plex_all is skipped without a warning.
+            ({"library_all": True}, {"plex_all": True}, [("library_all", "movie")], []),
+            ({"plex_all": True}, {"plex_all": True}, [("library_all", "movie")], ["plex_all"]),
+        ],
+    )
+    def test_deprecated_name_from_a_template_is_renamed(self, monkeypatch, definition, template, expected, warned):
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "logger", logger)
+
+        builder = self.build(monkeypatch, {"template": {"name": "Shared"}, **definition}, template=template)
+
+        assert builder.builders == expected
+        assert [message.split(";")[0] for message in logger.warning_messages] == [f"Collection Warning: {name} is deprecated" for name in warned]
+
+    @pytest.mark.parametrize("old, new", [("plex_all", "library_all"), ("plex_search", "LIBRARY_SEARCH"), ("plex_pilots", "library_pilots"), ("jellyfin_all", "library_all"), ("emby_all", "library_all"), ("silo_all", "library_all")])
+    def test_deprecated_and_new_name_together_is_an_error(self, monkeypatch, old, new):
+        with pytest.raises(builder_module.BuilderValidationError, match=f"{old} and {new.lower()} can't be used together"):
+            self.build(monkeypatch, {old: True, new: True})
+
+    @pytest.mark.parametrize("method", ["jellyfin_all", "emby_all", "silo_all"])
+    def test_server_named_all_builders_keep_their_name_until_the_server_check(self, method):
+        data = {method: True, "filters": {"year.gte": 2000}}
+        renamed, deprecated = CollectionBuilder._rename_deprecated_builders(data, "Collection")
+        assert renamed is data
+        assert deprecated == [method]
+
+    def test_definition_without_deprecated_names_is_not_copied(self):
+        data = {"library_all": True}
+        assert CollectionBuilder._rename_deprecated_builders(data, "Collection") == (data, [])
+        assert CollectionBuilder._rename_deprecated_builders(data, "Collection")[0] is data
+
+    @pytest.mark.parametrize("method", ["library_all", "library_search", "library_pilots", "plex_pilots"])
+    def test_library_builders_run_on_the_library_server(self, method):
+        assert builder_module.is_library_method(method)
+        assert builder_module._service_lock_key(method) == "plex"
+
+
+@pytest.mark.parametrize("alias", ["jellyfin_all", "emby_all", "silo_all"])
+def test_definition_overrides_server_alias_from_template(monkeypatch, alias):
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    builder = TestDeprecatedBuilderNames.build(monkeypatch, {"template": {"name": "Shared"}, "library_all": True}, template={alias: True})
+    assert builder.builders == [("library_all", "movie")]
 
 
 def _collection_builder_library():
