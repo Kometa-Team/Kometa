@@ -250,8 +250,8 @@ class Lidarr:
             logger.info(f"Added to Lidarr | {artist['artistName']}")
         return added
 
-    def add_albums(self, release_group_mbids, **options):
-        """Add or monitor individual albums identified by MusicBrainz release-group IDs."""
+    def add_albums(self, album_mbids, **options):
+        """Add or monitor individual albums identified by MusicBrainz album IDs."""
         root_folder_path = options.get("folder", self.root_folder_path)
         quality_profile_id = self._quality_profile_id(options.get("quality", self.quality_profile))
         search = options.get("search", self.search)
@@ -262,14 +262,14 @@ class Lidarr:
         seen_mbids: set[str] = set()
         added: list[str] = []
 
-        for album_data in release_group_mbids:
+        for album_data in album_mbids:
             mbid, label = album_data if isinstance(album_data, tuple) else (album_data, None)
             if not self.valid_mbid(mbid):
                 if not mbid:
                     target = f" for {label}" if label else ""
-                    logger.warning(f"Lidarr Warning: Missing MusicBrainz Release Group ID{target}")
+                    logger.warning(f"Lidarr Warning: Missing MusicBrainz Album ID{target}")
                 else:
-                    logger.warning(f"Lidarr Warning: Invalid MusicBrainz Release Group ID: {mbid}")
+                    logger.warning(f"Lidarr Warning: Invalid MusicBrainz Album ID: {mbid}")
                 continue
             normalized_mbid = str(mbid).lower()
             if normalized_mbid in seen_mbids:
@@ -283,11 +283,15 @@ class Lidarr:
 
             lookup = self._get_list_optional("/album/lookup", params={"term": f"lidarr:{mbid}"})
             if not lookup:
-                logger.warning(f"Lidarr Warning: MusicBrainz Release Group ID not found: {mbid}")
+                logger.warning(f"Lidarr Warning: MusicBrainz Album ID not found: {mbid}")
                 continue
 
             album = next((entry for entry in lookup if str(entry.get("foreignAlbumId", "")).lower() == normalized_mbid), lookup[0])
-            album_title = album.get("title") or label or mbid
+            lookup_album_mbid = str(album.get("foreignAlbumId") or "").lower()
+            if not lookup_album_mbid:
+                logger.warning(f"Lidarr Warning: Album metadata unavailable for Album ID: {mbid}")
+                continue
+            album_title = album.get("title") or label or lookup_album_mbid
             artist_info = album.get("artist") if isinstance(album.get("artist"), dict) else None
             artist_mbid = artist_info.get("foreignArtistId") if artist_info else None
             lookup_artist_id = album.get("artistId") or (artist_info.get("id") if artist_info else None)
@@ -304,16 +308,41 @@ class Lidarr:
             if existing_artist is not None:
                 artist_id = existing_artist["id"]
                 artist_name = existing_artist.get("artistName") or (artist_info.get("artistName") if artist_info else None) or "Unknown Artist"
+                artist_albums = self._get_list("/album", params={"artistId": artist_id})
+                target_album = next((entry for entry in artist_albums if str(entry.get("foreignAlbumId", "")).lower() == lookup_album_mbid), None)
+                target_album_id = target_album.get("id") if target_album else None
+                if target_album_id is not None:
+                    if target_album and target_album.get("monitored") is True:
+                        logger.info(f"Already Monitored in Lidarr | {artist_name} - {album_title}")
+                    else:
+                        self._put("/album/monitor", {"albumIds": [target_album_id], "monitored": True})
+                        if search:
+                            self._post("/command", {"name": "AlbumSearch", "albumIds": [target_album_id]})
+                        added.append(lookup_album_mbid)
+                        logger.info(f"Monitored Album in Lidarr | {artist_name} - {album_title}")
+                    if self.cache:
+                        self.cache.update_lidarr_adds(cache_key, self.library.original_mapping_name)
+                    continue
+
+            album_payload = dict(album)
+            album_payload["monitored"] = True
+            album_payload["addOptions"] = {"searchForNewAlbum": bool(search)}
+
+            artist_payload: JsonObject | None = None
+            if existing_artist is not None:
+                artist_id = existing_artist["id"]
+                artist_name = existing_artist.get("artistName") or (artist_info.get("artistName") if artist_info else None) or "Unknown Artist"
+                album_payload["artist"] = dict(existing_artist)
+                album_payload["artistId"] = artist_id
             else:
-                artist_payload: JsonObject | None = None
                 if artist_info and artist_info.get("foreignArtistId") and artist_info.get("artistName"):
                     artist_payload = dict(artist_info)
                 elif self.valid_mbid(artist_mbid):
                     artist_lookup = self._get_list_optional("/artist/lookup", params={"term": f"lidarr:{artist_mbid}"})
                     if artist_lookup:
                         artist_payload = dict(artist_lookup[0])
-                if not artist_payload or not artist_payload.get("foreignArtistId"):
-                    logger.warning(f"Lidarr Warning: Artist metadata unavailable for Release Group ID: {mbid}")
+                if not artist_payload or not artist_payload.get("foreignArtistId") or not artist_payload.get("artistName"):
+                    logger.warning(f"Lidarr Warning: Artist metadata unavailable for Album ID: {mbid}")
                     continue
                 if tags is None:
                     tags = self._tag_ids(tag_option)
@@ -328,31 +357,31 @@ class Lidarr:
                         "addOptions": {"monitor": "none", "searchForMissingAlbums": False},
                     }
                 )
-                created_artist = self._post("/artist", artist_payload)
-                if not isinstance(created_artist, dict) or created_artist.get("id") is None:
-                    raise Failed("Lidarr Error: Expected an artist object when adding an artist")
-                artist_id = created_artist["id"]
-                artist_name = created_artist.get("artistName") or artist_payload.get("artistName") or "Unknown Artist"
-                created_mbid = str(created_artist.get("foreignArtistId") or artist_payload["foreignArtistId"]).lower()
-                existing_by_mbid[created_mbid] = created_artist
-                existing_by_id[int(artist_id)] = created_artist
-                logger.info(f"Added Artist Unmonitored to Lidarr | {artist_name}")
+                album_payload["artist"] = artist_payload
+                artist_name = artist_payload.get("artistName") or "Unknown Artist"
 
-            artist_albums = self._get_list("/album", params={"artistId": artist_id})
-            target_album = next((entry for entry in artist_albums if str(entry.get("foreignAlbumId", "")).lower() == normalized_mbid), None)
-            target_album_id = target_album.get("id") if target_album else None
-            if target_album_id is None:
-                logger.warning(f"Lidarr Warning: Album not found in Lidarr for {artist_name} (MBID: {mbid})")
-                continue
+            created_album = self._post("/album", album_payload)
+            if not isinstance(created_album, dict) or created_album.get("id") is None:
+                raise Failed("Lidarr Error: Expected an album object when adding an album")
 
-            if target_album and target_album.get("monitored") is True:
-                logger.info(f"Already Monitored in Lidarr | {artist_name} - {album_title}")
-            else:
-                self._put("/album/monitor", {"albumIds": [target_album_id], "monitored": True})
-                if search:
-                    self._post("/command", {"name": "AlbumSearch", "albumIds": [target_album_id]})
-                added.append(mbid)
-                logger.info(f"Monitored Album in Lidarr | {artist_name} - {album_title}")
+            if existing_artist is None and artist_payload is not None:
+                created_artist_info = created_album.get("artist") if isinstance(created_album.get("artist"), dict) else None
+                created_artist_id = created_album.get("artistId") or (created_artist_info.get("id") if created_artist_info else None)
+                if isinstance(created_artist_id, int) and created_artist_id > 0:
+                    created_artist = dict(artist_payload)
+                    if created_artist_info:
+                        created_artist.update({k: v for k, v in created_artist_info.items() if v is not None})
+                    created_artist["id"] = created_artist_id
+                    artist_name = created_artist.get("artistName") or artist_name
+                    created_mbid = str(created_artist.get("foreignArtistId") or artist_payload["foreignArtistId"]).lower()
+                    existing_by_mbid[created_mbid] = created_artist
+                    existing_by_id[created_artist_id] = created_artist
+                else:
+                    existing_by_mbid = None
+                    existing_by_id = {}
+
+            added.append(lookup_album_mbid)
+            logger.info(f"Added Album to Lidarr | {artist_name} - {album_title}")
             if self.cache:
                 self.cache.update_lidarr_adds(cache_key, self.library.original_mapping_name)
         return added

@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Music album and track collections, and music playlists, can add a missing album to Lidarr by its MusicBrainz release-group ID when `lidarr.add_missing` is on. An artist who is not already in Lidarr is added unmonitored, and only that album is monitored. An artist added through `add_artists` keeps that artist's `monitor_new_albums` setting. A missing MusicBrainz ID or a Lidarr 404 skips that album and leaves Lidarr unchanged.
+- Music album and track collections, and music playlists, can add a missing album to Lidarr by its MusicBrainz album ID when `lidarr.add_missing` is on. An artist who is not already in Lidarr is added unmonitored, and only that album is monitored. An artist added through `add_artists` keeps that artist's `monitor_new_albums` setting. A missing MusicBrainz ID or a Lidarr 404 skips that album and leaves Lidarr unchanged.
 
 - Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
 

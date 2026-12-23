@@ -546,7 +546,7 @@ class TestFilterAndSaveItems:
         assert builder.missing_artists == [{"name": "Alannah Myles", "mbid": "6bcf8d06-9648-456b-970f-ae9ba1c9ae95", "reason": "not found"}]
 
 
-class TestLidarrMissingReleaseGroups:
+class TestLidarrMissingAlbums:
     def test_run_missing_sends_album_and_track_ids_but_not_artist_ids_to_lidarr(self, monkeypatch):
         logger = FakeLogger()
         monkeypatch.setattr(builder_module, "logger", logger)
@@ -657,8 +657,8 @@ class TestLidarrMissingReleaseGroups:
         config.save_report = False
         config.Seerr = None
 
-        enabled = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "plex_all": True}, library=make_music_library(True))
-        disabled = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "plex_all": True}, library=make_music_library(False))
+        enabled = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(True))
+        disabled = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(False))
 
         assert enabled.do_missing is True
         assert disabled.do_missing is False

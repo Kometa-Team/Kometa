@@ -5979,14 +5979,14 @@ class CollectionBuilder:
             return
         if getattr(self, "smart_url", None) or getattr(self, "collectionless", False):
             return
-        release_groups = []
+        albums = []
         for level, title_keys in (("album", ("artist", "name")), ("track", ("artist", "album", "name"))):
             for item in getattr(self, f"missing_{level}s", []):
                 label = " - ".join(str(item[key]) for key in title_keys if item.get(key))
-                release_groups.append((item.get("mbid") or None, label or None))
-        if release_groups:
+                albums.append((item.get("mbid") or None, label or None))
+        if albums:
             try:
-                lidarr_conn.add_albums(release_groups)
+                lidarr_conn.add_albums(albums)
             except Failed as e:
                 logger.error(e)
 
