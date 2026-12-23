@@ -493,3 +493,24 @@ def test_tv_signal_allows_tv_sort(collection_schema):
         }
     )
     validate(doc, collection_schema)  # must not raise
+
+
+@pytest.mark.parametrize(
+    "kind,builders",
+    [
+        ("overlay", {"library_pilots": True, "plex_pilots": True, "server_watchlist": "title.asc"}),
+        ("playlist", {"library_pilots": True, "plex_pilots": True}),
+    ],
+)
+def test_pilot_and_watchlist_builders_in_file_schemas(kind, builders):
+    path = os.path.join(os.path.dirname(__file__), "..", "json-schema", f"{kind}-schema.json")
+    with open(path, encoding="utf-8") as handle:
+        schema = json.load(handle)
+    for builder, value in builders.items():
+        definition = {builder: value}
+        if kind == "playlist":
+            definition["libraries"] = ["Shows"]
+        else:
+            definition["overlay"] = {"name": "Pilot"}
+        validate({f"{kind}s": {"Pilots": definition}}, schema)
+    assert schema["definitions"][f"{kind}-definition"]["properties"]["plex_pilots"]["deprecated"]

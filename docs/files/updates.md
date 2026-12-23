@@ -177,7 +177,7 @@ repositories.
 ```yaml
 collections:
   Tom Hanks:
-    plex_search:
+    library_search:
       all:
         actor: Tom Hanks
     people_poster:
@@ -237,7 +237,7 @@ or playlist name, or `name_mapping` when set.
     ```yaml
     collections:
       Action Picks:
-        plex_search:
+        library_search:
           all:
             genre: Action
         summary: "Action movies for movie night."
@@ -267,7 +267,7 @@ or playlist name, or `name_mapping` when set.
     ```yaml
     collections:
       Featured Movies:
-        plex_search:
+        library_search:
           all:
             added: 30
         file_poster: config/assets/featured/poster.jpg
@@ -368,7 +368,7 @@ following values. `item_metadata_language` uses the locale list below.
     ```yaml
     collections:
       Action Picks:
-        plex_search:
+        library_search:
           all:
             genre: Action
         item_label: action-pick
@@ -396,7 +396,7 @@ following values. `item_metadata_language` uses the locale list below.
     ```yaml
     collections:
       Clear Ratings on Tagged Movies:
-        plex_search:
+        library_search:
           all:
             label: clear-rating
         item_user_rating:
@@ -411,7 +411,7 @@ following values. `item_metadata_language` uses the locale list below.
     ```yaml
     collections:
       Show Preferences:
-        plex_all: true
+        library_all: true
         item_episode_sorting: newest
         item_keep_episodes: all
     ```

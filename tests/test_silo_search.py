@@ -120,9 +120,11 @@ def silo_detail():
 
 
 def test_every_registered_silo_field_has_a_metadata_reader(silo_detail):
+    from modules.local_search import SHOW_BOOLEAN_FIELDS
     from modules.silo_search import values
 
-    assert all(values(silo_detail, field) for field in FIELD_TYPES)
+    assert all(values(silo_detail, field) for field in FIELD_TYPES if field not in SHOW_BOOLEAN_FIELDS)
+    assert all(values(silo_detail, field) == [] for field in SHOW_BOOLEAN_FIELDS)
 
 
 def test_silo_rating_arrays_fill_missing_direct_rating_fields():

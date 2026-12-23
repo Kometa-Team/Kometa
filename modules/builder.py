@@ -140,9 +140,13 @@ def _default_music_level(methods, data=None):
 _lastfm_music_level = _default_music_level
 
 
+def is_library_method(method):
+    return "plex" in method or method in library_builders
+
+
 def _service_lock_key(method):
     # Experiment C: classifies method into a lock bucket, mirroring gather_ids' dispatch below; unrecognized methods fall into "other" so they're always locked.
-    if "plex" in method:
+    if is_library_method(method):
         return "plex"
     if "tautulli" in method:
         return "tautulli"
@@ -198,7 +202,7 @@ def prefetch_gather_ids(config, builder):
     pairs = builder.builders
     if config.thread_pool is None or not config.general["threading"]["parallel_sources"]:
         return [None] * len(pairs)
-    return [None if "plex" in method else config.thread_pool.submit(builder.gather_ids, method, value) for method, value in pairs]
+    return [None if is_library_method(method) else config.thread_pool.submit(builder.gather_ids, method, value) for method, value in pairs]
 
 
 advance_new_agent = ["item_metadata_language", "item_use_original_title"]
@@ -208,7 +212,12 @@ advance_show = [
     "item_delete_episodes",
     "item_season_display",
 ]
+library_builders = ["library_all", "library_search", "library_pilots", "server_watchlist"]
 native_all_builders = ["jellyfin_all", "emby_all", "silo_all"]
+# Older names that still work. plex_all, plex_search, and plex_pilots are renamed when a definition is read;
+# the server-named *_all builders keep their own name until _plex has checked the library's server.
+deprecated_builders = {"plex_all": "library_all", "plex_search": "library_search", "plex_pilots": "library_pilots", "jellyfin_all": "library_all", "emby_all": "library_all", "silo_all": "library_all"}
+renamed_builders = {"plex_all": "library_all", "plex_search": "library_search", "plex_pilots": "library_pilots"}
 all_builders = (
     anidb.builders
     + anilist.builders
@@ -219,6 +228,7 @@ all_builders = (
     + mal.builders
     + mojo.builders
     + plex.builders
+    + library_builders
     + native_all_builders
     + stevenlu.builders
     + tautulli.builders
@@ -250,6 +260,7 @@ show_only_builders = [
     "tvdb_show_details",
     "tmdb_airing_today",
     "tmdb_on_the_air",
+    "library_pilots",
     "builder_level",
     "item_tmdb_season_titles",
     "sonarr_all",
@@ -729,9 +740,10 @@ custom_sort_builders = [
     *ytmusic.builders,
     *spotify_chart.builders,
     *apple_chart.builders,
-    "plex_search",
+    "library_search",
     "plex_watchlist",
-    "plex_pilots",
+    "server_watchlist",
+    "library_pilots",
     "tmdb_list",
     "tmdb_popular",
     "tmdb_now_playing",
@@ -817,7 +829,7 @@ custom_sort_builders = [
     "wetrakr_user_lists",
     "wetrakr_favorites",
 ]
-episode_parts_only = ["plex_pilots"]
+episode_parts_only = ["library_pilots"]
 overlay_only = ["overlay", "suppress_overlays", "value_filter"]
 overlay_attributes = (
     [
@@ -838,9 +850,9 @@ parts_collection_valid = (
     [
         "filters",
         "value_filter",
-        "plex_all",
+        "library_all",
         *native_all_builders,
-        "plex_search",
+        "library_search",
         "plex_id",
         "plex_rating_key",
         "text",
@@ -935,7 +947,7 @@ playlist_attributes = (
     ]
     + custom_sort_builders
     + lidarr.builders
-    + ["plex_all", "plex_id", "plex_rating_key"]
+    + ["library_all", "plex_id", "plex_rating_key"]
     + native_all_builders
     + tautulli.music_builders
     + summary_details
@@ -960,8 +972,8 @@ music_attributes = (
         "item_assets",
         "item_refresh",
         "item_refresh_delay",
-        "plex_search",
-        "plex_all",
+        "library_search",
+        "library_all",
         *native_all_builders,
         "filters",
     ]
@@ -982,7 +994,15 @@ music_attributes = (
 
 class CollectionBuilder:
     @staticmethod
-    def _adapt_local_smart_filter(library, data, methods):
+    def _check_smart_fallback(library, method, collection_name):
+        if getattr(library, "allow_smart_fallback", True) is False:
+            # The collection runner logs NonExisting as a warning and marks the
+            # definition Ignored. Exit before looking up or changing a collection.
+            name = f" {collection_name}" if collection_name else ""
+            raise NonExisting(f"{library.server.type_label} Warning: Skipping collection{name} in {library.name}: {method} requires an ordinary collection fallback and allow_smart_fallback is false")
+
+    @staticmethod
+    def _adapt_local_smart_filter(library, data, methods, collection_name=None):
         from modules.media_server import MediaServer
 
         server = getattr(library, "server", None)
@@ -995,14 +1015,15 @@ class CollectionBuilder:
         definition = data[methods["smart_filter"]]
         if server.type_name == "silo" and library.can_use_native_filter(definition):
             return
+        CollectionBuilder._check_smart_fallback(library, "smart_filter", collection_name)
         try:
             library.validate_collection_search(definition)
         except Failed as error:
             raise BuilderValidationError(f"Collection Error: smart_filter is not supported by {server.display_name} with these conditions; use a builder-based collection. {error}") from error
-        if "plex_search" in methods:
-            raise BuilderValidationError("Collection Error: Cannot combine smart_filter with plex_search")
-        data["plex_search"] = {"local_collection_search": definition}
-        methods["plex_search"] = "plex_search"
+        if "library_search" in methods:
+            raise BuilderValidationError("Collection Error: Cannot combine smart_filter with library_search")
+        data["library_search"] = {"local_collection_search": definition}
+        methods["library_search"] = "library_search"
         if server.type_name in ("jellyfin", "emby") and "sync_mode" not in methods:
             data["sync_mode"] = "sync"
             methods["sync_mode"] = "sync_mode"
@@ -1011,7 +1032,7 @@ class CollectionBuilder:
                 data["collection_order"] = "custom"
             else:
                 sort_by = definition.get("sort_by", "title.asc")
-                data["collection_order"] = sort_by if sort_by in library.collection_order_options else "alpha"
+                data["collection_order"] = sort_by if isinstance(sort_by, str) and sort_by in library.collection_order_options else "alpha"
             methods["collection_order"] = "collection_order"
         del data[methods.pop("smart_filter")]
         logger.info(f"{server.type_label}: Rebuilding smart_filter as an ordinary collection using local metadata")
@@ -1025,18 +1046,19 @@ class CollectionBuilder:
         return built
 
     @staticmethod
-    def _adapt_list_smart_label(library, data, methods):
+    def _adapt_list_smart_label(library, data, methods, collection_name=None):
         from modules.media_server import MediaServer
 
         server = getattr(library, "server", None)
         if not isinstance(server, MediaServer) or server.type_name not in ("silo", "jellyfin", "emby") or "smart_label" not in methods:
             return
+        CollectionBuilder._check_smart_fallback(library, "smart_label", collection_name)
         definition = data[methods["smart_label"]]
         if isinstance(definition, str):
             definition = {"sort_by": definition, "all": {"label": "<<smart_label>>"}}
         if not isinstance(definition, dict) or set(definition) - {"all", "sort_by", "limit"} or definition.get("all") != {"label": "<<smart_label>>"}:
             raise BuilderValidationError(f"{server.type_label} Error: smart_label is not supported with these conditions; use a builder-based collection instead")
-        if not any(method in all_builders and (method not in plex.builders or method in ("plex_all", "plex_search")) for method in methods):
+        if not any(method in all_builders and method not in plex.builders for method in methods):
             raise BuilderValidationError(f"{server.type_label} Error: smart_label requires a list builder to create an ordinary collection without smart labels")
         for source, target in (("sort_by", "collection_order"), ("limit", "limit")):
             if source in definition and target not in methods:
@@ -1077,6 +1099,39 @@ class CollectionBuilder:
             logger.warning("Playlist Warning: Smart Playlists do not support albums; the underlying tracks have been added instead")
             self.smart_playlist_album_warning = True
 
+    @staticmethod
+    def _rename_deprecated_builders(data, type_label):
+        """Returns the definition with deprecated builder names renamed and the deprecated builder names it uses."""
+        if not isinstance(data, dict):
+            return data, []
+        deprecated = [str(key).lower() for key in data if str(key).lower() in deprecated_builders]
+        keys = {str(key).lower() for key in data}
+        for name in deprecated:
+            canonical = deprecated_builders[name]
+            if canonical in keys:
+                raise BuilderValidationError(f"{type_label} Error: {name} and {canonical} can't be used together; {name} is the deprecated name for {canonical}")
+        if not any(name in renamed_builders for name in deprecated):
+            return data, deprecated
+        renamed = {}
+        for key, value in data.items():
+            new = renamed_builders.get(str(key).lower())
+            if new is None:
+                renamed[key] = value
+            else:
+                renamed[new] = value
+        return renamed, deprecated
+
+    def _warn_deprecated_builders(self, deprecated):
+        warned = getattr(self.config, "deprecated_builder_warnings", None)
+        path = getattr(self.metadata, "path", None)
+        for name in deprecated:
+            if isinstance(warned, set):
+                if (path, name) in warned:
+                    continue
+                warned.add((path, name))
+            where = f"{self.mapping_name} in {path}" if path else self.mapping_name
+            logger.warning(f"{self.Type} Warning: {name} is deprecated; use {deprecated_builders[name]} instead. Found in {where}; later uses in the same file aren't reported.")
+
     def __init__(self, config, metadata, name, data, library=None, overlay=None, extra=None, music_playlist=False):
         self.config = config
         self.metadata = metadata
@@ -1089,6 +1144,8 @@ class CollectionBuilder:
         self.summaries = {}
         self.is_playlist = False
         self.music_playlist = music_playlist
+        data, deprecated = self._rename_deprecated_builders(data, "Playlist" if library is None or music_playlist else "Overlay" if overlay else "Collection")
+        self.data = data
         methods = {m.lower(): m for m in self.data}
         self.music_playlist_smart = self.music_playlist and any(method in methods for method in ["smart_filter", "smart_label", "smart_url"])
         self.smart_playlist_album_warning = False
@@ -1107,8 +1164,8 @@ class CollectionBuilder:
         # Templates may supply explicit settings that take precedence over smart-filter defaults.
         defer_smart_filter = "template" in methods and "smart_filter" in methods and getattr(getattr(library, "server", None), "type_name", None) in ("jellyfin", "emby")
         if library is not None and not self.overlay and not defer_smart_filter:
-            self._adapt_local_smart_filter(library, self.data, methods)
-            self._adapt_list_smart_label(library, self.data, methods)
+            self._adapt_local_smart_filter(library, self.data, methods, self.mapping_name)
+            self._adapt_list_smart_label(library, self.data, methods, self.mapping_name)
             self._validate_smart_server(library, methods)
 
         logger.separator(f"{self.mapping_name} {self.Type}{f' in {self.library.name}' if self.library else ''}")
@@ -1152,15 +1209,21 @@ class CollectionBuilder:
             name = self.data[methods["name"]] if "name" in methods else None
             new_attributes = self.metadata.apply_template(name, self.mapping_name, self.data, self.data[methods["template"]], new_variables)
             for attr in new_attributes:
-                if attr.lower() not in methods:
-                    self.data[attr] = new_attributes[attr]
-                    methods[attr.lower()] = attr
+                key = str(attr).lower()
+                # An old builder name from a template is renamed too; as with any key, the definition's own value wins.
+                target = renamed_builders.get(key, attr)
+                if deprecated_builders.get(key, key) not in {deprecated_builders.get(name, name) for name in methods}:
+                    if key in deprecated_builders and key not in deprecated:
+                        deprecated.append(key)
+                    self.data[target] = new_attributes[attr]
+                    methods[str(target).lower()] = target
+        self._warn_deprecated_builders(deprecated)
 
         self._inherit_silo_shelf(methods)
 
         if library is not None and not self.overlay:
-            self._adapt_local_smart_filter(library, self.data, methods)
-            self._adapt_list_smart_label(library, self.data, methods)
+            self._adapt_local_smart_filter(library, self.data, methods, self.mapping_name)
+            self._adapt_list_smart_label(library, self.data, methods, self.mapping_name)
             self._validate_smart_server(library, methods)
 
         logger.separator(f"Validating {self.mapping_name} Attributes", space=False, border=False)
@@ -2074,7 +2137,7 @@ class CollectionBuilder:
                     self._mal(method_name, method_data)
                 elif method_name in mojo.builders:
                     self._mojo(method_name, method_data)
-                elif method_name in plex.builders + native_all_builders or method_final in plex.searches:
+                elif method_name in plex.builders + library_builders + native_all_builders or method_final in plex.searches:
                     self._plex(method_name, method_data)
                 elif method_name in stevenlu.builders:
                     self._stevenlu(method_name, method_data)
@@ -3860,7 +3923,7 @@ class CollectionBuilder:
             actual = getattr(getattr(self.library, "server", None), "type_name", "plex")
             if actual != expected:
                 raise BuilderValidationError(f"{self.Type} Error: {method_name} requires a {expected} library; this library uses {actual}")
-            method_name = "plex_all"
+            method_name = "library_all"
         if method_name in ["plex_id", "plex_rating_key"]:
             values = util.get_list(method_data, split=False, return_none=False)
             if not values:
@@ -3877,18 +3940,18 @@ class CollectionBuilder:
                 else:
                     raise BuilderValidationError(f"{self.Type} Error: {method_name} attribute must be a Plex metadata ID or GUID: {value}")
             self.builders.append((method_name, normalized))
-        elif method_name in ["plex_all", "plex_pilots"]:
+        elif method_name in ["library_all", "library_pilots"]:
             self.builders.append((method_name, self.builder_level))
-        elif method_name == "plex_watchlist":
+        elif method_name in ("plex_watchlist", "server_watchlist"):
             if method_data not in plex.watchlist_sorts:
                 logger.warning(f"{self.Type} Warning: Watchlist sort: {method_data} invalid defaulting to added.asc")
             self.builders.append((method_name, method_data if method_data in plex.watchlist_sorts else "added.asc"))
-        elif method_name in ["plex_search", "plex_collectionless"]:
+        elif method_name in ["library_search", "plex_collectionless"]:
             for dict_data in util.parse(self.Type, method_name, method_data, datatype="listdict"):
                 dict_methods = {dm.lower(): dm for dm in dict_data}
-                if method_name == "plex_search":
+                if method_name == "library_search":
                     try:
-                        built = self.build_filter("plex_search", dict_data) if self.music_playlist or not self.playlist else dict_data
+                        built = self.build_filter("library_search", dict_data) if self.music_playlist or not self.playlist else dict_data
                         self.builders.append((method_name, self._roll_up_local_search(self.builder_level, built)))
                     except FilterFailed as e:
                         if self.ignore_blank_results:
@@ -3904,7 +3967,7 @@ class CollectionBuilder:
                     self.builders.append((method_name, {"exclude_prefix": prefix_list, "exclude": exact_list}))
         else:
             try:
-                self.builders.append(("plex_search", self.build_filter("plex_search", {"any": {method_name: method_data}})))
+                self.builders.append(("library_search", self.build_filter("library_search", {"any": {method_name: method_data}})))
             except FilterFailed as e:
                 if self.ignore_blank_results:
                     raise
@@ -4493,7 +4556,7 @@ class CollectionBuilder:
                 return self.config.Cache.query_list_ids(list_key)
         # Experiment C: serializes gather_ids calls per service - tmdbapis' shared _api.response isn't thread-safe, assume others are too until audited.
         with self.config.get_service_lock(_service_lock_key(method)):
-            if "plex" in method:
+            if is_library_method(method):
                 ids = self.library.get_rating_keys(method, value, self.playlist, target_keys=target_keys)
             elif "tautulli" in method:
                 ids = self.library.Tautulli.get_rating_keys(value, self.playlist)
@@ -5012,7 +5075,7 @@ class CollectionBuilder:
                 resolved[key] = value
             return resolved
 
-        if method == "plex_search" and callable(local_search):
+        if method == "library_search" and callable(local_search):
             definition = resolve_people(plex_filter)
             if self.builder_level in ("season", "episode") and isinstance(definition, dict):
                 if isinstance(definition.get("local_collection_search"), dict):
@@ -5030,8 +5093,8 @@ class CollectionBuilder:
         if not isinstance(plex_filter, dict):
             raise BuilderValidationError(f"{self.Type} Error: {method} must be a dictionary: {plex_filter}")
         server = getattr(getattr(self, "library", None), "server", None)
-        if method == "plex_search" and server is not None and server.type_name in ("silo", "jellyfin", "emby"):
-            raise BuilderValidationError(f"{self.Type} Error: plex_search expressions are not supported by {server.display_name}; this definition requires native search translation before it can run on this server")
+        if method == "library_search" and server is not None and server.type_name in ("silo", "jellyfin", "emby"):
+            raise BuilderValidationError(f"{self.Type} Error: library_search expressions are not supported by {server.display_name}; this definition requires native search translation before it can run on this server")
         if display:
             logger.debug(f"Value: {plex_filter}")
 
@@ -5806,7 +5869,7 @@ class CollectionBuilder:
         return final_return
 
     def check_value_filter(self, item):
-        # AND post-filter on runtime-fetched values (counterpart to plex_search for non-Plex values). Excludes the item on any failed/missing/unmet condition.
+        # AND post-filter on runtime-fetched values (counterpart to library_search for non-Plex values). Excludes the item on any failed/missing/unmet condition.
         if not self.value_filters:
             return True
         passed = True
@@ -6743,7 +6806,7 @@ class CollectionBuilder:
             else:
                 plex_search["any"] = {"collection": [self.name]}  # type: ignore[assignment]
             try:
-                search_data = self.build_filter("plex_search", plex_search)
+                search_data = self.build_filter("library_search", plex_search)
             except FilterFailed as e:
                 if self.ignore_blank_results:
                     raise

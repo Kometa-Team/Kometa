@@ -325,6 +325,8 @@ class ConfigFile:
         self.requested_servers = [name.strip() for name in attrs["servers"].split("|")] if attrs.get("servers") is not None else None
         self.requested_server_types = attrs.get("server_types") or None
         self.requested_files = None
+        # (file path, builder name) pairs already warned about this run, so each file reports a deprecated builder name once.
+        self.deprecated_builder_warnings = set()
         if "files" in attrs and attrs["files"]:
             self.requested_files = []
             for s in attrs["files"].split("|"):
@@ -920,6 +922,7 @@ class ConfigFile:
             "show_missing_episode_assets": check_for_attribute(self.data, "show_missing_episode_assets", parent="settings", var_type="bool", default=False),
             "show_asset_not_needed": check_for_attribute(self.data, "show_asset_not_needed", parent="settings", var_type="bool", default=True),
             "sync_mode": check_for_attribute(self.data, "sync_mode", parent="settings", default="append", test_list=sync_modes),
+            "allow_smart_fallback": check_for_attribute(self.data, "allow_smart_fallback", parent="settings", var_type="bool", default=True),
             "default_collection_order": check_for_attribute(self.data, "default_collection_order", parent="settings", default_is_none=True),
             "minimum_items": check_for_attribute(self.data, "minimum_items", parent="settings", var_type="int", default=1),
             "item_refresh_delay": check_for_attribute(self.data, "item_refresh_delay", parent="settings", var_type="int", default=0),
@@ -1832,6 +1835,7 @@ class ConfigFile:
                     do_print=False,
                     save=False,
                 )
+                params["allow_smart_fallback"] = check_for_attribute(lib, "allow_smart_fallback", parent="settings", var_type="bool", default=self.general["allow_smart_fallback"], do_print=False, save=False)
                 params["minimum_items"] = check_for_attribute(
                     lib,
                     "minimum_items",
