@@ -208,7 +208,7 @@ Save `collections.yml` alongside `config.yml`:
 ```yaml
 collections:
   My favourites:
-    plex_search:
+    library_search:
       all:
         title: Star Wars
 ```

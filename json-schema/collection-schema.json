@@ -363,10 +363,11 @@
                         { "type": "array", "items": { "$ref": "#/definitions/plex-filter-block" } }
                     ]
                 },
-                "plex_all": { "type": "boolean", "description": "Get every item in the library." },
-                "jellyfin_all": { "type": "boolean" },
-                "emby_all": { "type": "boolean" },
-                "silo_all": { "type": "boolean" },
+                "library_all": { "type": "boolean", "description": "Get every item in the library." },
+                "plex_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "jellyfin_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "emby_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
+                "silo_all": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_all." },
                 "plex_id": {
                     "description": "Plex metadata ID(s) or full plex:// GUID(s).",
                     "oneOf": [
@@ -381,18 +382,33 @@
                         { "type": "array", "items": { "oneOf": [{ "type": "integer" }, { "type": "string" }] } }
                     ]
                 },
-                "plex_search": {
+                "library_search": {
+                    "description": "Select items in the library with all/any conditions, sort_by and limit.",
                     "oneOf": [
                         { "$ref": "#/definitions/plex-filter-block" },
                         { "type": "array", "items": { "$ref": "#/definitions/plex-filter-block" } }
                     ]
+                },
+                "plex_search": {
+                    "deprecated": true,
+                    "description": "Deprecated: use library_search.",
+                    "oneOf": [
+                        { "$ref": "#/definitions/plex-filter-block" },
+                        { "type": "array", "items": { "$ref": "#/definitions/plex-filter-block" } }
+                    ]
+                },
+                "server_watchlist": {
+                    "type": "string",
+                    "enum": ["title.asc", "title.desc", "release.asc", "release.desc", "critic_rating.asc", "critic_rating.desc", "added.asc", "added.desc"],
+                    "description": "Get the native server watchlist. Plex supports all sorts; Silo supports title, release and critic_rating. Jellyfin and Emby are unsupported."
                 },
                 "plex_watchlist": {
                     "type": "string",
                     "enum": ["title.asc", "title.desc", "release.asc", "release.desc", "critic_rating.asc", "critic_rating.desc", "added.asc", "added.desc"],
                     "description": "Get every item in your Watchlist, sorted by the given option."
                 },
-                "plex_pilots": { "type": "boolean", "description": "Get the first episode of every show. Requires builder_level: episode." },
+                "library_pilots": { "type": "boolean", "description": "Get the first episode of every show. Requires builder_level: episode and a show library." },
+                "plex_pilots": { "type": "boolean", "deprecated": true, "description": "Deprecated: use library_pilots." },
                 "plex_collectionless": { "$ref": "#/definitions/plex-collectionless-block" },
 
                 "tmdb_collection": {
@@ -1320,7 +1336,7 @@
         },
 
         "plex-filter-block": {
-            "description": "Plex smart_filter or plex_search block.",
+            "description": "Plex smart_filter or library_search block.",
             "type": "object",
             "additionalProperties": false,
             "properties": {

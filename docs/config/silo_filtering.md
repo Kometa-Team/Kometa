@@ -4,16 +4,21 @@ Select items using the metadata available to your Silo account and profile. Miss
 
 [Back to Silo setup](silo.md)
 
+To require native smart collections, set
+[`allow_smart_fallback: false`](settings.md#allow-smart-fallback) in global or library
+settings. Definitions that need an ordinary collection fallback are then skipped
+with a warning, leaving existing collections untouched.
+
 ## Choose how to select items
 
 | Method | Use it for |
 | :--- | :--- |
-| `silo_all: true` | All items at the configured movie, show, season, or episode level |
-| `plex_search` | Supported metadata searches against your Silo library |
+| `library_all: true` | All items at the configured movie, show, season, or episode level |
+| `library_search` | Supported metadata searches against your Silo library |
 | Collection `filters` | Narrowing the items returned by builders |
 | `smart_filter` | A native Silo query, or supported rules Kometa translates or evaluates locally |
 
-Names such as `plex_all` and `plex_search` are compatibility names; they do not require a Plex connection. Unsupported Plex-only fields, labels, and collection-membership conditions produce errors.
+`library_all` and `library_search` don't need a Plex connection. The older names `silo_all`, `plex_all` and `plex_search` still work but are deprecated. Unsupported Plex-only fields, labels, and collection-membership conditions produce errors.
 
 ## Smart collections and local filtering
 
@@ -23,7 +28,7 @@ When a supported rule cannot run as a native query, Kometa creates an ordinary c
 
 ??? info "Shared field readers and native queries"
 
-    Silo smart collections accept native query documents under `smart_filter`. Kometa translates supported metadata rules to native queries, including tags, people, production years, relative dates, runtime, stored ratings, and bitrate. For supported fields or modifiers that the native query engine cannot express, `smart_filter` becomes an ordinary collection rebuilt by Kometa on each run. The log identifies that fallback; matching and sorting happen before the result limit is applied. `plex_search`, collection `filters`, and overlays use the same metadata-backed field readers. Unsupported Plex-only fields, labels, and unavailable collection-membership state still report explicit errors.
+    Silo smart collections accept native query documents under `smart_filter`. Kometa translates supported metadata rules to native queries, including tags, people, production years, relative dates, runtime, stored ratings, and bitrate. For supported fields or modifiers that the native query engine cannot express, `smart_filter` becomes an ordinary collection rebuilt by Kometa on each run. The log identifies that fallback; matching and sorting happen before the result limit is applied. `library_search`, collection `filters`, and overlays use the same metadata-backed field readers. Unsupported Plex-only fields, labels, and unavailable collection-membership state still report explicit errors.
 
 ## Search and filter fields
 
@@ -85,10 +90,37 @@ The `duplicate` flag matches items with more than one file version, including al
 
 ## Select items for overlays
 
-Supported `plex_search` overlay selectors run locally. Their options are narrower than the general field reference above; unsupported fields and modifiers produce errors. Plex sort, limit, and type options are unavailable in these selectors.
+Supported `library_search` overlay selectors run locally. Their options are narrower than the general field reference above; unsupported fields and modifiers produce errors. Plex sort, limit, and type options are unavailable in these selectors.
 
 ??? info "Supported overlay fields and matching rules"
 
-    Silo evaluates a subset of `plex_search` overlay selectors locally using catalog item details. Nested `all`/`any` groups support `title`, `year`, `resolution`, `edition`, `filepath`, `hdr`, `has_dolby_vision`, `genre`, `studio`, and `country`. String fields accept `.regex`, `.is`, `.not`, `.isnot`, `.begins`, and `.ends`; HDR and Dolby Vision selectors require boolean values. Item details are reused within a run. Filepath matching requires Silo to expose `file_path` to the configured user; missing metadata does not match, including negative filters. Dolby Vision matching uses Silo's `overlay_summary.hdr` value. Unknown fields and modifiers report errors rather than selecting the entire library. Plex sorting/limit/type options are not yet supported in these local selectors. This selector support does not imply full compatibility with every Plex overlay definition or rendering feature.
+    Silo evaluates a subset of `library_search` overlay selectors locally using catalog item details. Nested `all`/`any` groups support `title`, `year`, `resolution`, `edition`, `filepath`, `hdr`, `has_dolby_vision`, `genre`, `studio`, and `country`. String fields accept `.regex`, `.is`, `.not`, `.isnot`, `.begins`, and `.ends`; HDR and Dolby Vision selectors require boolean values. Item details are reused within a run. Filepath matching requires Silo to expose `file_path` to the configured user; missing metadata does not match, including negative filters. Dolby Vision matching uses Silo's `overlay_summary.hdr` value. Unknown fields and modifiers report errors rather than selecting the entire library. Plex sorting/limit/type options are not yet supported in these local selectors. This selector support does not imply full compatibility with every Plex overlay definition or rendering feature.
 
 See [artwork and overlays](silo_overlays.md) for tracking, original-poster backups, and removal.
+
+### Show and episode state
+
+`unplayed_episodes`, `episode_unplayed`, `episode_progress`, `episode_unmatched`,
+and `show_unmatched` are supported in local searches, collection filters, and
+locally rebuilt smart filters. The episode fields inspect the selected show's
+child episodes (or the selected season's episodes); on an episode they inspect
+that episode. `show_unmatched` applies to shows.
+
+`unplayed_episodes: false` requires no unplayed episodes and no unknown episode
+watched state. `episode_unplayed: false` matches a played episode, even when other
+episodes remain unplayed. Likewise, `episode_progress` and `episode_unmatched`
+match any episode with the requested boolean state. Missing state matches neither
+boolean value. An empty show matches `unplayed_episodes: false`, but neither value
+of the other episode fields. State uses the configured user/profile, and episode
+metadata is reused within a run.
+
+Unmatched uses Silo's reported `matched`/`unmatched` status.
+
+### Additional local sorts
+
+Local searches and rebuilt smart filters support `season`, `show`, `viewed`,
+`episode_added`, `episode_release`, `unplayed`, `resolution`, `content_rating`,
+`progress`, and standalone `random` at their supported item levels. See the
+[sort reference](../files/builders/plex/sort-options.md#sorting-on-jellyfin-emby-and-silo)
+for aggregation rules and server differences. A YAML list supports multiple sort
+fields. Unknown values stay last, and sorting or shuffling runs before `limit`.

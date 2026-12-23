@@ -14,15 +14,15 @@ See [Native mass metadata operations](native_metadata.md) for supported changes,
 
 ## Choose items for overlays
 
-Use `jellyfin_all: true` or `emby_all: true` to select every item at the configured movie, show, season, or episode level. The compatibility name `plex_all: true` also works.
+Use `library_all: true` to select every item at the configured movie, show, season, or episode level. The older names `jellyfin_all`, `emby_all` and `plex_all` still work but are deprecated.
 
-Supported `plex_search` overlay selectors use your server's metadata. Keeping `plex` in the setting name does not require a Plex connection. See the [field reference](jellyfin_filtering.md#search-and-filtering-fields) for available metadata.
+Supported `library_search` overlay selectors use your server's metadata. See the [field reference](jellyfin_filtering.md#search-and-filtering-fields) for available metadata.
 
 An unsupported overlay field, modifier, or sort/limit/type option reports an error. Support for selectors does not mean every Plex overlay definition or rendering feature is supported.
 
 ??? info "Overlay matching rules"
 
-    Supported `plex_search` overlay expressions are evaluated locally against item and media-source metadata. Nested `all`/`any` groups support title, year, resolution, edition, filepath, HDR, Dolby Vision, genre, studio, and country selectors. String fields support regex and basic text comparisons. Resolution is derived from video-stream dimensions, including cropped 4K video; HDR/Dolby Vision use the available video-range and Dolby Vision profile fields. Details are reused within a run. Missing metadata does not match, including negative filters. Edition matching requires an explicit `EditionName`; it is not inferred from a version's display name. Unsupported fields, sort/limit/type options, and modifiers report errors. This adds selector matching, not blanket compatibility with every Plex overlay definition or rendering feature.
+    Supported `library_search` overlay expressions are evaluated locally against item and media-source metadata. Nested `all`/`any` groups support title, year, resolution, edition, filepath, HDR, Dolby Vision, genre, studio, and country selectors. String fields support regex and basic text comparisons. Resolution is derived from video-stream dimensions, including cropped 4K video; HDR/Dolby Vision use the available video-range and Dolby Vision profile fields. Details are reused within a run. Missing metadata does not match, including negative filters. Edition matching requires an explicit `EditionName`; it is not inferred from a version's display name. Unsupported fields, sort/limit/type options, and modifiers report errors. This adds selector matching, not blanket compatibility with every Plex overlay definition or rendering feature.
 
 ## Episode images and runtime text
 

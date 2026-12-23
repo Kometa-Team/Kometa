@@ -4,15 +4,20 @@ Filters choose items using the metadata saved on your server. A missing value do
 
 [Back to Jellyfin and Emby setup](jellyfin.md)
 
+To require native smart collections, set
+[`allow_smart_fallback: false`](settings.md#allow-smart-fallback) in global or library
+settings. Definitions that need an ordinary collection fallback are then skipped
+with a warning, leaving existing collections untouched.
+
 ## Select all items
 
-Use `jellyfin_all: true` for Jellyfin or `emby_all: true` for Emby. These builders work at movie, show, season, and episode levels, including overlays.
+Use `library_all: true` to select every item. It works at movie, show, season, and episode levels, including overlays.
 
-The older name `plex_all: true` also works across servers. Each server-specific name requires its matching server type. Selecting all items does not force Kometa to fetch every item's media details; filters request those details when needed.
+The older names `jellyfin_all`, `emby_all` and `plex_all` still work but are deprecated: Kometa logs a warning and treats them as `library_all`. `jellyfin_all` and `emby_all` only work on their own server type. Selecting all items does not force Kometa to fetch every item's media details; filters request those details when needed.
 
 ## Search and filtering fields
 
-Jellyfin and Emby evaluate `plex_search`, supported `smart_filter` definitions, and ordinary `filters` against native metadata. Smart filters produce ordinary collections rebuilt on each Kometa run. The `validate` boolean is a control option, not a field to match. Unknown fields still produce an explicit error.
+Jellyfin and Emby evaluate `library_search`, supported `smart_filter` definitions, and ordinary `filters` against native metadata. Smart filters produce ordinary collections rebuilt on each Kometa run. The `validate` boolean is a control option, not a field to match. Unknown fields still produce an explicit error.
 
 | Metadata | Fields |
 | :--- | :--- |
@@ -86,3 +91,30 @@ The `episode_air_date` field uses episode premiere dates. Show and season search
 For shows and seasons, `resolution`, `hdr`, `has_dolby_vision`, `audio_language`, and `subtitle_language` match when any child episode matches. This lets resolution and language overlays apply to shows and seasons. Episode details are loaded once and reused.
 
 For selecting which items receive an overlay, see [overlay selectors](jellyfin_overlays.md#choose-items-for-overlays).
+
+### Show and episode state
+
+`unplayed_episodes`, `episode_unplayed`, `episode_progress`, `episode_unmatched`,
+and `show_unmatched` are supported in local searches, collection filters, and
+locally rebuilt smart filters. The episode fields inspect the selected show's
+child episodes (or the selected season's episodes); on an episode they inspect
+that episode. `show_unmatched` applies to shows.
+
+`unplayed_episodes: false` requires no unplayed episodes and no unknown episode
+watched state. `episode_unplayed: false` matches a played episode, even when other
+episodes remain unplayed. Likewise, `episode_progress` and `episode_unmatched`
+match any episode with the requested boolean state. Missing state matches neither
+boolean value. An empty show matches `unplayed_episodes: false`, but neither value
+of the other episode fields. State uses the configured user/profile, and episode
+metadata is reused within a run.
+
+Unmatched means a provider-ID mapping with no populated IDs, rather than a Plex match flag.
+
+### Additional local sorts
+
+Local searches and rebuilt smart filters support `season`, `show`, `viewed`,
+`episode_added`, `episode_release`, `unplayed`, `resolution`, `content_rating`,
+`progress`, and standalone `random` at their supported item levels. See the
+[sort reference](../files/builders/plex/sort-options.md#sorting-on-jellyfin-emby-and-silo)
+for aggregation rules and server differences. A YAML list supports multiple sort
+fields. Unknown values stay last, and sorting or shuffling runs before `limit`.

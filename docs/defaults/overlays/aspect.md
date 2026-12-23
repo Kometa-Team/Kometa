@@ -83,4 +83,4 @@ hide:
 {% include-markdown "./../../templates/defaults/base/values.md" rewrite-relative-urls=false %}
 
 
-    The Aspect overlays use the [`plex_search` Builder](../../files/builders/plex/search.md) with [filters](../../../files/filters) on a limited set of aspect ratios.
+    The Aspect overlays use the [`library_search` Builder](../../files/builders/plex/search.md) with [filters](../../../files/filters) on a limited set of aspect ratios.

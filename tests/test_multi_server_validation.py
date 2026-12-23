@@ -35,9 +35,9 @@ def test_playlist_fixture_search_builds_valid_plex_filter(filename):
     library = Plex.__new__(Plex)
     library.is_movie, library.is_show, library.is_music = True, False, False
     builder = make_builder(library=library, playlist=True, Type="Playlist")
-    assert "plex_all" not in definition
-    assert "plex_search" in custom_sort_builders
-    _, _, url = builder.build_filter("plex_search", definition["plex_search"])
+    assert "library_all" not in definition
+    assert "library_search" in custom_sort_builders
+    _, _, url = builder.build_filter("library_search", definition["library_search"])
     assert "sort=titleSort" in url
     assert "1800" in url
 
