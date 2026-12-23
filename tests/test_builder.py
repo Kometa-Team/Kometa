@@ -1193,6 +1193,66 @@ class TestTextfile:
         assert library.plex_map_levels == {"artist"}
         assert set(get_all_levels) == {"artist"}
 
+    def test_show_playlist_builder_level_show_keeps_item_while_music_playlist_sets_artist(self, monkeypatch):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        show_library = MagicMock()
+        show_library.name = "TV Shows"
+        show_library.is_movie = False
+        show_library.is_show = True
+        show_library.is_music = False
+        show_library.type = "Show"
+        show_library.collections = []
+        show_library.mass_collection_mode = None
+        show_library.minimum_items = 1
+        show_library.default_collection_order = None
+        show_library.collection_order = "release"
+        show_library.sync_mode = "sync"
+        show_library.users = []
+        show_library.account = SimpleNamespace(username="owner")
+        show_library.split.side_effect = lambda key: (key, "", key)
+        show_library.get_collection.return_value = None
+        show_library.get_playlist.return_value = None
+
+        music_library = self._make_music_library(lambda builder_level=None: [], {})
+        config = MagicMock()
+        config.no_report = True
+        config.no_missing = True
+        config.general = {"playlist_sync_to_users": "all", "playlist_exclude_users": []}
+        config.library_map = {"TV Shows": show_library}
+        config.TextFile.validate_text.side_effect = lambda value: value
+
+        show_playlist = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Show Playlist",
+            {"libraries": "TV Shows", "builder_level": "show", "text": "tvdb:361702"},
+        )
+        assert show_playlist.playlist is True
+        assert show_playlist.library is show_library
+        assert show_playlist.builder_level == "item"
+
+        show_collection = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Show Collection",
+            {"builder_level": "show", "text": "tvdb:361702"},
+            library=show_library,
+        )
+        assert show_collection.playlist is False
+        assert show_collection.builder_level == "show"
+
+        music_playlist = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Music Playlist",
+            {"builder_level": "artist", "text": "plex:5d07bc8c403c6402904a1b2a"},
+            library=music_library,
+            music_playlist=True,
+        )
+        assert music_playlist.playlist is True
+        assert music_playlist.music_playlist is True
+        assert music_playlist.builder_level == "artist"
+
     def test_music_plex_id_and_rating_key_default_to_track_and_honor_explicit_artist_level(self, monkeypatch):
         class FakeArtist:
             def __init__(self, rating_key, title, guid):

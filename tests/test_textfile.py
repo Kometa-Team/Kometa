@@ -632,3 +632,30 @@ def test_text_music_three_field_title_with_leading_digits_and_hash_is_not_rating
         (12345, "ratingKey"),
         ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
     ]
+
+
+def test_text_music_bare_id_spaced_hash_notes_and_colliding_three_field_titles():
+    lines = [
+        "12345 # Daft Punk - Discovery - Digital Love",
+        "5d07bc8c403c6402904a1b2d # Daft Punk - Discovery - Digital Love",
+        "12345 #",
+        "12345 #note",
+        "1999 #2 - Album - Title",
+        "1999 #2 - Album # 3 - Title",
+        "Artist - Album - Song # 1",
+        "mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # Artist - Album - Title",
+    ]
+    expected = [
+        (12345, "ratingKey"),
+        ("5d07bc8c403c6402904a1b2d", "plex"),
+        (12345, "ratingKey"),
+        (12345, "ratingKey"),
+        (json.dumps({"artist": "1999 #2", "album": "Album", "title": "Title"}), "music_track"),
+        (json.dumps({"artist": "1999 #2", "album": "Album # 3", "title": "Title"}), "music_track"),
+        (json.dumps({"artist": "Artist", "album": "Album", "title": "Song # 1"}), "music_track"),
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+    ]
+    text_builder = TextFile(FakeRequests({"https://example.com/colliding-music.json": lines}))
+
+    assert text_builder.get_text_ids("\n".join(lines), is_movie=None, is_music=True) == expected
+    assert text_builder.get_text_ids("url:https://example.com/colliding-music.json", is_movie=None, is_music=True) == expected

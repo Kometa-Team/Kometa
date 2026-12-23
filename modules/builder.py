@@ -1481,7 +1481,7 @@ class CollectionBuilder:
                 level = level.lower()
                 if (self.library.is_show and level in plex.builder_level_show_options) or (self.library.is_music and level in plex.builder_level_music_options):
                     self.builder_level = level
-                elif (self.library.is_show and level == "show") or (self.library.is_music and level == "artist"):
+                elif self.library.is_music and level == "artist":
                     self.builder_level = level
                 elif (self.library.is_show and level != "show") or (self.library.is_music and level != "artist"):
                     if self.library.is_show:

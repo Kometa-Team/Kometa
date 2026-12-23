@@ -301,7 +301,9 @@ class TextFile:
             if not raw_entry or raw_entry.startswith("#"):
                 return []
             cleaned = self._clean_line(raw_entry)
-            use_cleaned = self._has_explicit_music_id_prefix(cleaned) or (self._is_music_id_entry(cleaned) and not self._is_music_title_entry(raw_entry))
+            comment_match = re.search(r"\s+#", raw_entry)
+            has_spaced_note = comment_match is not None and (comment_match.end() == len(raw_entry) or raw_entry[comment_match.end()].isspace())
+            use_cleaned = self._has_explicit_music_id_prefix(cleaned) or (self._is_music_id_entry(cleaned) and (has_spaced_note or not self._is_music_title_entry(raw_entry)))
             music_entry = cleaned if use_cleaned else raw_entry
             return self._parse_music_line(music_entry, source, error_name=error_name)
         entry = self._clean_line(line)
