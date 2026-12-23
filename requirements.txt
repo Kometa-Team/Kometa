@@ -103,7 +103,7 @@ pyinstrument==5.1.4
     # via kometa
 pylast==7.3.0
     # via kometa
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via cloudscraper
 python-dateutil==4.0.0
     # via kometa
