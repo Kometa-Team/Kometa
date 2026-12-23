@@ -31,7 +31,7 @@ for example, `episodes.gte: 12` sets an inclusive minimum episode count.
 | Attribute group | Modifiers | Value format |
 |:----------------|:----------|:-------------|
 | [Special options](#special-options) | None | As listed below |
-| [Dates](#date-attributes) | `.before`, `.after` | One date as `MM/DD/YYYY` |
+| [Dates](#date-attributes) | `.before`, `.after` | One date as `MM/DD/YYYY`, `today`, or `today-N` for N days ago |
 | [Numbers](#number-attributes) | `.gt`, `.gte`, `.lt`, `.lte`, required | One number |
 | [Tags](#tag-attributes) | None or `.not` | String, YAML list, or comma-separated string |
 

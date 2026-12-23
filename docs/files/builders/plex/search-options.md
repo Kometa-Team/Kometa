@@ -83,8 +83,8 @@ Silo's `progress` is a numeric ratio, not this boolean in-progress flag.
         |:--------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------|:--------------------:|
         | No Modifier / `.last` | In the last given interval; days by default, or suffix `s`, `min`, `h`, `d`, `m`, `y`. Example: `10h`. | `is in the last` |
         | `.notlast` / `.not` | Not in the last given interval; same format as `.last`. Example: `30` days. | `is not in the last` |
-        | `.before` | Before a date as `MM/DD/YYYY`, or `today`. | `is before` |
-        | `.after` | After a date as `MM/DD/YYYY`, or `today`. | `is after` |
+        | `.before` | Before a date as `MM/DD/YYYY`, `today`, or `today-N` for N days ago. | `is before` |
+        | `.after` | After a date as `MM/DD/YYYY`, `today`, or `today-N` for N days ago. | `is after` |
 
         For example, `date_album_added.last: 10h` matches albums added in the last 10 hours.
 

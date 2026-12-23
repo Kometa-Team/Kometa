@@ -2026,6 +2026,39 @@ class TestBuildFilter:
 
         assert expected_filter in url
 
+    @pytest.mark.parametrize("modifier", [".before", ".after"])
+    def test_date_modifiers_accept_relative_dates(self, modifier):
+        from datetime import datetime, timedelta
+
+        before = datetime.now()
+        result = make_builder().validate_attribute("release", modifier, f"release{modifier}", "today-90", True)
+        after = datetime.now()
+
+        assert result in {(now - timedelta(days=90)).strftime("%Y-%m-%d") for now in (before, after)}
+
+    def test_date_modifiers_reject_invalid_relative_dates(self):
+        import modules.util as util
+
+        with pytest.raises(util.Failed, match="release.after: today-abc must match pattern today-N"):
+            make_builder().validate_attribute("release", ".after", "release.after", "today-abc", True)
+
+    @pytest.mark.parametrize(
+        ("parser", "method", "data", "key", "date_format"),
+        [
+            ("_imdb", "imdb_search", {"type": "movie", "release.after": "today-90"}, "release.after", "%Y-%m-%d"),
+            ("_tmdb", "tmdb_discover", {"primary_release_date.gte": "today-90"}, "primary_release_date.gte", "%m/%d/%Y"),
+        ],
+    )
+    def test_builders_accept_relative_dates(self, parser, method, data, key, date_format):
+        from datetime import datetime, timedelta
+
+        builder = make_builder(library=SimpleNamespace(is_movie=True, is_show=False), builders=[], Type="Collection")
+        before = datetime.now()
+        getattr(builder, parser)(method, data)
+        after = datetime.now()
+
+        assert builder.builders[0][1][key] in {(now - timedelta(days=90)).strftime(date_format) for now in (before, after)}
+
     def test_raises_on_none_filter(self):
         builder = make_builder()
         import modules.util as util

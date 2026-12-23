@@ -22,7 +22,8 @@ to keep collection membership synchronized as results change.
 - **String:** text, codes, or IDs. Quote values containing separators, such as `"18,35"`.
 - **Integer / Number:** a positive whole number / a positive whole or decimal number.
 - **Boolean:** `true` or `false`.
-- **Date / Year:** `MM/DD/YYYY` / a four-digit year, such as `2020`.
+- **Date:** `MM/DD/YYYY`, `today`, or `today-N` for N days ago, such as `today-90`.
+- **Year:** a four-digit year, such as `2020`.
 
 ### Ranges and multiple values
 
@@ -142,6 +143,22 @@ Each tab demonstrates a different value type or filter combination. All examples
         tmdb_discover:
           first_air_date.gte: 10/01/2020
           first_air_date.lte: 10/31/2020
+    ```
+
+=== "Relative dates"
+
+    Finds shows first aired in the last 90 days with an average rating of at least 7. `today-90` is recalculated on every run, so the collection keeps itself up to date.
+
+    ```yaml
+    collections:
+      Recently Premiered Shows:
+        collection_order: custom
+        sync_mode: sync
+        tmdb_discover:
+          first_air_date.gte: today-90
+          first_air_date.lte: today
+          vote_average.gte: 7
+          vote_count.gte: 100
     ```
 
 === "Strings and booleans"
