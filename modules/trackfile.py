@@ -19,6 +19,7 @@ csv_header_aliases = {
     "album": ("album", "album name"),
     "title": ("title", "track", "track name", "name"),
     "duration": ("duration", "time"),
+    "duration_ms": ("duration (ms)", "track duration (ms)"),
 }
 csv_required_headers = ("artist", "album", "title")
 
@@ -50,6 +51,28 @@ def _log_ignored_duration(text, source, reason=None):
         _log_info(f"Track File: ignored duration '{text}'{location} ({reason})")
     else:
         _log_info(f"Track File: ignored invalid duration '{text}'{location}")
+
+
+def _parse_numeric_duration(text, source=None, scale=1.0):
+    try:
+        raw_value = float(text)
+    except ValueError:
+        _log_ignored_duration(text, source)
+        return None
+
+    if not math.isfinite(raw_value):
+        _log_ignored_duration(text, source)
+        return None
+    if raw_value in (0, -1):
+        return None
+    if raw_value < 0:
+        _log_ignored_duration(text, source)
+        return None
+    seconds = raw_value / scale
+    if seconds > max_duration_seconds:
+        _log_ignored_duration(text, source, f"exceeds {max_duration_seconds} seconds")
+        return None
+    return seconds
 
 
 def _parse_duration(value, source=None):
@@ -89,24 +112,16 @@ def _parse_duration(value, source=None):
             return None
         return total
 
-    try:
-        seconds = float(text)
-    except ValueError:
-        _log_ignored_duration(text, source)
-        return None
+    return _parse_numeric_duration(text, source)
 
-    if not math.isfinite(seconds):
-        _log_ignored_duration(text, source)
+
+def _parse_duration_ms(value, source=None):
+    if value is None:
         return None
-    if seconds in (0, -1):
+    text = str(value).strip()
+    if not text:
         return None
-    if seconds < 0:
-        _log_ignored_duration(text, source)
-        return None
-    if seconds > max_duration_seconds:
-        _log_ignored_duration(text, source, f"exceeds {max_duration_seconds} seconds")
-        return None
-    return seconds
+    return _parse_numeric_duration(text, source, scale=1000.0)
 
 
 def validate_file(data):
@@ -175,6 +190,7 @@ def _parse_csv(file_path):
                 raise Failed(f"Track File Error: CSV file {file_path} is missing required header(s): {', '.join(missing_headers)}")
 
             duration_column = columns.get("duration")
+            duration_ms_column = columns.get("duration_ms")
             for row_number, row in enumerate(reader, 2):
                 if _row_is_blank(row):
                     continue
@@ -189,7 +205,13 @@ def _parse_csv(file_path):
                     else:
                         _log_info(f"Track File: skipped row {row_number} in {file_path} (missing artist and title)")
                     continue
-                duration = _parse_duration(row.get(duration_column), source=f"{file_path} row {row_number}") if duration_column else None
+                source = f"{file_path} row {row_number}"
+                if duration_column:
+                    duration = _parse_duration(row.get(duration_column), source=source)
+                elif duration_ms_column:
+                    duration = _parse_duration_ms(row.get(duration_ms_column), source=source)
+                else:
+                    duration = None
                 entries.append(TrackEntry(artist=artist, album=album, title=title, duration=duration))
     except (OSError, UnicodeDecodeError, csv.Error) as e:
         raise Failed(f"Track File Error: Unable to read {file_path}: {e}") from e
@@ -265,7 +287,7 @@ def _parse_file(file_path):
 
 
 def get_rating_keys(data, library):
-    from modules.plex import MusicMatcher, music_title_key
+    from modules.plex import MusicMatcher
 
     paths = validate_file(data)
     entries = []
@@ -293,10 +315,10 @@ def get_rating_keys(data, library):
             elif duration_reason == "ambiguous":
                 reason = "ambiguous"
         if match is None:
-            candidates = matcher.tracks_by_artist_title.get((music_title_key(entry.artist), music_title_key(entry.title)), [])
-            if len(candidates) == 1:
-                match, reason = candidates[0], None
-            elif len(candidates) > 1:
+            fallback_match, fallback_reason = matcher.match_track_artist_title(entry.artist, entry.title)
+            if fallback_match is not None:
+                match, reason = fallback_match, None
+            elif fallback_reason == "ambiguous":
                 reason = "ambiguous"
 
         if match is not None:

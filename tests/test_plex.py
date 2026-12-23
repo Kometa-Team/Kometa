@@ -2473,6 +2473,36 @@ def test_music_dash_normalization_still_requires_unique_match():
     assert matcher.match(artist="Sophie Ellis-Bextor", album="Crying at the Discotheque", track="Crying at the Discotheque") == (None, "ambiguous")
 
 
+def test_music_track_original_title_fallback_and_album_artist_precedence():
+    compilation_early = music_item(1, "Song", artist="Various Artists", album="Now 1")
+    compilation_early.originalTitle = "Real Artist"
+    compilation_early.duration = 195000
+    compilation_early.parentYear = 1998
+
+    compilation_late = music_item(2, "Song", artist="Various Artists", album="Now 2")
+    compilation_late.originalTitle = "Real Artist"
+    compilation_late.duration = 240000
+    compilation_late.parentYear = 2005
+
+    album_artist_track = music_item(3, "Shared", artist="Main Artist", album="Shared Album")
+    album_artist_track.duration = 210000
+    compilation_shadow = music_item(4, "Shared", artist="Various Artists", album="Shared Album")
+    compilation_shadow.originalTitle = "Main Artist"
+    compilation_shadow.duration = 210000
+
+    library = SimpleNamespace(is_music=True, get_all=MagicMock(return_value=[compilation_early, compilation_late, album_artist_track, compilation_shadow]))
+    matcher = MusicMatcher([library], "track")
+
+    assert matcher.match(artist="Real Artist", album="Now 1", track="Song") == (compilation_early, None)
+    assert matcher.match_track_duration("Real Artist", "Song", 240500) == (compilation_late, None)
+    assert matcher.match_earliest_track("Real Artist", "Song") == (compilation_early, None)
+    assert matcher.match_track_artist_title("Real Artist", "Song") == (None, "ambiguous")
+    # Exact album-artist matches keep priority and do not turn ambiguous when a compilation also uses originalTitle.
+    assert matcher.match(artist="Main Artist", album="Shared Album", track="Shared") == (album_artist_track, None)
+    assert matcher.match_track_duration("Main Artist", "Shared", 210000) == (album_artist_track, None)
+    assert matcher.match_track_artist_title("Main Artist", "Shared") == (album_artist_track, None)
+
+
 def _rating(image, value, rating_type):
     return SimpleNamespace(image=image, value=value, type=rating_type)
 

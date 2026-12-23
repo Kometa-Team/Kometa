@@ -67,6 +67,7 @@ after trimming whitespace). The `album` header is required, though individual
 | Album | Yes | `album`, `album name` | Header required; cell may be empty |
 | Title | Yes | `title`, `track`, `track name`, `name` | Required on each track row |
 | Duration | No | `duration`, `time` | Positive seconds (whole or decimal), `m:ss`, or `h:mm:ss` up to 24 hours; unusable or out-of-range values are logged and ignored |
+| Duration (ms) | No | `duration (ms)`, `track duration (ms)` | Positive milliseconds up to 24 hours (such as Exportify exports); used when no `duration` or `time` header is present; unusable or out-of-range values are logged and ignored |
 
 Extra columns such as `Playlist name`, `Type`, `ISRC`, or `Spotify - id` are
 ignored. One collection or playlist definition always creates one list; a
@@ -117,6 +118,10 @@ order:
    is provided.
 3. Unique artist and title match when only one track in the library shares that
    artist and title.
+
+At each step, Kometa compares the artist against the Plex album artist first and
+falls back to the Plex track artist (used on compilation albums such as Various
+Artists) when no album-artist match exists.
 
 Kometa does not guess an album when multiple tracks share the same artist and
 title without a deciding album or duration. Tracks matched more than once stay
