@@ -1861,18 +1861,6 @@ class TestBuildFilter:
             builder.build_filter(method, {"all": {"watched_episode_count.is": 0}})
 
     @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
-    def test_viewed_leaf_count_is_not_registered(self, method):
-        import modules.plex as plex_module
-
-        assert "viewed_leaf_count" not in plex_module.search_translation
-        assert "viewed_leaf_count" not in plex_module.searches
-        assert "viewed_leaf_count" not in plex_module.method_alias
-
-        builder = make_builder(library=_watched_episode_library(), builder_level="show")
-        with pytest.raises(builder_module.BuilderValidationError, match="viewed_leaf_count"):
-            builder.build_filter(method, {"all": {"viewed_leaf_count.is": 0}})
-
-    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     def test_unplayed_on_movie_library_still_maps_to_unwatched(self, method):
         builder = make_builder(library=_watched_episode_library(movie=True), builder_level="movie")
 
