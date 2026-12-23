@@ -126,6 +126,10 @@ class TextFile:
         self._log_music_skip(source, entry, error_name=error_name)
         return []
 
+    def _is_music_id_entry(self, entry):
+        lower_entry = entry.lower()
+        return lower_entry.startswith(("mbid:", "plex://", "plex:", "url:")) or entry.startswith(("http://", "https://")) or bool(plex_id_pattern.match(entry)) or entry.isdigit()
+
     def _parse_music_line(self, entry, source, error_name="Text File"):
         lower_entry = entry.lower()
         if lower_entry.startswith("mbid:"):
@@ -285,11 +289,16 @@ class TextFile:
             return ids
 
     def _parse_line(self, line, source, is_movie=None, is_music=False, error_name="Text File"):
+        if is_music:
+            raw_entry = str(line).strip()
+            if not raw_entry or raw_entry.startswith("#"):
+                return []
+            cleaned = self._clean_line(raw_entry)
+            music_entry = cleaned if self._is_music_id_entry(cleaned) else raw_entry
+            return self._parse_music_line(music_entry, source, error_name=error_name)
         entry = self._clean_line(line)
         if not entry:
             return []
-        if is_music:
-            return self._parse_music_line(entry, source, error_name=error_name)
         type_match = re.match(r"^([a-z_]+):(.*)$", entry, re.IGNORECASE)
         if type_match and not entry.lower().startswith(("http://", "https://", "plex://")):
             entry_type = type_match.group(1).lower()

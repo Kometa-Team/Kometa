@@ -260,9 +260,12 @@ the music entry syntax:
 | `url:https://example.com/music.json` or a JSON-list URL | Expanded music entries from a JSON list |
 
 Track lines (`Artist - Album - Title`) split on ` - ` into three non-empty
-fields and match case-insensitively with Unicode dashes treated as `-`. A track
-line is kept only when exactly one library track matches all three fields; an
-artist and title without an album do not match.
+fields and match case-insensitively with Unicode dashes treated as `-`. Literal
+`#` characters inside `Artist - Album - Title` entries are preserved rather than
+truncated, while lines starting with `#` are still ignored and trailing `#`
+notes remain supported on ID lines. A track line is kept only when exactly one
+library track matches all three fields; an artist and title without an album do
+not match.
 
 Unmatched, ambiguous, or malformed music lines are logged and skipped, and the
 rest of the list is still applied. If every line is skipped, the builder fails

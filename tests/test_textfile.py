@@ -508,3 +508,91 @@ def test_text_file_music_raises_no_ids_found_when_every_line_is_skipped(monkeypa
         assert len(logger.warning_messages) == 1
     finally:
         os.unlink(path)
+
+
+def test_text_and_text_file_music_preserve_literal_hash_in_titles():
+    inline = _yaml_text("""text: |-
+  # ignored full-line heading
+    # indented ignored line
+  Bob Dylan - Highway 61 - Rainy Day Women #12 & 35
+  Nine Inch Nails - Ghosts - Track #3
+""")
+    expected = [
+        (json.dumps({"artist": "Bob Dylan", "album": "Highway 61", "title": "Rainy Day Women #12 & 35"}), "music_track"),
+        (json.dumps({"artist": "Nine Inch Nails", "album": "Ghosts", "title": "Track #3"}), "music_track"),
+    ]
+
+    text_builder = TextFile(FakeRequests({}))
+    assert text_builder.get_text_ids(inline, is_movie=None, is_music=True) == expected
+
+    path = _write_temp_file("# full-line ignored entry\n" "Bob Dylan - Highway 61 - Rainy Day Women #12 & 35\n" "Nine Inch Nails - Ghosts - Track #3\n")
+    try:
+        assert text_builder.get_ids(path, is_movie=None, is_music=True) == expected
+    finally:
+        os.unlink(path)
+
+
+def test_text_music_json_string_entries_preserve_literal_hash_in_titles():
+    text_builder = TextFile(
+        FakeRequests(
+            {
+                "https://example.com/hash-titles.json": [
+                    "# ignored full-line entry",
+                    "Bob Dylan - Highway 61 - Rainy Day Women #12 & 35",
+                    "Nine Inch Nails - Ghosts - Track #3",
+                    "mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # trailing note",
+                    "12345 # trailing rating key note",
+                ]
+            }
+        )
+    )
+
+    assert text_builder.get_text_ids("url:https://example.com/hash-titles.json", is_movie=None, is_music=True) == [
+        (json.dumps({"artist": "Bob Dylan", "album": "Highway 61", "title": "Rainy Day Women #12 & 35"}), "music_track"),
+        (json.dumps({"artist": "Nine Inch Nails", "album": "Ghosts", "title": "Track #3"}), "music_track"),
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+        (12345, "ratingKey"),
+    ]
+
+
+def test_text_music_id_and_url_lines_still_strip_trailing_notes():
+    value = _yaml_text("""text: |-
+  # ignored full-line entry
+  mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # mbid note
+  plex://track/5d07bc8c403c6402904a1b2c # plex guid note
+  plex:5d07bc8c403c6402904a1b2e # typed plex note
+  5d07bc8c403c6402904a1b2d # bare plex id note
+  12345 # numeric rating key note
+  url:https://example.com/music.json # url note
+  https://example.com/frag.json#part # fragment url note
+""")
+    text_builder = TextFile(
+        FakeRequests(
+            {
+                "https://example.com/music.json": ["Bob Dylan - Highway 61 - Rainy Day Women #12 & 35"],
+                "https://example.com/frag.json#part": ["Nine Inch Nails - Ghosts - Track #3"],
+            }
+        )
+    )
+
+    assert text_builder.get_text_ids(value, is_movie=None, is_music=True) == [
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+        ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+        ("5d07bc8c403c6402904a1b2e", "plex"),
+        ("5d07bc8c403c6402904a1b2d", "plex"),
+        (12345, "ratingKey"),
+        (json.dumps({"artist": "Bob Dylan", "album": "Highway 61", "title": "Rainy Day Women #12 & 35"}), "music_track"),
+        (json.dumps({"artist": "Nine Inch Nails", "album": "Ghosts", "title": "Track #3"}), "music_track"),
+    ]
+
+
+def test_text_movie_and_show_lines_keep_trailing_comment_stripping():
+    text_builder = TextFile(FakeRequests({}))
+    assert text_builder.get_text_ids("tt1234567 # movie note\n174 # tmdb note\n", is_movie=True) == [
+        ("tt1234567", "imdb"),
+        (174, "tmdb"),
+    ]
+    assert text_builder.get_text_ids("tvdb:361702 # show note\n12345 # tvdb note\n", is_movie=False) == [
+        (361702, "tvdb"),
+        (12345, "tvdb"),
+    ]
