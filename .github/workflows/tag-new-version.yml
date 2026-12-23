@@ -14,7 +14,7 @@ jobs:
           token: ${{ secrets.PAT }}
           fetch-depth: 2
 
-      - uses: Kometa-Team/tag-new-version@1dd1fb186f3f5229331e8ddf6515288633a2412e # master
+      - uses: Kometa-Team/tag-new-version@d9305444ebd3c51b0d088871de86f2d0532defd1 # master
         with:
           version-command: |
             cat VERSION
