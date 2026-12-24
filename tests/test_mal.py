@@ -50,6 +50,12 @@ class TestMyAnimeList:
         with pytest.raises(ServiceError, match="No MyAnimeList IDs for Search"):
             adapter._pagination("anime", params={"genres": 1}, limit=100)
 
+    @pytest.mark.parametrize("status, status_param", [("all", ""), ("completed", "status=completed&")])
+    def test_userlist_requests_nsfw_entries(self, adapter, status, status_param):
+        adapter._request = MagicMock(return_value={"data": [{"node": {"id": 50594}}]})
+        assert adapter._userlist("user", status, "list_score", 100) == [50594]
+        adapter._request.assert_called_once_with(f"https://api.myanimelist.net/v2/users/user/animelist?{status_param}sort=list_score&limit=100&nsfw=true")
+
 
 class TestRefresh:
     @pytest.fixture
