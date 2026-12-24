@@ -10,7 +10,7 @@ from typing import Literal, overload
 from lxml.etree import ParserError
 
 from modules import util
-from modules.util import Failed, ServiceError
+from modules.util import DatasetUnavailable, Failed, ServiceError
 
 logger = util.logger
 
@@ -600,7 +600,10 @@ class IMDb:
         self._ratings = None
         self._genres = None
         self._basics_ids = None
-        self._episode_ratings = None
+        self._episode_ratings = {}
+        self._episode_ratings_complete = False
+        self._episode_full_read_failed = False
+        self._episode_failed_shows = set()
         self._git_events = {}
         self._git_events_validation = None
         self._web_events = {}
@@ -1425,7 +1428,13 @@ class IMDb:
         genres = self._direct_genres.get(imdb_id)
         return genres if isinstance(genres, list) else []
 
-    def get_episode_rating(self, imdb_id, season_num, episode_num):
+    def get_episode_rating(self, imdb_id, season_num, episode_num, show_ids=None):
+        """Return an episode's IMDb rating.
+
+        ``show_ids`` are the IMDb ids of the library being processed. The dataset fallback
+        uses them to keep only that library's shows in memory. Raises DatasetUnavailable when
+        that fallback cannot be read, which is not the same as the episode having no rating.
+        """
         if not imdb_id:
             return None
         season_num = str(season_num)
@@ -1441,16 +1450,12 @@ class IMDb:
                 return episode.get("averageRating") if isinstance(episode, dict) else None
             except Failed as e:
                 self._service_unavailable(e)
-        if imdb_id not in self.episode_ratings or season_num not in self.episode_ratings[imdb_id] or episode_num not in self.episode_ratings[imdb_id][season_num]:
-            return None
-        return self.episode_ratings[imdb_id][season_num][episode_num]
+        return self._episode_ratings_for(imdb_id, show_ids).get(season_num, {}).get(episode_num)
 
     @overload
     def _interface(self, interface: Literal["ratings"]) -> dict[str, str]: ...
     @overload
     def _interface(self, interface: Literal["basics"]) -> dict[str, list[str]] | None: ...
-    @overload
-    def _interface(self, interface: Literal["episode"]) -> list[list[str]]: ...
 
     def _interface(self, interface):
         if interface == "basics":
@@ -1471,10 +1476,7 @@ class IMDb:
                 shutil.copyfileobj(f_in, f_out)
 
         with open(tsv, "r", encoding="utf-8") as t:
-            if interface == "ratings":
-                data = {line[0]: line[1] for line in csv.reader(t, delimiter="\t")}
-            else:
-                data = [line for line in csv.reader(t, delimiter="\t")]
+            data = {line[0]: line[1] for line in csv.reader(t, delimiter="\t")}
 
         if os.path.exists(gz):
             os.remove(gz)
@@ -1545,23 +1547,80 @@ class IMDb:
                 self._genres = loaded
         return self._genres if self._genres is not None else {}
 
-    @property
-    def episode_ratings(self):
-        if self._episode_ratings is None:
-            self._episode_ratings = {}
+    def _episode_ratings_for(self, imdb_id, show_ids):
+        """Return ``{season: {episode: rating}}`` for a show, reading the datasets if it is not loaded yet.
+
+        A show in ``show_ids`` is read together with the rest of ``show_ids``, so a library
+        costs one read. Any other show reads every rated episode, which happens once per run.
+        A failed read is not repeated: a failed library read covers that library's shows, and
+        a failed full read covers only shows outside their library.
+        """
+        if imdb_id in self._episode_ratings or self._episode_ratings_complete:
+            return self._episode_ratings.get(imdb_id, {})
+        wanted = {show_id for show_id in show_ids if show_id} if show_ids and imdb_id in show_ids else None
+        failed_before = self._episode_full_read_failed if wanted is None else imdb_id in self._episode_failed_shows
+        loaded = None if failed_before else self._load_episode_ratings(wanted)
+        if loaded is None:
+            if wanted is None:
+                self._episode_full_read_failed = True
+            else:
+                self._episode_failed_shows.update(wanted)
+            raise DatasetUnavailable("IMDb Error: Episode ratings are unavailable")
+        if wanted is None:
+            self._episode_ratings_complete = True
+        else:
+            # Shows without rated episodes are recorded too, so they are not read again.
+            self._episode_ratings.update({show_id: {} for show_id in wanted})
+        self._episode_ratings.update(loaded)
+        return self._episode_ratings.get(imdb_id, {})
+
+    def _load_episode_ratings(self, wanted):
+        """Stream title.episode and return ``{show: {season: {episode: rating}}}``.
+
+        Only shows in ``wanted`` are kept; None keeps every show. A failed read logs one
+        error and returns None.
+        """
+        if logger:
             logger.info("Processing IMDb rating for episodes. This may take a while...")
-            all_eps = self._interface("episode")
-            for i, (imdb_id, parent_id, season_num, episode_num) in enumerate(all_eps):
-                if imdb_id not in self.ratings:
-                    continue
-                if parent_id not in self._episode_ratings:
-                    self._episode_ratings[parent_id] = {}
-                if season_num not in self._episode_ratings[parent_id]:
-                    self._episode_ratings[parent_id][season_num] = {}
-                self._episode_ratings[parent_id][season_num][episode_num] = self.ratings[imdb_id]
-                logger.ghost(f"Processing IMDb rating for episodes: {i / len(all_eps) * 100:6.2f}%")
-            logger.exorcise()
-        return self._episode_ratings
+        data = {}
+        try:
+            if wanted is None:
+                ratings = self._ratings or {row[0]: row[1] for row in self._dataset_rows("ratings")}
+                episodes = (row for row in self._dataset_rows("episode") if row[0] in ratings)
+            else:
+                episodes = [row for row in self._dataset_rows("episode") if row[1] in wanted]
+                ratings = self._ratings or {}
+                if episodes and not ratings:
+                    episode_ids = {row[0] for row in episodes}
+                    ratings = {row[0]: row[1] for row in self._dataset_rows("ratings") if row[0] in episode_ids}
+            for episode_id, show_id, season_num, episode_num in episodes:
+                if episode_id in ratings:
+                    data.setdefault(show_id, {}).setdefault(season_num, {})[episode_num] = ratings[episode_id]
+        except Exception as error:
+            if logger:
+                logger.error(f"IMDb Error: Failed to read episode ratings: {error}")
+            return None
+        return data
+
+    def _dataset_rows(self, name):
+        """Download a dataset and yield its rows from the gzip, without the header. The gzip is removed afterwards."""
+        gz = os.path.join(self.default_dir, f"title.{name}.tsv.gz")
+        self._remove_dataset_file(gz)
+        self._remove_dataset_file(os.path.join(self.default_dir, f"title.{name}.tsv"))  # unpacked by older versions
+        if logger:
+            logger.info(f"Downloading IMDb {name} dataset...")
+        try:
+            self.requests.get_stream(f"https://datasets.imdbws.com/title.{name}.tsv.gz", gz, "IMDb Interface")
+            with gzip.open(gz, "rt", encoding="utf-8") as handle:
+                next(handle, None)
+                for count, line in enumerate(handle, 1):
+                    if logger and count % 250000 == 0:
+                        logger.ghost(f"Processing IMDb {name} dataset: {count} rows")
+                    yield line.rstrip("\r\n").split("\t")
+            if logger:
+                logger.exorcise()
+        finally:
+            self._remove_dataset_file(gz)
 
     def item_filter(self, imdb_info, filter_attr, modifier, filter_final, filter_data):
         if filter_attr == "imdb_keyword":

@@ -9,7 +9,8 @@ import pytest
 from requests.exceptions import JSONDecodeError
 
 from modules.imdb import IMDb, graphql_url, service_url
-from modules.util import Failed
+from modules.util import DatasetUnavailable, Failed
+from tests.factories import make_offline_imdb
 
 
 def make_imdb(graph_response, service_response=None):
@@ -1274,3 +1275,87 @@ def test_failed_basics_read_keeps_utilities_genres(tmp_path, monkeypatch):
     assert not (tmp_path / "title.basics.tsv.gz").exists()
     logger.error.assert_called_once()
     assert str(logger.error.call_args[0][0]).startswith("IMDb Error:")
+
+
+def test_episode_fallback_keeps_only_library_shows_and_reads_once(tmp_path):
+    imdb, downloads, _ = make_offline_imdb(tmp_path)
+    library = {"tt0096697": [1], "tt0944947": [2], "tt0000000": [3]}
+    assert imdb.get_episode_rating("tt0096697", 5, 12, show_ids=library) == "8.1"
+    assert imdb.get_episode_rating("tt0096697", 5, 13, show_ids=library) is None
+    assert imdb.get_episode_rating("tt0944947", 1, 1, show_ids=library) == "9.0"
+    assert imdb.get_episode_rating("tt0000000", 1, 1, show_ids=library) is None
+    assert downloads == ["episode", "ratings"]
+    assert list(tmp_path.iterdir()) == []
+    # The other shows were not kept, so asking for one takes another read.
+    assert imdb.get_episode_rating("tt9999999", 1, 1, show_ids=library) == "3.0"
+    assert downloads.count("episode") == 2
+
+
+def test_episode_fallback_full_read_settles_shows_that_failed_before(tmp_path):
+    imdb, _, failing = make_offline_imdb(tmp_path, failing=["episode"])
+    with pytest.raises(DatasetUnavailable):
+        imdb.get_episode_rating("tt0000404", 1, 1, show_ids={"tt0000404": [1]})
+    failing.clear()
+    assert imdb.get_episode_rating("tt9999999", 1, 1) == "3.0"
+    assert imdb.get_episode_rating("tt0000404", 1, 1, show_ids={"tt0000404": [1]}) is None
+
+
+def test_episode_fallback_removes_unpacked_files_left_by_older_versions(tmp_path):
+    imdb, _, _ = make_offline_imdb(tmp_path)
+    (tmp_path / "title.episode.tsv").write_text("unpacked")
+    assert imdb.get_episode_rating("tt0096697", 5, 12, show_ids={"tt0096697": [1]}) == "8.1"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_episode_fallback_reads_a_second_library_without_losing_the_first(tmp_path):
+    imdb, downloads, _ = make_offline_imdb(tmp_path)
+    assert imdb.get_episode_rating("tt0096697", 5, 12, show_ids={"tt0096697": [1]}) == "8.1"
+    assert imdb.get_episode_rating("tt0944947", 1, 1, show_ids={"tt0944947": [2]}) == "9.0"
+    assert imdb.get_episode_rating("tt0096697", 5, 12, show_ids={"tt0096697": [1]}) == "8.1"
+    assert downloads.count("episode") == 2
+
+
+def test_episode_fallback_failed_full_read_does_not_block_library_reads(tmp_path):
+    imdb, downloads, failing = make_offline_imdb(tmp_path, failing=["episode"])
+    library = {"tt0096697": [1]}
+    for _ in range(2):
+        with pytest.raises(DatasetUnavailable):
+            imdb.get_episode_rating("tt9999999", 1, 1, show_ids=library)
+    with pytest.raises(DatasetUnavailable):
+        imdb.get_episode_rating("tt0000404", 1, 1, show_ids=library)
+    assert downloads == ["ratings", "episode"]
+    failing.clear()
+    assert imdb.get_episode_rating("tt0096697", 5, 12, show_ids=library) == "8.1"
+
+
+def test_episode_fallback_successful_read_replaces_an_earlier_failure(tmp_path):
+    imdb, _, failing = make_offline_imdb(tmp_path, failing=["episode"])
+    with pytest.raises(DatasetUnavailable):
+        imdb.get_episode_rating("tt0000404", 1, 1, show_ids={"tt0000404": [1]})
+    failing.clear()
+    assert imdb.get_episode_rating("tt0096697", 5, 12, show_ids={"tt0096697": [2], "tt0000404": [1]}) == "8.1"
+    assert imdb.get_episode_rating("tt0000404", 1, 1, show_ids={"tt0000404": [1]}) is None
+
+
+def test_episode_fallback_reads_everything_once_for_shows_outside_the_library(tmp_path):
+    imdb, downloads, _ = make_offline_imdb(tmp_path)
+    library = {"tt0096697": [1]}
+    assert imdb.get_episode_rating("tt9999999", 1, 1, show_ids=library) == "3.0"
+    assert imdb.get_episode_rating("tt0944947", 1, 1) == "9.0"
+    assert imdb.get_episode_rating("tt0000404", 1, 1, show_ids=library) is None
+    assert imdb.get_episode_rating("tt0096697", 5, 12, show_ids=library) == "8.1"
+    assert downloads.count("episode") == 1
+
+
+@pytest.mark.parametrize("failed", ["episode", "ratings"])
+def test_episode_fallback_failed_read_is_reported_once_and_not_retried(tmp_path, monkeypatch, failed):
+    logger = MagicMock()
+    monkeypatch.setattr("modules.imdb.logger", logger)
+    imdb, downloads, _ = make_offline_imdb(tmp_path, failing=[failed])
+    library = {"tt0096697": [1], "tt0944947": [2]}
+    for show, season, episode in [("tt0096697", 5, 12), ("tt0944947", 1, 1)]:
+        with pytest.raises(DatasetUnavailable):
+            imdb.get_episode_rating(show, season, episode, show_ids=library)
+    assert downloads.count(failed) == 1
+    logger.error.assert_called_once()
+    assert list(tmp_path.iterdir()) == []

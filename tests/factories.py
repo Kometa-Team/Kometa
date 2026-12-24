@@ -4,11 +4,14 @@ These bypass initialization intentionally. Constructor and lifecycle tests shoul
 instantiate the real class instead.
 """
 
+import gzip
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import MagicMock
 
 from modules.builder import CollectionBuilder
+from modules.imdb import IMDb
 from modules.media_server import PlexMediaServer
 from modules.plex import Plex
 from modules.request import Requests
@@ -156,3 +159,41 @@ def make_image_requests():
     req.get = MagicMock()
     req.head = MagicMock()
     return req, cast(MagicMock, req.get), cast(MagicMock, req.head)
+
+
+def make_offline_imdb(tmp_path, failing=()):
+    """Return a real IMDb whose service is down, its dataset downloads, and the datasets that fail.
+
+    Only the network is faked. Remove a name from the returned ``failing`` set to let
+    that dataset download work again.
+    """
+    datasets = {
+        "episode": [
+            "tconst\tparentTconst\tseasonNumber\tepisodeNumber",
+            "tt0000011\ttt0096697\t5\t12",
+            "tt0000012\ttt0096697\t5\t13",
+            "tt0000021\ttt0944947\t1\t1",
+            "tt0000031\ttt9999999\t1\t1",
+        ],
+        "ratings": [
+            "tconst\taverageRating\tnumVotes",
+            "tt0000011\t8.1\t100",
+            "tt0000021\t9.0\t200",
+            "tt0000031\t3.0\t300",
+        ],
+    }
+    failing = set(failing)
+    downloads = []
+
+    def get_stream(url, location, info="Item"):
+        name = url.rsplit("/", 1)[1].split(".")[1]
+        downloads.append(name)
+        if name in failing:
+            Path(location).write_bytes(b"partial")
+            raise OSError("network")
+        Path(location).write_bytes(gzip.compress("\n".join(datasets[name]).encode("utf-8") + b"\n"))
+
+    requests = MagicMock()
+    requests.get.side_effect = OSError("service down")
+    requests.get_stream.side_effect = get_stream
+    return IMDb(requests=requests, cache=None, default_dir=str(tmp_path)), downloads, failing

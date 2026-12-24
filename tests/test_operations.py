@@ -26,6 +26,7 @@ from modules.mdblist import MDBList  # noqa: E402 -- must follow logger patch ab
 from modules.operations import SHOW_OPERATION_RELOAD_EXCLUDE_ELEMENTS, Operations, _configured_collection_name_aliases, _image_operation_summary_rows  # noqa: E402 -- must follow logger patch above
 from modules.overlays import Overlays  # noqa: E402 -- must follow logger patch above
 from modules.plex import Plex  # noqa: E402 -- must follow logger patch above
+from tests.factories import make_offline_imdb  # noqa: E402 -- must follow logger patch above
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -1002,6 +1003,35 @@ class TestFlushCombinedEdits:
 
         config.Serializd.get_episode_rating.assert_called_once_with(1429, 1, 1)
         library.Plex.editField.assert_any_call("userRating", "8.8")
+
+    def _run_imdb_episode_operation(self, tmp_path, sources, failing=()):
+        episode = SimpleNamespace(ratingKey=2, audienceRating=7.7, rating=None, userRating=None, seasonNumber=5, episodeNumber=12)
+        library = make_mass_edit_library([make_mass_edit_item(1, "The Simpsons")], mass_episode_audience_rating_update=sources)
+        library.is_movie = False
+        library.is_show = True
+        library.imdb_map = {"tt0096697": [1]}
+        library.get_ids.return_value = (None, None, "tt0096697")
+        library.cached_item_subitems.return_value = [episode]
+        library.get_item_display_title.return_value = "S05E12"
+        config = MagicMock()
+        config.IMDb, downloads, _ = make_offline_imdb(tmp_path, failing=failing)
+        Operations(config=config, library=library).run_operations()
+        return library, config.IMDb, downloads
+
+    @pytest.mark.parametrize("fallback", ["remove", "reset", "5.0"])
+    def test_unreadable_imdb_datasets_leave_episode_ratings_alone(self, tmp_path, fallback):
+        # An outage is not "no rating": the next source must not remove or replace what is there.
+        library, _, _ = self._run_imdb_episode_operation(tmp_path, ["imdb", fallback], failing=["episode"])
+
+        library.Plex.editField.assert_not_called()
+
+    def test_imdb_episode_fallback_loads_only_this_library(self, tmp_path):
+        library, imdb, downloads = self._run_imdb_episode_operation(tmp_path, ["imdb"])
+
+        library.Plex.editField.assert_called_once_with("audienceRating", "8.1")
+        # The other shows were not kept, so asking for one takes another read.
+        assert imdb.get_episode_rating("tt9999999", 1, 1) == "3.0"
+        assert downloads.count("episode") == 2
 
     def test_serializd_user_episode_rating_source(self):
         item = make_mass_edit_item(1, "Attack on Titan")
