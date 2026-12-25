@@ -68,7 +68,7 @@ collections on within the Letterboxd defaults using Template Variables.
     4. Pin the "Letterboxd Top 250" collection to the Recommended tab of the library
     5. Pin the "Letterboxd Top 250" collection to the home screen of the server owner
     6. Pin the "Letterboxd Top 250" collection to the home screen of other users of the server
-    7. Set the value for `cache_builders` for all collections (except those explicity defined with `cache_builders_<<key>>`) to 7 days
+    7. Set the value for `cache_builders` for all collections (except those explicitly defined with `cache_builders_<<key>>`) to 7 days
     8. Set the value for `cache_builders` for the "1,001 To See Before You Die" collection to 30 days
     9. Set the value for `cache_builders` for the "Edgar Wright's 1,000 Favorites" collection to 30 days
 

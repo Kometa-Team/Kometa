@@ -149,7 +149,7 @@ In addition, templates also have a few special attributes that they can use:
     values. 
 
     The key is the name of the Template Variable whose value you want to compare, while the value is the static value or 
-    values to compare aginst. Every condition block must also have the `value` key which will be the value of the 
+    values to compare against. Every condition block must also have the `value` key which will be the value of the 
     Template Variable if all the conditions in that block are met.
 
     There are three ways to compare values:
@@ -194,7 +194,7 @@ In addition, templates also have a few special attributes that they can use:
                     value: Ultra HD
         ```
 
-        1. This is the main `conditionals` attribute to start the whole seciton.
+        1. This is the main `conditionals` attribute to start the whole section.
         2. This is the main mapping of the conditional Template Variable `offset`.
         3. This sets the default variable of `offset` to `15`.
         4. This is the base attribute for the condition blocks.
