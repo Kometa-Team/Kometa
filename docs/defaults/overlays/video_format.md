@@ -40,7 +40,7 @@ hide:
 
     1.  Changes the text from "BLU-RAY" to "BLURAY"
     2.  Stops the "SDTV" overlay from applying
-    3.  Stops the "DVD" ovelay from applying
+    3.  Stops the "DVD" overlay from applying
 
 {% 
     include-markdown "./../../templates/defaults/base/overlays/variables_header.md"

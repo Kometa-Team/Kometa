@@ -55,7 +55,7 @@ Running filters are often slower than builders so whenever possible use only bui
 
 ???+ example "Filter Example"
 
-    This uses the `library_all` Buidler to get every item currently in the plex library and then checks TMDb if they have 
+    This uses the `library_all` Builder to get every item currently in the plex library and then checks TMDb if they have 
     either `aftercreditsstinger` or `duringcreditsstinger` as a keyword.
     
     ```yaml
@@ -73,7 +73,7 @@ definition. Each setting will affect how the definition is run or shown in the l
 
 ???+ example "Setting Example"
 
-    This sets the colleciton to only build if the builders find at **minimum 10 items** and will sync items to the 
+    This sets the collection to only build if the builders find at **minimum 10 items** and will sync items to the 
     collection (removing items that no longer are found by the builders).
     
     ```yaml
@@ -93,7 +93,7 @@ Radarr/Sonarr is handled in this specific definition.
 
 ???+ example "Setting Example"
 
-    This sets the colleciton to add missing movies from the builders to Radarr.
+    This sets the collection to add missing movies from the builders to Radarr.
     
     ```yaml
     collections:
