@@ -6,7 +6,7 @@ hide:
 ---
 # Seerr
 
-Seerr can receive movie and show requests from Kometa collection builders and route them to its configured Radarr and Sonarr instances. Configure Seerr's regular and 4K servers in Seerr; Kometa selects the tier for each request.
+Seerr can receive movie and show requests from Kometa collection builders and route them to its configured Radarr and Sonarr instances. Configure Seerr's regular and 4K servers in Seerr; Kometa selects the tier for each request. See the [Seerr builder](../files/builders/seerr/index.md) for movie and show collections sourced from Seerr requests.
 
 ```yaml
 seerr:

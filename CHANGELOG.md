@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add the seerr_requests builder. A movie or show collection can include Seerr requests that are already in that library. Declined requests are left out, and so are titles the library does not have. If Seerr cannot be read, Kometa logs a warning, fails the collection, and leaves existing collection membership unchanged.
+
 - Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
 
 - Extend local search sorting on Jellyfin, Emby, and Silo with season/show ordering, last-viewed dates, episode added/release dates, unplayed episode counts, resolution, content ratings, progress, random order, and multiple sort fields. Unknown values stay last and sorting precedes limits.

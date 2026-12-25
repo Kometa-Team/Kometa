@@ -669,6 +669,7 @@
                 "tracearr_watched_media": { "$ref": "#/definitions/tracearr-watched-media-builder-block" },
 
                 "radarr_all": { "type": "boolean", "description": "Get all movies in Radarr." },
+                "seerr_requests": { "type": "boolean", "description": "Movies or shows from Seerr requests that are already in this library." },
                 "radarr_taglist": {
                     "description": "Get Radarr movies by tag(s). Leave blank for untagged movies.",
                     "oneOf": [
