@@ -296,7 +296,7 @@ movie_only_builders = [
     "mojo_all_time",
     "mojo_never",
 ]
-music_only_builders = ["item_album_sorting", *lidarr.builders, *lastfm.builders, *ytmusic.builders, *spotify_chart.builders, *apple_chart.builders]
+music_only_builders = ["item_album_sorting", *lidarr.builders, "lidarr_add_missing", *lastfm.builders, *ytmusic.builders, *spotify_chart.builders, *apple_chart.builders]
 summary_details = [
     "summary",
     "tmdb_summary",
@@ -495,6 +495,7 @@ sonarr_details = [
     "sonarr_ignore_cache",
 ]
 seerr_details = ["seerr_add_missing", "seerr_add_existing", "seerr_instance", "seerr_overrides"]
+lidarr_details = ["lidarr_add_missing"]
 album_details = ["non_item_remove_label", "item_album_sorting"]
 sub_filters = [
     "filepath",
@@ -734,6 +735,7 @@ smart_url_invalid = (
     + radarr_details
     + sonarr_details
     + seerr_details
+    + lidarr_details
 )
 custom_sort_builders = [
     *lastfm.builders,
@@ -920,6 +922,7 @@ parts_collection_valid = (
     + logo_details
     + square_art_details
     + string_details
+    + lidarr_details
 )
 playlist_attributes = (
     [
@@ -984,6 +987,7 @@ music_attributes = (
     + logo_details
     + square_art_details
     + lidarr.builders
+    + lidarr_details
     + lastfm.builders
     + ytmusic.builders
     + spotify_chart.builders
@@ -1585,6 +1589,7 @@ class CollectionBuilder:
         self.item_details = {}
         self.radarr_details = {}
         self.sonarr_details = {}
+        self.lidarr_details = {}
         self.seerr_details = {"add_missing": False, "add_existing": False, "instance": "standard", "overrides": {}}
         self.missing_movies = []
         self.missing_shows = []
@@ -2113,7 +2118,7 @@ class CollectionBuilder:
                     self._sonarr(method_name, method_data)
                 elif method_name in seerr_details:
                     self._seerr(method_name, method_data)
-                elif method_name in lidarr.builders:
+                elif method_name in lidarr_details or method_name in lidarr.builders:
                     self._lidarr(method_name, method_data)
                 elif method_name in lastfm.builders:
                     self._lastfm(method_name, method_data)
@@ -2251,6 +2256,12 @@ class CollectionBuilder:
             self.sonarr_details["add_missing"] = False
             self.sonarr_details["add_existing"] = False
 
+        lidarr_conn = getattr(self.library, "Lidarr", None)
+        if "add_missing" not in self.lidarr_details:
+            self.lidarr_details["add_missing"] = lidarr_conn.add_missing if lidarr_conn else False
+        if self.smart_url or self.collectionless or self.playlist or not self.library.is_music or self.builder_level != "album":
+            self.lidarr_details["add_missing"] = False
+
         if (self.radarr_details["add_existing"] or self.sonarr_details["add_existing"]) and not self.parts_collection:
             self.item_details["add_existing"] = True
         if (self.radarr_details["upgrade_existing"] or self.sonarr_details["upgrade_existing"]) and not self.parts_collection:
@@ -2269,7 +2280,12 @@ class CollectionBuilder:
 
         self.do_report = not self.config.no_report and (self.details["save_report"])
         self.do_missing = not self.config.no_missing and (
-            self.details["show_missing"] or self.do_report or (self.library.Radarr and self.radarr_details["add_missing"]) or (self.library.Sonarr and self.sonarr_details["add_missing"]) or self.seerr_details["add_missing"]
+            self.details["show_missing"]
+            or self.do_report
+            or (self.library.Radarr and self.radarr_details["add_missing"])
+            or (self.library.Sonarr and self.sonarr_details["add_missing"])
+            or self.seerr_details["add_missing"]
+            or bool(lidarr_conn and self.lidarr_details["add_missing"])
         )
         if self.build_collection or self.music_playlist_smart:
             if self.obj is not None and ((self.smart and not self.obj.smart) or (not self.smart and self.obj.smart)):
@@ -2728,7 +2744,9 @@ class CollectionBuilder:
     def _lidarr(self, method_name, method_data):
         if not self.library.Lidarr:
             raise BuilderValidationError(f"{self.Type} Error: Lidarr must be configured to use {method_name}")
-        if method_name == "lidarr_taglist":
+        if method_name == "lidarr_add_missing":
+            self.lidarr_details["add_missing"] = util.parse(self.Type, method_name, method_data, datatype="bool")
+        elif method_name == "lidarr_taglist":
             self.builders.append((method_name, util.get_list(method_data, lower=True, return_none=False)))
         elif method_name == "lidarr_all":
             self.builders.append((method_name, True))
@@ -5971,6 +5989,26 @@ class CollectionBuilder:
             if self.do_report:
                 self.library.add_missing(self.name, report_items, False, is_music=True if level == "artist" else level)
 
+    def _add_missing_music_to_lidarr(self):
+        lidarr_conn = getattr(self.library, "Lidarr", None)
+        lidarr_details = getattr(self, "lidarr_details", None)
+        add_missing = lidarr_details.get("add_missing", False) if lidarr_details is not None else getattr(lidarr_conn, "add_missing", False)
+        if not lidarr_conn or not add_missing:
+            return
+        if getattr(self, "smart_url", None) or getattr(self, "collectionless", False) or getattr(self, "playlist", False):
+            return
+        albums = []
+        for item in getattr(self, "missing_albums", []):
+            if item.get("reason") == "ambiguous":
+                continue
+            label = " - ".join(str(item[key]) for key in ("artist", "name") if item.get(key))
+            albums.append((item.get("mbid") or None, label or None))
+        if albums:
+            try:
+                lidarr_conn.add_albums(albums)
+            except Failed as e:
+                logger.error(e)
+
     def run_missing(self):
         added_to_radarr = 0
         added_to_sonarr = 0
@@ -6119,6 +6157,7 @@ class CollectionBuilder:
                 self.library.add_missing(self.name, self.missing_parts, False)
         if self.library.is_music:
             self._report_missing_music()
+            self._add_missing_music_to_lidarr()
         if getattr(self, "seerr_details", {}).get("add_existing", False):
             existing_movies = []
             existing_shows = []
