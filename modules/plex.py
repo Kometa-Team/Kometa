@@ -2355,6 +2355,8 @@ class Plex(Library):
         elif not items:
             logger.info("No target item matches search criteria" if target_keys is not None else f"No items in scope for schedule mode {self.schedule_mode}")
             return []
+        if not is_playlist:
+            self.remember_unscheduled_items(items)
         return [(item.ratingKey, "ratingKey") for item in items]  # type: ignore[union-attr]
 
     def get_collection_items(self, collection, smart_label_collection):
