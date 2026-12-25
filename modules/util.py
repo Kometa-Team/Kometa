@@ -211,6 +211,10 @@ class ServiceError(Failed):
     pass
 
 
+class DatasetUnavailable(ServiceError):
+    """A fallback dataset could not be read, so whether a value exists is unknown."""
+
+
 class retry_if_http_429_error(retry_if_exception):
 
     def __init__(self):

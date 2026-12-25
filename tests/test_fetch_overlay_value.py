@@ -21,6 +21,7 @@ import modules.tmdb as tmdb_module
 from modules.overlay import rating_sources, vars_by_type
 from modules.plex import Plex
 from modules.util import Failed, MappingConvertError
+from tests.factories import make_offline_imdb
 
 
 def _make_plex(cache=None, get_ids=None, get_ratings=None):
@@ -501,3 +502,29 @@ def test_native_prefetch_paths_ignore_unscoped_values_and_share_scoped_entries(t
         assert float(cache.query_overlay_value_cache_all(library.overlay_cache_key(record))[variable]) == 7.0
     finally:
         cache.connection.close()
+
+
+def _imdb_episode_overlay(monkeypatch, tmp_path, failing=()):
+    monkeypatch.setattr(plex_module, "Episode", SimpleNamespace)
+    episode = SimpleNamespace(ratingKey=2, title="Episode", guid="plex://episode/abc", seasonNumber=5, episodeNumber=12, show=MagicMock(return_value=_item()))
+    plx = _make_plex(get_ids=MagicMock(return_value=(None, None, "tt0096697")))
+    plx.is_movie = False
+    plx.is_show = True
+    plx.imdb_map = {"tt0096697": [1]}
+    plx.config.IMDb, downloads, _ = make_offline_imdb(tmp_path, failing=failing)
+    return plx, episode, downloads
+
+
+def test_imdb_episode_overlay_has_no_value_when_datasets_are_unreadable(monkeypatch, tmp_path):
+    plx, episode, _ = _imdb_episode_overlay(monkeypatch, tmp_path, failing=["episode"])
+
+    assert plx.fetch_overlay_value(episode, "imdb_rating") is None
+
+
+def test_imdb_episode_overlay_loads_only_this_library(monkeypatch, tmp_path):
+    plx, episode, downloads = _imdb_episode_overlay(monkeypatch, tmp_path)
+
+    assert plx.fetch_overlay_value(episode, "imdb_rating") == 8.1
+    # The other shows were not kept, so asking for one takes another read.
+    assert plx.config.IMDb.get_episode_rating("tt9999999", 1, 1) == "3.0"
+    assert downloads.count("episode") == 2

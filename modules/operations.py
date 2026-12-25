@@ -16,7 +16,7 @@ from modules.media_server import Capability
 from modules.native_metadata import apply_edit, backup_metadata, browser_content_rating, current_value, is_native
 from modules.rating_operations import BROWSER_RATING_FIELDS, SILO_OPERATIONS, browser_rating_value, update_silo_ratings
 from modules.request import urlparse
-from modules.util import CollectionNotFound, Failed, LimitReached, ServiceError
+from modules.util import CollectionNotFound, DatasetUnavailable, Failed, LimitReached, ServiceError
 
 logger = util.logger
 
@@ -1702,7 +1702,7 @@ class Operations:
                                                 except Failed as er:
                                                     logger.error(er)
                                             elif imdb_id and option == "imdb":
-                                                found_rating = self.config.IMDb.get_episode_rating(imdb_id, ep.seasonNumber, ep.episodeNumber)
+                                                found_rating = self.config.IMDb.get_episode_rating(imdb_id, ep.seasonNumber, ep.episodeNumber, show_ids=self.library.imdb_map)
                                             elif option == "serializd":
                                                 if not self.config.Serializd:
                                                     raise Failed("Serializd Error: Serializd is not configured")
@@ -1739,6 +1739,10 @@ class Operations:
                                                 item_edits += f"\n{name_display[item_attr]} (Batched) | {found_rating}"
                                             else:
                                                 logger.info(f"{name_display[item_attr]} Unchanged | {current}")
+                                            break
+                                        except DatasetUnavailable:
+                                            # An outage is not a missing rating, so the next source must not remove or replace this one.
+                                            logger.info(f"  {name_display[item_attr]} Skipped | {option} is unavailable")
                                             break
                                         except Failed:
                                             continue

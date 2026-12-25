@@ -23,7 +23,7 @@ from modules.library import Library
 from modules.media_server import Capability, PlexMediaServer
 from modules.poster import ImageData
 from modules.request import parse_qs, quote_plus, urlparse
-from modules.util import Failed, LimitReached, MappingConvertError, NoItemsFound, OverlayError, PlexImageUploadError, ServiceError, filter_items
+from modules.util import DatasetUnavailable, Failed, LimitReached, MappingConvertError, NoItemsFound, OverlayError, PlexImageUploadError, ServiceError, filter_items
 
 logger = util.logger
 
@@ -3026,7 +3026,11 @@ class Plex(Library):
                 raise MappingConvertError(f"Mapping/Convert Error: No TMDb ID for {item.title} (Guid: {item.guid})")
         elif variable_name == "imdb_rating":
             if isinstance(item, Episode):
-                found_rating = self.config.IMDb.get_episode_rating(imdb_id, item.seasonNumber, item.episodeNumber)
+                try:
+                    found_rating = self.config.IMDb.get_episode_rating(imdb_id, item.seasonNumber, item.episodeNumber, show_ids=self.imdb_map)
+                except DatasetUnavailable:
+                    # IMDb already logged the failed read once; the overlay is skipped like any missing rating.
+                    found_rating = None
             else:
                 found_rating = self.config.IMDb.get_rating(imdb_id)
         elif variable_name == "floppy_rating":
