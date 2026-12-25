@@ -1315,6 +1315,23 @@ def test_episode_fallback_reads_a_second_library_without_losing_the_first(tmp_pa
     assert downloads.count("episode") == 2
 
 
+def test_episode_fallback_does_not_walk_the_library_again_after_a_failed_read(tmp_path):
+    # Every episode is looked up, so walking a large library each time adds up during an outage.
+    class Library(dict):
+        walks = 0
+
+        def __iter__(self):
+            self.walks += 1
+            return super().__iter__()
+
+    imdb, _, _ = make_offline_imdb(tmp_path, failing=["episode"])
+    library = Library({"tt0096697": [1], "tt0944947": [2]})
+    for show in ["tt0096697", "tt0096697", "tt0944947"]:
+        with pytest.raises(DatasetUnavailable):
+            imdb.get_episode_rating(show, 1, 1, show_ids=library)
+    assert library.walks == 1
+
+
 def test_episode_fallback_failed_full_read_does_not_block_library_reads(tmp_path):
     imdb, downloads, failing = make_offline_imdb(tmp_path, failing=["episode"])
     library = {"tt0096697": [1]}

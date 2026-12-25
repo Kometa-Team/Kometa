@@ -1557,9 +1557,12 @@ class IMDb:
         """
         if imdb_id in self._episode_ratings or self._episode_ratings_complete:
             return self._episode_ratings.get(imdb_id, {})
-        wanted = {show_id for show_id in show_ids if show_id} if show_ids and imdb_id in show_ids else None
-        failed_before = self._episode_full_read_failed if wanted is None else imdb_id in self._episode_failed_shows
-        loaded = None if failed_before else self._load_episode_ratings(wanted)
+        in_library = bool(show_ids) and imdb_id in show_ids
+        # Checked before building the set below, since an outage repeats this for every episode.
+        if imdb_id in self._episode_failed_shows if in_library else self._episode_full_read_failed:
+            raise DatasetUnavailable("IMDb Error: Episode ratings are unavailable")
+        wanted = {show_id for show_id in show_ids if show_id} if in_library else None
+        loaded = self._load_episode_ratings(wanted)
         if loaded is None:
             if wanted is None:
                 self._episode_full_read_failed = True
