@@ -488,3 +488,65 @@ def test_resolvable_tz_does_not_warn(tmp_path, monkeypatch, patch_util_logger):
     assert patch_util_logger.warning_messages == []
     assert calls == []
     assert os.environ["TZ"] == "keep-me"
+
+
+class TestRelativeDates:
+    @pytest.fixture(autouse=True)
+    def frozen_now(self, monkeypatch):
+        import modules.util as util
+
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 3, 1, 12, 30, tzinfo=tz)
+
+        monkeypatch.setattr(util, "datetime", FrozenDatetime)
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("today", "2026-03-01"),
+            ("current", "2026-03-01"),
+            ("today-0", "2026-03-01"),
+            ("today-1", "2026-02-28"),
+            ("today-90", "2025-12-01"),
+            ("current-90", "2025-12-01"),
+            ("Today - 90", "2025-12-01"),
+            ("2020-01-02", "2020-01-02"),
+            ("01/02/2020", "2020-01-02"),
+        ],
+    )
+    def test_parse_date(self, value, expected):
+        from modules.util import parse
+
+        assert parse("Test", "release.after", value, datatype="date", date_return="%Y-%m-%d") == expected
+
+    @pytest.mark.parametrize("value", ["today-", "today-abc", "today--5", "today-1.5", "today-99999999", "today-99999999999999", "today+5", "Today + 5"])
+    def test_parse_date_rejects_invalid_offsets(self, value):
+        from modules.util import Failed, parse
+
+        with pytest.raises(Failed, match="must match pattern today-N where N is a number of days in the past"):
+            parse("Test", "release.after", value, datatype="date", date_return="%Y-%m-%d")
+
+    def test_parse_date_leaves_other_words_to_the_date_check(self):
+        from modules.util import Failed, parse
+
+        with pytest.raises(Failed, match="todayish must match pattern YYYY-MM-DD"):
+            parse("Test", "release.after", "todayish", datatype="date")
+
+    @pytest.mark.parametrize(("value", "expected"), [("2020-01-02", "2020-01-02"), ("today", "2026-03-01"), ("today-90", "2025-12-01")])
+    def test_parse_date_reads_the_attribute_named_in_methods(self, value, expected):
+        from modules.util import parse
+
+        assert parse("Test", "start", {"Start": value}, methods={"start": "Start"}, datatype="date", date_return="%Y-%m-%d") == expected
+
+    def test_current_is_not_a_keyword_by_default(self):
+        from modules.util import resolve_relative_date
+
+        assert resolve_relative_date("current-5") == "current-5"
+
+    def test_validate_date_still_rejects_relative_dates(self):
+        from modules.util import Failed, validate_date
+
+        with pytest.raises(Failed):
+            validate_date("today-90")

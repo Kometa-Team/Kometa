@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Jellyfin collections now support `collection_order: custom` and `custom.desc`, so a collection built from a list, such as a chart or an MDBList list, keeps the list's order. Before, Kometa warned that custom ordering wasn't supported and kept the release-date or alphabetical order Jellyfin was set to. This needs Jellyfin 10.11.5 or later. Emby still doesn't support it.
 - Add the `library_all` and `library_search` builders, which select every item or search the library on any media server: Plex, Jellyfin, Emby or Silo. They replace `plex_all` and `plex_search`, and the shipped defaults now use them.
 - Add `library_pilots` to select Season 1, Episode 1 from each show on Plex, Jellyfin, Emby, and Silo. The old `plex_pilots` name remains as a deprecated alias.
+- Date values accept `today-N` for N days ago, such as `release.after: today-90` in `imdb_search` or `primary_release_date.gte: today-90` in `tmdb_discover`. It also works in `anilist_search` and in the `.before` and `.after` modifiers of library searches, smart filters, and filters. Kometa works out the date on every run; a smart filter keeps the date from the last run.
 - Add linked server application icons to the `library_search` field tables, sort options, and server builder tables; generalize the server builder reference.
 
 ### Changed

@@ -5508,7 +5508,7 @@ class CollectionBuilder:
             return valid_list
         elif attribute in date_attributes and modifier in [".before", ".after"]:
             try:
-                return util.validate_date(datetime.now() if data == "today" else data, return_as="%Y-%m-%d")
+                return util.validate_date(util.resolve_relative_date(data), return_as="%Y-%m-%d")
             except Failed as e:
                 raise Failed(f"{self.Type} Error: {final}: {e}")
         elif attribute in date_attributes and modifier in ["", ".not", ".last", ".notlast"]:
