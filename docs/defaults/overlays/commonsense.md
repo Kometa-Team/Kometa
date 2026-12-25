@@ -51,7 +51,7 @@ hide:
               pre_text: "Age " #(1)!
     ```
 
-    1.  Will prepend "CS" to the text of the overlays, for example "Age 1"
+    1.  Will prepend "Age " to the text of the overlays, for example "Age 1"
 
 {% 
     include-markdown "./../../templates/defaults/base/overlays/variables_header.md"
