@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `text` and `text_file` can build Music collections and playlists, and `plex_id` and `plex_rating_key` are now accepted on Music libraries (defaulting to `track` when `builder_level` is omitted). A `text` or `text_file` line can be an `mbid:`, a `plex://` artist, album, or track id, a Plex rating key, or `Artist - Album - Title`. A title line is kept only when one library track has that artist, album, and title, and literal `#` characters inside `Artist - Album - Title` entries are preserved. Any other unmatched line is logged and skipped, and the rest of the list is still applied. Movie and show lists are unchanged.
+
 - Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
 
 - Extend local search sorting on Jellyfin, Emby, and Silo with season/show ordering, last-viewed dates, episode added/release dates, unplayed episode counts, resolution, content ratings, progress, random order, and multiple sort fields. Unknown values stay last and sorting precedes limits.
