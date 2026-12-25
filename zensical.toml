@@ -440,6 +440,7 @@ Reference = [
     { "Apple Music and iTunes" = "files/builders/apple/index.md" },
     { "Last.fm" = "files/builders/lastfm/index.md" },
     { Spotify = "files/builders/spotify/index.md" },
+    { "Track lists" = "files/builders/trackfile/index.md" },
     { "YouTube Music" = "files/builders/ytmusic/index.md" },
 ] },
     { "Your Library and Activity" = [

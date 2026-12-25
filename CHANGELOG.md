@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add the `track_file` builder for Music collections and `music_playlists`. It reads a local M3U, M3U8, or CSV track list in file order, accepting `Artist Name(s)` CSV headers, durations in seconds, `m:ss`, or `h:mm:ss`, and Exportify-style `Duration (ms)` / `Track Duration (ms)` columns (logging and ignoring unusable or out-of-range durations). It matches tracks already in the Music library by album artist first with a fallback to track artist for compilation albums, skips tracks it cannot match, and raises an error when no tracks are parsed from the file(s). A movie or show library cannot use it.
+
 - Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
 
 - Extend local search sorting on Jellyfin, Emby, and Silo with season/show ordering, last-viewed dates, episode added/release dates, unplayed episode counts, resolution, content ratings, progress, random order, and multiple sort fields. Unknown values stay last and sorting precedes limits.
