@@ -34,26 +34,26 @@ top_options = {
     "holiday_season": ("Top Opening Weekend in The Holiday Season", "/chart/release_top_opn_wkd_in_season/", {"in_occasion": "holiday_season"}),
     "winter": ("Top Opening Weekend in Winter", "/chart/release_top_opn_wkd_in_season/", {"in_occasion": "winter"}),
     "g": ("Top Opening Weekend for G Ratings", "/chart/top_opening_wknd_by_mpaa/", {"by_mpaa": "G"}),
-    "g/pg": ("Top Opening Weekend for G/PG Ratings", "/chart/top_opening_wknd_by_mpaa/", {"by_mpaa": "G%2FPG"}),
+    "g/pg": ("Top Opening Weekend for G/PG Ratings", "/chart/top_opening_wknd_by_mpaa/", {"by_mpaa": "G/PG"}),
     "pg": ("Top Opening Weekend for PG Ratings", "/chart/top_opening_wknd_by_mpaa/", {"by_mpaa": "PG"}),
     "pg-13": ("Top Opening Weekend for PG-13 Ratings", "/chart/top_opening_wknd_by_mpaa/", {"by_mpaa": "PG-13"}),
     "r": ("Top Opening Weekend for R Ratings", "/chart/top_opening_wknd_by_mpaa/", {"by_mpaa": "R"}),
     "nc-17": ("Top Opening Weekend for NC-17 Ratings", "/chart/top_opening_wknd_by_mpaa/", {"by_mpaa": "NC-17"}),
-    "mlk": ("Top Weekend for MLK Day", "/chart/release_top_weekend_gross/", {"by_occasion", "us_mlkday_weekend"}),
-    "easter": ("Top Weekend for Easter", "/chart/release_top_weekend_gross/", {"by_occasion", "easter_weekend"}),
-    "4th": ("Top Weekend for the 4th of July", "/chart/release_top_weekend_gross/", {"by_occasion", "us_july4_weekend"}),
-    "memorial": ("Top Weekend for Memorial Day", "/chart/release_top_weekend_gross/", {"by_occasion", "us_memorialday_weekend"}),
-    "labor": ("Top Weekend for Labor Day", "/chart/release_top_weekend_gross/", {"by_occasion", "us_laborday_weekend"}),
-    "president": ("Top Weekend for President's Day", "/chart/release_top_weekend_gross/", {"by_occasion", "us_presidentsday_weekend"}),
-    "thanksgiving_3": ("Top 3 Day Weekend for Thanksgiving", "/chart/release_top_weekend_gross/", {"by_occasion", "us_thanksgiving_3"}),
-    "thanksgiving_5": ("Top 5 Day Weekend for Thanksgiving", "/chart/release_top_weekend_gross/", {"by_occasion", "us_thanksgiving_5"}),
-    "mlk_opening": ("Top Opening Weekend for MLK Day", "/chart/top_opening_holiday_weekends/", {"by_occasion", "us_mlkday_weekend"}),
-    "easter_opening": ("Top Opening Weekend for Easter", "/chart/top_opening_holiday_weekends/", {"by_occasion", "easter_weekend"}),
-    "memorial_opening": ("Top Opening Weekend for Memorial Day", "/chart/top_opening_holiday_weekends/", {"by_occasion", "us_memorialday_weekend"}),
-    "labor_opening": ("Top Opening Weekend for Labor Day", "/chart/top_opening_holiday_weekends/", {"by_occasion", "us_laborday_weekend"}),
-    "president_opening": ("Top Opening Weekend for MLK Day", "/chart/top_opening_holiday_weekends/", {"by_occasion", "us_presidentsday_weekend"}),
-    "thanksgiving_3_opening": ("Top 3 Day Opening Weekend for Thanksgiving", "/chart/top_thanksgiving_openings/", {"by_occasion", "us_thanksgiving_3"}),
-    "thanksgiving_5_opening": ("Top 5 Day Opening Weekend for Thanksgiving", "/chart/top_thanksgiving_openings/", {"by_occasion", "us_thanksgiving_5"}),
+    "mlk": ("Top Weekend for MLK Day", "/chart/release_top_weekend_gross/", {"by_occasion": "us_mlkday_weekend"}),
+    "easter": ("Top Weekend for Easter", "/chart/release_top_weekend_gross/", {"by_occasion": "easter_weekend"}),
+    "4th": ("Top Weekend for the 4th of July", "/chart/release_top_weekend_gross/", {"by_occasion": "us_july4_weekend"}),
+    "memorial": ("Top Weekend for Memorial Day", "/chart/release_top_weekend_gross/", {"by_occasion": "us_memorialday_weekend"}),
+    "labor": ("Top Weekend for Labor Day", "/chart/release_top_weekend_gross/", {"by_occasion": "us_laborday_weekend"}),
+    "president": ("Top Weekend for President's Day", "/chart/release_top_weekend_gross/", {"by_occasion": "us_presidentsday_weekend"}),
+    "thanksgiving_3": ("Top 3 Day Weekend for Thanksgiving", "/chart/release_top_weekend_gross/", {"by_occasion": "us_thanksgiving_3"}),
+    "thanksgiving_5": ("Top 5 Day Weekend for Thanksgiving", "/chart/release_top_weekend_gross/", {"by_occasion": "us_thanksgiving_5"}),
+    "mlk_opening": ("Top Opening Weekend for MLK Day", "/chart/top_opening_holiday_weekends/", {"by_occasion": "us_mlkday_weekend"}),
+    "easter_opening": ("Top Opening Weekend for Easter", "/chart/top_opening_holiday_weekends/", {"by_occasion": "easter_weekend"}),
+    "memorial_opening": ("Top Opening Weekend for Memorial Day", "/chart/top_opening_holiday_weekends/", {"by_occasion": "us_memorialday_weekend"}),
+    "labor_opening": ("Top Opening Weekend for Labor Day", "/chart/top_opening_holiday_weekends/", {"by_occasion": "us_laborday_weekend"}),
+    "president_opening": ("Top Opening Weekend for President's Day", "/chart/top_opening_holiday_weekends/", {"by_occasion": "us_presidentsday_weekend"}),
+    "thanksgiving_3_opening": ("Top 3 Day Opening Weekend for Thanksgiving", "/chart/top_thanksgiving_openings/", {"by_occasion": "us_thanksgiving_3"}),
+    "thanksgiving_5_opening": ("Top 5 Day Opening Weekend for Thanksgiving", "/chart/top_thanksgiving_openings/", {"by_occasion": "us_thanksgiving_5"}),
     "opening_week": ("Top Opening Week", "/chart/top_opening_week/", None),
     "biggest_theater_drop": ("Biggest Theater Drops", "/chart/biggest_third_weekend_num_theaters_drop/", None),
     "opening_day": ("Top Opening Day", "/chart/top_opening_day/", None),
@@ -78,7 +78,7 @@ top_options = {
 chart_options = ["domestic", "worldwide"]
 content_rating_options = {
     "g": "G",
-    "g/pg": "G%2FPG",
+    "g/pg": "G/PG",
     "pg": "PG",
     "pg-13": "PG-13",
     "r": "R",
@@ -179,7 +179,7 @@ class BoxOfficeMojo:
             if output:
                 break
         for i in range(1, pages):
-            response = self._request(url, params={"offset": 200 * i})
+            response = self._request(url, params={**(params or {}), "offset": 200 * i})
             output.extend(response.xpath(f"//td[contains(@class, 'mojo-field-type-{field_name}')]/a/@href"))
         if not limit or len(output) < limit:
             limit = len(output)
@@ -194,6 +194,8 @@ class BoxOfficeMojo:
 
     def get_imdb_ids(self, method, data):
         params = None
+        if "chart" in data:
+            data = {**data, "chart": data["chart"].lower()}
         if method == "mojo_record":
             text, url, params = top_options[data["chart"]]
         elif method == "mojo_world":
@@ -213,10 +215,14 @@ class BoxOfficeMojo:
             text = f"Top-Grossing Movies That Never Hit {pretty} {data['chart'].capitalize()}"
             url = "/chart/never_in_top/"
             params = {"by_rank_threshold": data["never"]}
-            if data["chart"] != "domestic":
-                params["area"] = self.never_options[data["chart"]]
+            area = self.never_options[data["chart"]] if data["chart"] != "domestic" else None
+            if area:
+                params["area"] = area
         else:
             chart = data["chart"].capitalize() if "chart" in data else "Domestic"
+            if "chart" in data:
+                area = self.intl_options[data["chart"]]
+                params = {"area": area} if area else None
 
             if data["range"] == "daily":
                 day = datetime.strptime(data["range_data"], "%Y-%m-%d")

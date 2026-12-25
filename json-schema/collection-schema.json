@@ -1897,6 +1897,7 @@
                     "type": "string",
                     "enum": ["weekend", "monthly", "quarterly", "yearly"]
                 },
+                "chart": { "type": "string" },
                 "year": { "oneOf": [{ "type": "integer" }, { "type": "string" }] },
                 "range_data": { "oneOf": [{ "type": "integer" }, { "type": "string" }] },
                 "limit": { "type": "integer", "minimum": 1 }
