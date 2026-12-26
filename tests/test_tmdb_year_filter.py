@@ -35,3 +35,32 @@ def test_missing_year_filter_continues_after_item_without_date(is_movie):
     api.get_show = MagicMock(side_effect=items)
     builder.config.Convert = SimpleNamespace(tvdb_to_tmdb=lambda item_id, fail: item_id)
     assert [builder.check_missing_filters(item_id, is_movie) for item_id in [1, 2]] == [False, True]
+
+
+@pytest.mark.parametrize("is_movie", [True, False])
+@pytest.mark.parametrize(
+    ("attribute", "data", "matches"),
+    [
+        ("tmdb_year", 2020, True),
+        ("tmdb_year", 2021, False),
+        ("tmdb_year", "2019, 2020", True),
+        ("tmdb_vote_count", 100, True),
+        ("tmdb_vote_count", 99, False),
+        ("tmdb_vote_average", 7.5, True),
+        ("tmdb_vote_average", 7.4, False),
+    ],
+)
+def test_tmdb_number_filters_match_equal_and_not_equal(is_movie, attribute, data, matches):
+    date = datetime(2020, 1, 1)
+    item = SimpleNamespace(release_date=date, first_air_date=date, vote_count=100, vote_average=7.5)
+    builder = make_builder(library=make_plex())
+    for modifier, expected in (("", matches), (".not", not matches)):
+        filter_name = f"{attribute}{modifier}"
+        filter_data = builder.validate_attribute(attribute, modifier, f"{filter_name} filter", data, True)
+        assert TMDb.__new__(TMDb).item_filter(item, attribute, modifier, filter_name, filter_data, is_movie, datetime.now()) is expected
+
+
+@pytest.mark.parametrize("modifier", ["", ".not"])
+def test_tmdb_year_filter_rejects_items_without_date(modifier):
+    item = SimpleNamespace(release_date=None)
+    assert TMDb.__new__(TMDb).item_filter(item, "tmdb_year", modifier, f"tmdb_year{modifier}", [2020], True, datetime.now()) is False
