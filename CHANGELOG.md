@@ -156,7 +156,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Report the Trakt-removal message for the retired `trakt_watched`, `trakt_collected`, and `trakt_recommended` builder aliases, like the other retired Trakt builders.
 - A library running in a schedule mode with no items in scope, such as `diff` when nothing is new, no longer reports `Plex Error: No Items found in Plex` as a warning or error for builders like `plex_all`. Kometa logs `No items in scope for schedule mode diff` instead. An empty library on a full run still reports the error. #3982
 - Stop Kometa from waiting out MDBList's daily API limit. Once the limit is used up, MDBList sends a Retry-After of many hours, and Kometa slept through it in the middle of a run. It now stops the MDBList lookups for the rest of the run instead, as it already did for the other limit messages.
-- A `date(...)` schedule that is not a valid `MM/DD/YYYY` date, such as `date(25/12/2026)` or `date(12/2026)`, now logs a schedule error and does not run, like the other schedule types. Before, it raised a `KeyError` or `IndexError`, which stopped the whole run when it was on a library.
+- A `date(...)` schedule that is not a valid `MM/DD/YYYY` date, such as `date(25/12/2026)` or `date(12/2026)`, now logs a schedule error and does not run, like the other schedule types. Before, it raised a `KeyError` or `IndexError`, which stopped the whole run when it was on a library. The same applies to a negative day, such as `yearly(12/-5)`, which raised a `TypeError`.
 
 ### Security
 
