@@ -950,16 +950,18 @@ class TMDb:
                     return True
             if util.is_date_filter(tmdb_date, modifier, filter_data, filter_final, current_time):
                 return False
-        elif modifier in [".gt", ".gte", ".lt", ".lte"]:
-            attr = None
+        elif filter_attr in ["tmdb_vote_count", "tmdb_vote_average", "tmdb_year"]:
             if filter_attr == "tmdb_vote_count":
                 attr = item.vote_count
             elif filter_attr == "tmdb_vote_average":
                 attr = item.vote_average
-            elif filter_attr == "tmdb_year":
+            else:
                 item_date = item.release_date if is_movie else item.first_air_date
                 attr = item_date.year if item_date else None
-            if util.is_number_filter(attr, modifier, filter_data):
+            if filter_attr == "tmdb_year" and modifier in ["", ".not"]:
+                if attr is None or (attr in filter_data) is (modifier == ".not"):
+                    return False
+            elif util.is_number_filter(attr, modifier, filter_data):
                 return False
         elif filter_attr in ["tmdb_genre", "tmdb_keyword", "origin_country"]:
             if filter_attr == "tmdb_genre":
