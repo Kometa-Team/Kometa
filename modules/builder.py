@@ -5373,7 +5373,7 @@ class CollectionBuilder:
                 else:
                     logger.error(error)
             return valid_list
-        elif modifier == ".regex":
+        elif modifier == ".regex" and attribute != "imdb_keyword":
             return util.validate_regex(data, self.Type, validate=validate)
         elif attribute in string_attributes and modifier in ["", ".not", ".is", ".isnot", ".begins", ".ends"]:
             return smart_pair(util.get_list(data, split=False))
@@ -5432,32 +5432,17 @@ class CollectionBuilder:
         elif attribute == "tmdb_status":
             return util.parse(self.Type, final, data, datatype="commalist", options=[v for k, v in tmdb.discover_status.items()])
         elif attribute == "imdb_keyword":
-            new_dictionary = {"minimum_votes": 0, "minimum_relevant": 0, "minimum_percentage": 0}
+            new_dictionary: dict = {"minimum_votes": 0, "minimum_relevant": 0, "minimum_percentage": 0}
             if isinstance(data, dict) and "keyword" not in data:
                 raise BuilderValidationError(f"{self.Type} Error: imdb_keyword requires the keyword attribute")
             elif isinstance(data, dict):
                 dict_methods = {dm.lower(): dm for dm in data}
-                new_dictionary["keywords"] = util.parse(self.Type, "keyword", data, methods=dict_methods, parent=attribute, datatype="lowerlist")
-                new_dictionary["minimum_votes"] = util.parse(self.Type, "minimum_votes", data, methods=dict_methods, parent=attribute, datatype="int", minimum=0)
-                new_dictionary["minimum_relevant"] = util.parse(
-                    self.Type,
-                    "minimum_relevant",
-                    data,
-                    methods=dict_methods,
-                    parent=attribute,
-                    datatype="int",
-                    minimum=0,
-                )
-                new_dictionary["minimum_percentage"] = util.parse(
-                    self.Type,
-                    "minimum_percentage",
-                    data,
-                    methods=dict_methods,
-                    parent=attribute,
-                    datatype="int",
-                    minimum=0,
-                    maximum=100,
-                )
+                for option, maximum in (("minimum_votes", None), ("minimum_relevant", None), ("minimum_percentage", 100)):
+                    if option in dict_methods:
+                        new_dictionary[option] = util.parse(self.Type, option, data, methods=dict_methods, parent=attribute, datatype="int", minimum=0, maximum=maximum)
+                data = data["keyword"]
+            if modifier == ".regex":
+                new_dictionary["keywords"] = util.validate_regex(data, self.Type, validate=validate)
             else:
                 new_dictionary["keywords"] = util.parse(self.Type, final, data, datatype="lowerlist")
             return new_dictionary

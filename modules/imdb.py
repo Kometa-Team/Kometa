@@ -1568,10 +1568,10 @@ class IMDb:
             mr = filter_data["minimum_relevant"]
             mv = filter_data["minimum_votes"]
             mp = filter_data["minimum_percentage"]
-            attrs = [k for k, (r, v) in imdb_info.items() if r >= mr and v >= mv and (v == 0 or r / v >= mp)]
+            attrs = [k for k, (r, v) in imdb_info.items() if r >= mr and v >= mv and r * 100 >= v * mp]
             if modifier == ".regex":
                 has_match = False
-                for reg in filter_data:
+                for reg in filter_data["keywords"]:
                     for name in attrs:
                         if re.compile(reg).search(name):
                             has_match = True
