@@ -969,8 +969,10 @@ def schedule_check(attribute, data, current_time, run_hour, is_all=False, object
                 continue
             try:
                 schedule_check(attribute, f"{schedule_type}{parameters}", current_time, run_hour)
-            except NotScheduled:
-                all_check += 1
+            except NotScheduled as e:
+                # An invalid schedule has no description and must not be inverted
+                if str(e):
+                    all_check += 1
             continue
         if run_time.startswith("all"):
             match = re.search("\\[([^\\]]+)\\]", run_time)
