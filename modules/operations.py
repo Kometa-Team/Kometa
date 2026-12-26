@@ -1358,7 +1358,7 @@ class Operations:
                             logo = logos[0]
                             return _logo_url(logo)
 
-                        if lang and source == "tmdb" and tmdb_item:
+                        if lang and tmdb_item:
                             original_language = self.config.TMDb.language
                             original_api_language = self.config.TMDb.TMDb.language
                             try:

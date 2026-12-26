@@ -1706,6 +1706,33 @@ def test_server_image_source_preserves_fallback_order(server_image):
     library.poster_update.assert_called_once_with(item, None, tmdb=("server", server_image) if server_image else ("tmdb", "https://tmdb.example/poster.png"))
 
 
+@pytest.mark.parametrize("sources", [["tmdb"], ["server", "tmdb"]])
+@pytest.mark.parametrize("artwork", ["poster", "background", "logo"])
+def test_image_language_applies_when_tmdb_is_a_fallback_source(artwork, sources):
+    item = make_item(1, "Example")
+    library = make_title_test_library([item])
+    library.remove_title_parentheses = False
+    library.server = SimpleNamespace(type_name="silo")
+    setattr(library, f"mass_{artwork}_update", {"source": sources[0], "sources": sources, "language": "de", "ignore_locked": False, "ignore_overlays": False, "seasons": False, "episodes": False})
+    library.find_item_assets.return_value = (None, None, None, None, None, None)
+    library.item_has_overlay.return_value = False
+    library.get_server_image.return_value = None
+    update = getattr(library, f"{artwork}_update")
+    update.return_value = None
+
+    def tmdb_movie(language):
+        logo = SimpleNamespace(iso_639_1=language, logo_url=f"https://tmdb.example/logo-{language}.png")
+        return SimpleNamespace(tmdb_id=603, poster_url=f"https://tmdb.example/poster-{language}.png", backdrop_url=f"https://tmdb.example/background-{language}.png", logos=[logo])
+
+    config = MagicMock()
+    config.TMDb.language = "en"
+    config.TMDb.get_item.return_value = tmdb_movie("en")
+    config.TMDb.get_movie.side_effect = lambda tmdb_id, ignore_cache: tmdb_movie(config.TMDb.language)
+    Operations(config=config, library=library).run_operations()
+    update.assert_called_once_with(item, None, tmdb=("tmdb", f"https://tmdb.example/{artwork}-de.png"))
+    assert config.TMDb.language == "en"
+
+
 def test_server_image_source_preserves_local_asset_priority():
     item = make_item(1, "Example")
     library = make_title_test_library([item])
