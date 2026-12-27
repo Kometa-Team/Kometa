@@ -294,7 +294,7 @@ class Operations:
         configured_check = True
         if configured_in is not None:
             names = configured_names if configured_names is not None else self.library.collection_names
-            is_configured = self._collection_title_configured(col_in.title, names)
+            is_configured = (col_in.title in names) if configured_in else self._collection_title_configured(col_in.title, names)
             configured_check = configured_in == is_configured
             logger.trace(f"{col_in.title} - collection configured: {is_configured} vs configured: {configured_in}, DELETE: {configured_check}")
 

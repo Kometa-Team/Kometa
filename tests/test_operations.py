@@ -295,12 +295,12 @@ def test_configured_false_case_only_title_difference_not_deleted():
     assert result is False, "A title that differs only by letter case is configured and must not be deleted"
 
 
-def test_configured_true_case_only_title_difference_deleted():
-    """configured=True deletes a collection whose Plex title differs only by letter case."""
+def test_configured_true_case_only_title_difference_not_deleted():
+    """configured=True stays an exact match so a case-only Plex title difference is not deleted."""
     ops = make_ops(collections=[], collection_names=["Men in Black"])
     col = make_col("Men In Black")
     result = ops._should_be_deleted(col, ["Kometa"], configured_in=True, managed_in=None, less_in=None)
-    assert result is True, "configured: true deletes a collection whose title differs only by letter case"
+    assert result is False, "configured: true must keep exact-case matching and not delete case-only differences"
 
 
 def test_configured_false_title_differing_by_more_than_case_deleted():
@@ -564,19 +564,21 @@ def test_configured_false_deletes_only_titles_that_differ_by_more_than_case(monk
     assert "Men in Black II Deleted" in logged
 
 
-def test_configured_true_deletes_case_only_title_and_lists_a_different_title(monkeypatch):
-    """configured: true deletes Men In Black. Men in Black II stays and is reported as unconfigured."""
+def test_configured_true_deletes_only_exact_title_and_lists_only_different_title(monkeypatch):
+    """configured: true deletes exact Men in Black, keeps case-only Men In Black, and reports only Men in Black II."""
     logged = []
     monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
-    library = _case_title_library([make_col("Men In Black"), make_col("Men in Black II")], configured=True)
+    library = _case_title_library([make_col("Men in Black"), make_col("Men In Black"), make_col("Men in Black II")], configured=True)
 
     Operations(config=MagicMock(), library=library).run_operations()
 
-    assert [call.args[0].title for call in library.delete_collection.call_args_list] == ["Men In Black"]
-    assert "Men In Black Deleted" in logged
+    assert [call.args[0].title for call in library.delete_collection.call_args_list] == ["Men in Black"]
+    assert "Men in Black Deleted" in logged
+    assert "Men In Black Deleted" not in logged
     assert "Men In Black" not in logged
     assert "Men in Black II" in logged
     assert "Men in Black II Deleted" not in logged
+    assert "1 Unconfigured Collection" in logged
 
 
 def test_collection_operations_check_other_libraries_only_when_it_matters(monkeypatch):
