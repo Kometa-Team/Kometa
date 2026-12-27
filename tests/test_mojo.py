@@ -125,6 +125,22 @@ def test_fixed_week_keeps_the_requested_year_around_new_year(chart_url, now, yea
     assert chart_url("weekend", 5, year, now=now) == f"/weekend/{expected}/"
 
 
+@pytest.mark.parametrize("range_type", ["weekend", "weekly"])
+@pytest.mark.parametrize(
+    ("now", "year", "expected"),
+    [
+        (datetime(2027, 1, 1), "current", "2026W52"),
+        (datetime(2027, 1, 3), "Current", "2026W52"),
+        (datetime(2027, 1, 4), "current", "2027W52"),
+        (datetime(2024, 12, 30), "current", "2024W52"),
+        (datetime(2027, 1, 1), 2027, "2027W52"),
+    ],
+)
+def test_fixed_week_with_the_current_year_around_new_year(chart_url, monkeypatch, range_type, now, year, expected):
+    monkeypatch.setattr(mojo, "year_options", ["current"] + [str(y) for y in range(1977, 2028)])
+    assert chart_url(range_type, "52", year, now=now) == f"/{range_type}/{expected}/"
+
+
 def test_current_week_uses_the_iso_year_around_new_year(chart_url):
     assert chart_url("weekend", "current", "current", now=datetime(2027, 1, 1)) == "/weekend/2026W53/"
 

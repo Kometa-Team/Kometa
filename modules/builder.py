@@ -3762,6 +3762,7 @@ class CollectionBuilder:
                         options=self.config.BoxOfficeMojo.intl_options,
                     )
                 chart_date = self.current_time
+                year_is_current = False
                 if final["range"] != "daily":
                     _m = "range_data" if final["range"] == "yearly" and "year" not in dict_methods and "range_data" in dict_methods else "year"
                     if _m not in dict_methods:
@@ -3787,7 +3788,8 @@ class CollectionBuilder:
                                 options=mojo.year_options,
                             )
                         ).lower()
-                        if _y != "current":
+                        year_is_current = _y == "current"
+                        if not year_is_current:
                             chart_date = self.current_time - relativedelta(years=self.current_time.year - int(_y))
                 if final["range"] != "yearly":
                     if "range_data" not in dict_methods:
@@ -3843,8 +3845,13 @@ class CollectionBuilder:
                                 )
                             ).lower()
                             current_iso = chart_date.isocalendar()
-                            final["range_data"] = current_iso.week if _v == "current" else int(_v)
-                            final["year"] = current_iso.year if _v == "current" else chart_date.year
+                            if _v == "current":
+                                final["range_data"] = current_iso.week
+                                final["year"] = current_iso.year
+                            else:
+                                final["range_data"] = int(_v)
+                                # In early January the ISO year can still be last year, and the new year has no charts yet
+                                final["year"] = min(chart_date.year, current_iso.year) if year_is_current else chart_date.year
                     elif final["range"] == "monthly":
                         if period.startswith("current-"):
                             try:
