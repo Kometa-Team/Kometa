@@ -215,6 +215,10 @@ class ServiceError(Failed):
     pass
 
 
+class DatasetUnavailable(ServiceError):
+    """A fallback dataset could not be read, so whether a value exists is unknown."""
+
+
 class retry_if_http_429_error(retry_if_exception):
 
     def __init__(self):
@@ -446,6 +450,23 @@ def validate_date(date_text, return_as=None):
         except ValueError:
             raise Failed(f"{date_text} must match pattern YYYY-MM-DD (e.g. 2020-12-25) or MM/DD/YYYY (e.g. 12/25/2020)")
     return datetime.strftime(date_obg, return_as) if return_as else date_obg
+
+
+def resolve_relative_date(value, keywords=("today",)):
+    """Turn ``today`` or ``today-N`` (N days ago) into a datetime; any other value is returned unchanged."""
+    match = re.fullmatch(rf"\s*({'|'.join(keywords)})\s*([+-].*)?", str(value), re.IGNORECASE)
+    if match is None:
+        return value
+    keyword, offset = match.group(1).lower(), match.group(2)
+    if offset is None:
+        return datetime.now()
+    days = re.fullmatch(r"-\s*([0-9]+)\s*", offset)
+    try:
+        if days is None:
+            raise ValueError
+        return datetime.now() - timedelta(days=int(days.group(1)))
+    except (ValueError, OverflowError):
+        raise Failed(f"{value} must match pattern {keyword}-N where N is a number of days in the past (e.g. {keyword}-90)")
 
 
 def validate_regex(data, col_type, validate=True):
@@ -973,8 +994,10 @@ def schedule_check(attribute, data, current_time, run_hour, is_all=False, object
                 continue
             try:
                 schedule_check(attribute, f"{schedule_type}{parameters}", current_time, run_hour)
-            except NotScheduled:
-                all_check += 1
+            except NotScheduled as e:
+                # An invalid schedule has no description and must not be inverted
+                if str(e):
+                    all_check += 1
             continue
         if run_time.startswith("all"):
             match = re.search("\\[([^\\]]+)\\]", run_time)
@@ -1086,23 +1109,17 @@ def schedule_check(attribute, data, current_time, run_hour, is_all=False, object
                         schedule_str += f"\nScheduled yearly on {pretty_months[month]} {num2words(day, to='ordinal_num')}"
                         if current_time.month == month and (current_time.day == day or (current_time.day == last_day.day and day > last_day.day)):
                             year_pass = True
-                    except (KeyError, ValueError):
+                    except (KeyError, TypeError, ValueError):
                         logger.error(f"Schedule Error: yearly {display} must be in the MM/DD format i.e. yearly(11/22)")
                 if year_pass:
                     all_check += 1
             elif run_time.startswith("date"):
                 try:
-                    if "/" in param:
-                        opt = param.split("/")
-                        month = int(opt[0])
-                        day = int(opt[1])
-                        year = int(opt[2])
-                        schedule_str += f"\nScheduled on {pretty_months[month]} {num2words(day, to='ordinal_num')}, {year}"
-                        if current_time.year == year and current_time.month == month and (current_time.day == day or (current_time.day == last_day.day and day > last_day.day)):
-                            all_check += 1
-                    else:
-                        raise ValueError
-                except ValueError:
+                    month, day, year = map(int, param.split("/"))
+                    schedule_str += f"\nScheduled on {pretty_months[month]} {num2words(day, to='ordinal_num')}, {year}"
+                    if current_time.year == year and current_time.month == month and (current_time.day == day or (current_time.day == last_day.day and day > last_day.day)):
+                        all_check += 1
+                except (KeyError, TypeError, ValueError):
                     logger.error(f"Schedule Error: date {display} must be in the MM/DD/YYYY format i.e. date(12/25/2024)")
             elif run_time.startswith("range"):
                 ranges = []
@@ -1309,7 +1326,7 @@ def parse(error, attribute, data, datatype=None, methods=None, parent=None, defa
         try:
             if default in ["today", "current"]:
                 default = validate_date(datetime.now(), return_as=date_return)
-            return validate_date(datetime.now() if data in ["today", "current"] else data, return_as=date_return)
+            return validate_date(resolve_relative_date(value, keywords=("today", "current")), return_as=date_return)
         except Failed as e:
             message = f"{e}"
     elif (translation is not None and str(value).lower() not in translation) or (options is not None and translation is None and str(value).lower() not in options):

@@ -23,7 +23,7 @@ from modules.library import Library
 from modules.media_server import Capability, PlexMediaServer
 from modules.poster import ImageData
 from modules.request import parse_qs, quote_plus, urlparse
-from modules.util import Failed, LimitReached, MappingConvertError, NoItemsFound, OverlayError, PlexImageUploadError, ServiceError, filter_items
+from modules.util import DatasetUnavailable, Failed, LimitReached, MappingConvertError, NoItemsFound, OverlayError, PlexImageUploadError, ServiceError, filter_items
 
 logger = util.logger
 
@@ -197,6 +197,7 @@ search_translation = {
     "progress": "inProgress",
     "episode_progress": "episode.inProgress",
     "unplayed_episodes": "show.unwatchedLeaves",
+    "watched_episode_count": "show.viewedLeafCount",
     "season_collection": "season.collection",
     "episode_collection": "episode.collection",
     "season_label": "season.label",
@@ -591,6 +592,13 @@ show_only_searches = [
     "episode_plays.gte",
     "episode_plays.lt",
     "episode_plays.lte",
+    "watched_episode_count",
+    "watched_episode_count.is",
+    "watched_episode_count.isnot",
+    "watched_episode_count.gt",
+    "watched_episode_count.gte",
+    "watched_episode_count.lt",
+    "watched_episode_count.lte",
     "episode_user_rating.gt",
     "episode_user_rating.gte",
     "episode_user_rating.lt",
@@ -665,7 +673,7 @@ date_attributes = [
 ]
 date_modifiers = ["", ".not", ".before", ".after", ".last", ".notlast"]
 year_attributes = ["decade", "year", "episode_year", "album_year", "album_decade"]
-number_attributes = ["plays", "episode_plays", "album_plays", "track_plays", "track_skips", "commonsense_rating"] + year_attributes
+number_attributes = ["plays", "episode_plays", "watched_episode_count", "album_plays", "track_plays", "track_skips", "commonsense_rating"] + year_attributes
 number_modifiers = [".is", ".isnot", ".gt", ".gte", ".lt", ".lte"]
 float_attributes = [
     "user_rating",
@@ -3028,7 +3036,11 @@ class Plex(Library):
                 raise MappingConvertError(f"Mapping/Convert Error: No TMDb ID for {item.title} (Guid: {item.guid})")
         elif variable_name == "imdb_rating":
             if isinstance(item, Episode):
-                found_rating = self.config.IMDb.get_episode_rating(imdb_id, item.seasonNumber, item.episodeNumber)
+                try:
+                    found_rating = self.config.IMDb.get_episode_rating(imdb_id, item.seasonNumber, item.episodeNumber, show_ids=self.imdb_map)
+                except DatasetUnavailable:
+                    # IMDb already logged the failed read once; the overlay is skipped like any missing rating.
+                    found_rating = None
             else:
                 found_rating = self.config.IMDb.get_rating(imdb_id)
         elif variable_name == "floppy_rating":
