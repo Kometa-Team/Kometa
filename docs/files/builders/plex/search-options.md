@@ -83,8 +83,8 @@ Silo's `progress` is a numeric ratio, not this boolean in-progress flag.
         |:--------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------|:--------------------:|
         | No Modifier / `.last` | In the last given interval; days by default, or suffix `s`, `min`, `h`, `d`, `m`, `y`. Example: `10h`. | `is in the last` |
         | `.notlast` / `.not` | Not in the last given interval; same format as `.last`. Example: `30` days. | `is not in the last` |
-        | `.before` | Before a date as `MM/DD/YYYY`, or `today`. | `is before` |
-        | `.after` | After a date as `MM/DD/YYYY`, or `today`. | `is after` |
+        | `.before` | Before a date as `MM/DD/YYYY`, `today`, or `today-N` for N days ago. | `is before` |
+        | `.after` | After a date as `MM/DD/YYYY`, `today`, or `today-N` for N days ago. | `is after` |
 
         For example, `date_album_added.last: 10h` matches albums added in the last 10 hours.
 
@@ -107,6 +107,7 @@ Silo's `progress` is a numeric ratio, not this boolean in-progress flag.
     | `commonsense_rating` | Uses Plex's Common Sense Media age rating to match<br>Range: `1` - `18` | Movies, Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
     | `episode_year` | Episode's year<br> Minimum: `0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
     | `episode_plays` | Episode's plays<br>Minimum: `0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
+    | `watched_episode_count` | Watched episode count<br>Minimum: `0`<br>Show-level searches only (season and episode searches are not supported) | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
     | `episode_critic_rating` | critic rating<br>Range: `0.0` - `10.0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
     | `episode_audience_rating` | audience rating<br>Range: `0.0` - `10.0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |
     | `episode_user_rating` | user rating<br>Range: `0.0` - `10.0` | Shows | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search support docs") |

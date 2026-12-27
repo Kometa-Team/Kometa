@@ -5257,6 +5257,8 @@ class CollectionBuilder:
                     error = f"{self.Type} Error: {method} attribute '{final_attr}' does not work for music libraries"
                 elif not self.library.is_music and final_attr in plex.music_searches:
                     error = f"{self.Type} Error: {method} attribute '{final_attr}' only works for music libraries"
+                elif attr == "watched_episode_count" and sort_type != "show":
+                    error = f"{self.Type} Error: {method} attribute '{final_attr}' only works for show level searches"
                 elif _data is not False and _data != 0 and not _data:
                     error = f"{self.Type} Error: {method} attribute '{final_attr}' is blank"
                 else:
@@ -5543,7 +5545,7 @@ class CollectionBuilder:
             return valid_list
         elif attribute in date_attributes and modifier in [".before", ".after"]:
             try:
-                return util.validate_date(datetime.now() if data == "today" else data, return_as="%Y-%m-%d")
+                return util.validate_date(util.resolve_relative_date(data), return_as="%Y-%m-%d")
             except Failed as e:
                 raise Failed(f"{self.Type} Error: {final}: {e}")
         elif attribute in date_attributes and modifier in ["", ".not", ".last", ".notlast"]:
