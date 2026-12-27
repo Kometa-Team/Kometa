@@ -1,5 +1,7 @@
+import filecmp
 import os
 import re
+import shutil
 from datetime import datetime
 
 from num2words import num2words
@@ -195,6 +197,28 @@ class Overlays:
                 extensions_by_ratingkey.setdefault(stem, set()).add(ext)
         return extensions_by_ratingkey
 
+    def _back_up_asset(self, item, location):
+        """Keep a copy of an asset poster as the item's original-poster backup.
+
+        On a server without labels the backup is the only thing that marks an item as having overlays.
+        """
+        key = str(item.ratingKey)
+        # The backup scan only recognizes these three extensions; Pillow reads the image by content.
+        ext = os.path.splitext(location)[1].lower()
+        ext = ext if ext in (".png", ".webp") else ".jpg"
+        target = os.path.join(self.library.overlay_backup, f"{key}{ext}")
+        existing = self._overlay_backup_extensions.get(key, set())
+        try:
+            if ext not in existing or not filecmp.cmp(location, target, shallow=False):
+                temporary = f"{target}.refresh"
+                shutil.copyfile(location, temporary)
+                os.replace(temporary, target)
+            for old_ext in existing - {ext}:
+                os.remove(os.path.join(self.library.overlay_backup, f"{key}{old_ext}"))
+        except OSError as e:
+            raise Failed(f"  Overlay Error: Could not back up the asset poster: {e}") from e
+        self._overlay_backup_extensions[key] = {ext}
+
     def _prefetch_mdblist(self, key_to_overlays, properties):
         items = []
         for item, over_names in key_to_overlays.values():
@@ -371,8 +395,11 @@ class Overlays:
                     if poster:
                         if image_compare and str(poster.compare) != str(image_compare):
                             changed_image = True
-                        for ext in self._overlay_backup_extensions.pop(str(item.ratingKey), set()):
-                            os.remove(os.path.join(self.library.overlay_backup, f"{item.ratingKey}{ext}"))
+                        if uses_labels:
+                            for ext in self._overlay_backup_extensions.pop(str(item.ratingKey), set()):
+                                os.remove(os.path.join(self.library.overlay_backup, f"{item.ratingKey}{ext}"))
+                        else:
+                            self._back_up_asset(item, poster.location)
                     elif has_overlay:
                         existing_exts = self._overlay_backup_extensions.get(str(item.ratingKey), set())
                         if ".png" in existing_exts:
@@ -703,6 +730,9 @@ class Overlays:
             items = [item for item in self.library.get_all(builder_level=libtype) if any(str(tag.tag).casefold() == str(label).casefold() for tag in self.library.item_labels(item)) or str(item.ratingKey) in backups]
         else:
             items = self.library.search(label=label, libtype=libtype)
+        # get_all() returns the whole library, so without this a scoped run would strip overlays from every item outside its scope.
+        if getattr(self.library, "has_schedule_scope", False) is True:
+            items = [item for item in items if self.library.is_scheduled_item(item)]
         if ignore:
             items = [item for item in items if item.ratingKey not in ignore]
         return [item for item in items if item.ratingKey in target_keys] if target_keys else items

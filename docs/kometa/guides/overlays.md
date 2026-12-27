@@ -22,7 +22,7 @@ Kometa chooses overlays and draws them the same way on every server. The differe
 | :--- | :--- | :--- | :--- |
 | **How Kometa knows an item has overlays** | `Overlay` label | `Overlay` tag, or an original-poster backup | Original-poster backup only |
 | **You change the poster on the server** | Not noticed until you remove the `Overlay` label | Noticed on the next overlay run | Noticed on the next overlay run |
-| **The original-poster backup is lost** | Looks for a poster without overlays on Plex, then on TMDb | Uses the server's current poster, which may already have overlays | Treats the item as new and uses the current poster, which may already have overlays |
+| **The original-poster backup is lost** | Looks for a poster without overlays on Plex, then on TMDb | Uses a poster the server offers, then one from TMDb | Treats the item as new and uses the current poster, which may already have overlays |
 | **Kometa can recognize its own overlaid image** | Yes | Yes, if the server returns the image unmodified | No, Silo removes the marker |
 
 Noticing a changed poster requires Kometa's [cache](../../config/settings.md#cache), which is on by default.
@@ -49,19 +49,9 @@ You can limit *which items* a run looks at with a [library schedule mode](../../
 python kometa.py --run --overlays-only --mode diff
 ```
 
-| Mode | Plex | Jellyfin, Emby, and Silo |
-| :--- | :--- | :--- |
-| `full` | Whole library | Whole library |
-| `diff` | Only the items in scope | Only the items in scope, up to 500 |
-| `added(...)`, `items(...)`, `index(...)` | Only the items in scope | **Don't use with overlays** |
+This works on every server. In a limited run, Kometa adds, updates, and removes overlays only on the items in scope. For shows, that includes their seasons and episodes.
 
-For shows, the scope includes their seasons and episodes, and the limit of 500 counts all of them. If nothing is in scope, Kometa skips overlays in `diff` mode on every server, and in the other limited modes on Plex.
-
-???+ danger "Limited modes can remove overlays on Jellyfin, Emby, and Silo"
-
-    On these servers, an overlay run in `added(...)`, `items(...)`, or `index(...)` mode applies overlays to the items in scope and **removes them from every other item in the library**. A `diff` run with more than 500 items in scope does the same.
-
-    Use `full` or `diff` for overlays on these servers. If overlays were removed this way, a `full` run puts them back.
+On Jellyfin, Emby, and Silo, `diff` notices new shows and new seasons, but not new episodes in a season it has already seen.
 
 Overlays outside the scope aren't updated, so a ribbon such as "IMDb Top 250" can stay on a movie that has left the list. Schedule a regular `full` run to correct these. See [What a limited run changes](scheduling.md#what-a-limited-run-changes).
 
@@ -83,7 +73,7 @@ flowchart TD
     more -->|No| done([Overlay run ends])
 ```
 
-In a [limited run](#limiting-a-run-to-some-items), Kometa does this only for the items in scope, apart from the removals described in the warning above.
+In a [limited run](#limiting-a-run-to-some-items), Kometa does this only for the items in scope.
 
 ### Step 1: work out which overlays each item gets
 
@@ -150,7 +140,7 @@ Kometa finds every item that has overlays, using the label, tag, or backup liste
 
 1. The poster in your [asset directory](assets.md)
 2. The original-poster backup
-3. A poster from the server (on Plex, then from TMDb)
+3. A poster that the server offers, or one from TMDb
 
 After the upload succeeds, Kometa removes the label or tag and deletes the backup. If the upload fails, it keeps them and tries again on the next run.
 
@@ -158,7 +148,7 @@ After the upload succeeds, Kometa removes the label or tag and deletes the backu
 
 Overlays must be drawn on a poster that doesn't already have any. This is where the servers differ most, so there are two flowcharts.
 
-A poster in your asset directory always comes first, on every server. Kometa then doesn't need a backup, and deletes any it had for that item.
+A poster in your asset directory always comes first, on every server. Kometa then deletes any backup it had for that item. On Silo, where the backup is what marks the item, it saves a copy of the asset as the backup instead.
 
 #### Plex
 
@@ -188,8 +178,11 @@ While the item has the label and a backup, Kometa doesn't check whether its post
 flowchart TD
     start([Item gets overlays]) --> asset{"Is there a poster in<br/>the asset directory?"}
     asset -->|Yes| useasset(["Use the asset"])
-    asset -->|No| backup{"Is there an<br/>original-poster backup?"}
-    backup -->|No| current["Download the server's<br/>current poster"]
+    asset -->|No| marked{"Is the item marked<br/>as having overlays?"}
+    marked -->|No| current["Download the server's<br/>current poster"]
+    marked -->|Yes| backup{"Is there an<br/>original-poster backup?"}
+    backup -->|"No (Jellyfin and Emby)"| search["Look for a poster the server<br/>offers, then on TMDb"]
+    search --> check
     backup -->|Yes| changed{"Has the server's poster changed<br/>since Kometa uploaded its own?"}
     changed -->|No| usebackup(["Use the backup"])
     changed -->|Yes| current
@@ -253,10 +246,6 @@ The cache is what lets Kometa skip unchanged items. Without it, every item is re
 ???+ warning "Avoid unnecessary uploads"
 
     Plex keeps every image uploaded to it, so repeatedly reapplying overlays takes up more and more disk space. Leave `reapply_overlays` off, and see [ImageMaid](../scripts/imagemaid.md) for cleaning up old images.
-
-???+ note "Asset posters on Silo"
-
-    Items that use a poster from the asset directory have no backup, and on Silo nothing else marks them. Kometa therefore redraws and uploads them on every overlay run, and can't find them when their overlays should be removed.
 
 ## Check the log
 
@@ -357,10 +346,6 @@ Deleting `overlay_files` from the library isn't enough, because Kometa then skip
 
 ### Start again from new posters
 
-On Plex, [`reset_overlays`](../../config/libraries.md#reset-overlays) replaces the backups with new posters from Plex or TMDb.
+[`reset_overlays`](../../config/libraries.md#reset-overlays) replaces the backups with new posters and draws the overlays on those. Set it to `tmdb` to use TMDb's posters, or to `plex` to use the ones your own server offers, whether that's Plex, Jellyfin, Emby, or Silo.
 
-???+ danger "Don't use `reset_overlays` on Jellyfin, Emby, or Silo"
-
-    On these servers, it downloads the item's current poster, whichever source you choose. That poster usually has overlays already. On Silo, Kometa then saves it as the original and draws the overlays a second time.
-
-    Use the `poster` option of the [`mass_metadata_update` operation](../../config/operations.md) instead. It sets a new poster, and the next overlay run uses that as the original. Remove the option after one run, or every run will reset the posters and redraw the overlays.
+Remove the setting after one run, or every run will reset the posters and redraw the overlays.

@@ -1580,8 +1580,11 @@ def test_silo_poster_selection_preserves_existing_backup():
     library = _library(SiloClient(_server(), session=FakeSession([])))
     item = SiloItem({"content_id": "movie-tmdb-152", "title": "Example", "poster_url": "https://example.com/poster.jpg"}, library)
     assert item.posterUrl == item.thumb == "https://example.com/poster.jpg"
-    assert library.item_posters(item) == item.posterUrl
     assert library.item_posters(item, providers=[]) is None
+    # The current poster may have overlays, so it's never offered as an original.
+    library.get_server_image = lambda _: None
+    with pytest.raises(Failed, match="No poster without overlays"):
+        library.item_posters(item)
 
 
 @pytest.mark.parametrize("missing_rating", [False, True])

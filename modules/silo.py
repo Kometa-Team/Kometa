@@ -1186,9 +1186,10 @@ class Silo(Library):
                 cache.update_overlay_poster(item.ratingKey, f"{table}_overlays", identity, compare)
                 return None
             return poster if previous != identity else None
-        poster = self.find_poster_url(item)
+        # Silo strips the marker that would show whether the current poster has overlays, so never offer that poster.
+        poster = self._original_poster_url(item, providers)
         if not poster:
-            raise Failed("Silo Error: No poster found to restore")
+            raise Failed("Silo Error: No poster without overlays found on Silo or TMDb")
         return poster
 
     def bulk_reload(self, items, force=False):
@@ -1778,7 +1779,8 @@ class Silo(Library):
             if data not in ("movie", "show", "item", "season", "episode") or data in ("season", "episode") and not self.is_show:
                 raise BuilderValidationError(f"Silo Error: Local builder library_all level {data} is not supported for this library")
             if target_keys is not None:
-                items = self.get_all(builder_level=data if data in ("season", "episode") else None, target_keys=target_keys)
+                # Target keys can mix shows, seasons and episodes, and get_all() fetches them regardless of level.
+                items = [item for item in self.get_all(target_keys=target_keys) if data == "item" or item.type == data]
             else:
                 items = self.get_all(builder_level=data) if data in ("season", "episode") else self.get_all()
         elif method == "library_pilots":

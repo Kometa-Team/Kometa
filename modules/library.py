@@ -18,7 +18,7 @@ from modules.meta import MetadataFile, OverlayFile
 from modules.operations import Operations
 from modules.poster import ImageData
 from modules.rating_operations import SILO_OPERATIONS
-from modules.schedule_mode import parse_added_duration
+from modules.schedule_mode import cached_item_key, parse_added_duration
 from modules.util import Failed, NotScheduled, PlexImageUploadError
 
 # Above this many rating keys a diff run's overlays gather library-wide instead:
@@ -807,6 +807,46 @@ class Library(ABC):
     def item_posters(self, item, providers=None):
         pass
 
+    def _original_poster_url(self, item, providers=None):
+        """Return a poster without overlays for a Jellyfin, Emby or Silo item, or None.
+
+        ``plex`` means the item's own server, as it does for image operations. The item's current poster is never
+        returned, because it is usually the one Kometa put overlays on.
+        """
+        for provider in ["plex", "tmdb"] if providers is None else providers:
+            url = None
+            try:
+                if provider == "plex":
+                    choice = self.get_server_image(item)
+                    url = choice.get("original_url") if isinstance(choice, dict) else choice
+                elif provider == "tmdb":
+                    url = self._tmdb_poster_url(item)
+            except Failed as e:
+                logger.trace(e)
+            if url and str(url).startswith(("http://", "https://")):
+                return url
+        return None
+
+    def _tmdb_poster_url(self, item):
+        if item.type == "movie":
+            tmdb_id = item.tmdb_id or self.movie_rating_key_map.get(item.ratingKey)
+            return self.config.TMDb.get_movie(tmdb_id).poster_url if tmdb_id else None
+        show = item.show() if item.type in ("season", "episode") else item
+        tmdb_id = show.tmdb_id
+        if not tmdb_id:
+            tvdb_id = show.tvdb_id or self.show_rating_key_map.get(show.ratingKey)
+            tmdb_id = self.config.Convert.tvdb_to_tmdb(tvdb_id) if tvdb_id else None
+        if not tmdb_id:
+            return None
+        if item.type == "season":
+            return self.config.TMDb.get_season(tmdb_id, item.seasonNumber).poster_url
+        if item.type == "episode":
+            return self.config.TMDb.get_episode(tmdb_id, item.seasonNumber, item.episodeNumber).still_url
+        return self.config.TMDb.get_show(tmdb_id).poster_url
+
+    def get_server_image(self, item, image_type="poster"):
+        return None
+
     @abstractmethod
     def get_all(self, builder_level=None, load=False, ignore_schedule_scope=False, target_keys=None) -> list: ...
 
@@ -914,6 +954,7 @@ class Library(ABC):
         if self.schedule_mode == "diff":
             if not getattr(self, "is_show", False):
                 return {item.ratingKey for item in items if item.ratingKey not in self.scheduled_cached_keys}
+            server_type = getattr(getattr(self, "server", None), "type_name", "plex")
             changed_shows = set()
             cached_updates = self.config.Cache.query_xml_updated_at(self.xml_library_id) if self.xml_library_id else {}
             for index, show in enumerate(items, 1):
@@ -924,7 +965,7 @@ class Library(ABC):
                     parent_key = str(show.ratingKey)
                     self.xml_updates.append((parent_key, season_key, updated_at))
                     if cached_updates.get((parent_key, season_key)) != updated_at:
-                        changed_shows.add(int(show.ratingKey))
+                        changed_shows.add(cached_item_key(show.ratingKey, server_type))
             return changed_shows
         if self.schedule_mode.lower().startswith("added(") and self.schedule_mode.endswith(")"):
             try:
@@ -937,9 +978,10 @@ class Library(ABC):
                 raise Failed(f"Config Error: schedule mode {self.schedule_mode} invalid; added duration is too large") from error
             scheduled_keys = {item.ratingKey for item in items if getattr(item, "addedAt", None) and (item.addedAt.replace(tzinfo=timezone.utc) if item.addedAt.tzinfo is None else item.addedAt.astimezone(timezone.utc)) >= cutoff}
             if getattr(self, "is_show", False):
+                server_type = getattr(getattr(self, "server", None), "type_name", "plex")
                 for episode in self.get_items_added_since("episode", cutoff):
                     if getattr(episode, "grandparentRatingKey", None) is not None:
-                        scheduled_keys.add(int(episode.grandparentRatingKey))
+                        scheduled_keys.add(cached_item_key(episode.grandparentRatingKey, server_type))
             return scheduled_keys
         index_match = re.fullmatch(r"index\(([a-z])(?:-([a-z])(#)?)?\)", self.schedule_mode)
         if index_match:

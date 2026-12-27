@@ -1,0 +1,250 @@
+"""Overlay runs on servers other than Plex: scoped runs, asset posters and clean originals."""
+
+import os
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from PIL import Image
+
+import modules.builder  # noqa: F401 — pre-import to break circular deps
+import modules.library as library_module
+from modules import cache as cache_module
+from modules import overlays as overlays_module
+from modules.cache import Cache
+from modules.mediabrowser import MediaBrowserClient, MediaBrowserItem
+from modules.overlays import Overlays
+from modules.silo import SiloClient, SiloItem
+from modules.util import Failed
+from tests import test_mediabrowser, test_silo
+from tests.conftest import FakeLogger, FakeResponse
+
+KINDS = ["jellyfin", "emby", "silo"]
+SHOW_ID = "f27caa37e5142225cceded48f6553502"
+
+
+def _library(kind, session=None):
+    if kind == "silo":
+        return test_silo._library(SiloClient(test_silo._server(), session=session or test_silo.FakeSession([])))
+    return test_mediabrowser._library(MediaBrowserClient(test_mediabrowser._server(kind)), kind=kind)
+
+
+def _item(library, kind, identity, item_type="movie", show=None, **data):
+    if kind == "silo":
+        return SiloItem({"content_id": identity, "title": identity, "type": {"show": "series"}.get(item_type, item_type), "series_id": show, "season_number": 1, "episode_number": 1, **data}, library)
+    native = {"movie": "Movie", "show": "Series", "season": "Season", "episode": "Episode"}[item_type]
+    index = {"IndexNumber": 1, "ParentIndexNumber": 1} if item_type in ("season", "episode") else {}
+    return MediaBrowserItem({"Id": identity, "Name": identity, "Type": native, "SeriesId": show, **index, **data}, library)
+
+
+@pytest.fixture(autouse=True)
+def logger(monkeypatch):
+    fake = FakeLogger()
+    for module in (library_module, overlays_module, cache_module):
+        monkeypatch.setattr(module, "logger", fake)
+    return fake
+
+
+def _engine(library, cache=None, backups=None):
+    engine = Overlays.__new__(Overlays)
+    engine.library = library
+    engine.cache = cache
+    engine._overlay_backup_extensions = backups or {}
+    return engine
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("mode", ["diff", "added(1)", "items(tmdb:1)", "index(a)"])
+def test_scoped_run_only_removes_overlays_from_items_in_scope(kind, mode):
+    library = _library(kind)
+    items = [_item(library, kind, name) for name in ("in-scope", "other", "another")]
+    library.get_all = lambda **kwargs: items
+    library.schedule_mode = mode
+    library.scheduled_item_keys = {"in-scope"}
+    engine = _engine(library, backups={item.ratingKey: {".png"} for item in items})
+    # No target keys: how these servers run every mode but diff, and diff above the target limit.
+    assert engine.get_overlay_items() == [items[0]]
+    assert engine.get_overlay_items(ignore=["in-scope"]) == []
+    library.schedule_mode = "full"
+    assert engine.get_overlay_items() == items
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_seasons_and_episodes_follow_their_show_into_scope(kind):
+    library = _library(kind)
+    library.scheduled_item_keys = {SHOW_ID}
+    for item_type in ("season", "episode"):
+        assert library.is_scheduled_item(_item(library, kind, "child", item_type, show=SHOW_ID))
+        assert not library.is_scheduled_item(_item(library, kind, "child", item_type, show="another-show"))
+        assert not library.is_scheduled_item(_item(library, kind, "child", item_type))
+    assert _item(library, kind, "movie").parentRatingKey is None
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("show_id", [SHOW_ID, "558"])
+def test_show_scopes_keep_native_ids(kind, show_id):
+    library = _library(kind)
+    library.is_show = True
+    now = datetime.now(timezone.utc)
+    show = _item(library, kind, show_id, "show", **{"added_at" if kind == "silo" else "DateCreated": (now - timedelta(days=30)).isoformat()})
+    library.xml_library_id = None
+    library.xml_updates = []
+    library.cached_item_subitems = lambda item, method: [_item(library, kind, "season", "season", show=show_id)]
+    library.schedule_mode = "diff"
+    assert library._schedule_item_keys([show]) == {show_id}
+    library.get_items_added_since = lambda level, cutoff: [_item(library, kind, "episode", "episode", show=show_id)]
+    library.schedule_mode = "added(1)"
+    assert library._schedule_item_keys([show]) == {show_id}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("level", ["show", "season", "episode"])
+def test_targeted_overlays_match_only_their_own_level(kind, level):
+    library = _library(kind)
+    library.is_show, library.is_movie = True, False
+    items = {name: _item(library, kind, name, name, show=SHOW_ID) for name in ("show", "season", "episode")}
+    library.fetch_item = items.__getitem__
+    assert library.get_rating_keys("library_all", level, target_keys=set(items)) == [(level, "ratingKey")]
+
+
+def _silo_run(tmp_path, session):
+    library = _library("silo", session)
+    cache = Cache(str(tmp_path / "config.yml"), 30)
+    library.config.Cache = cache
+    library.image_table_name = cache.get_image_table_name("Originals")
+    library.session = session
+    library.overlay_backup = str(tmp_path / "backup")
+    library.overlay_folder = str(tmp_path)
+    library.remove_overlays = library.reapply_overlays = library.assets_for_all = library.is_music = False
+    library.reset_overlays = None
+    library.asset_directory = library.collection_asset_directory = []
+    library.asset_folders = library.create_asset_folders = False
+    library.asset_depth = library.plex_bulk_edit_batch_size = 0
+    library.overlay_artwork_filetype = "png"
+    library.overlay_artwork_quality = None
+    item = SiloItem({"content_id": "one", "type": "movie", "title": "One"}, library)
+    library.get_all = lambda **kwargs: [item]
+    definition = SimpleNamespace(name="blur(2)", mapping_name="Blur", variables=[], updated=False, image=None, get_overlay_compare=lambda: "hash")
+    engine = _engine(library, cache)
+    engine.compile_overlays = lambda target_keys=None: ({item.ratingKey: (item, ["Blur"])}, {"Blur": definition})
+    return engine, library, item
+
+
+def _uploads(session):
+    return [call for call in session.calls if call["method"] == "POST"]
+
+
+@pytest.mark.parametrize("extension,backup", [("png", "one.png"), ("jpeg", "one.jpg")])
+def test_silo_asset_poster_is_uploaded_once_and_can_be_removed(tmp_path, logger, extension, backup):
+    session = test_silo.FakeSession([])
+    engine, library, item = _silo_run(tmp_path, session)
+    asset = tmp_path / f"asset.{extension}"
+    Image.new("RGB", (10, 15), "green").save(asset)
+    compare = ["first"]
+    library.find_item_assets = lambda _: (SimpleNamespace(location=str(asset), compare=compare[0]), None, None, None, None, "One")
+
+    def run():
+        session.responses[:] = [FakeResponse({"poster_url": "https://example.com/a.png"}), FakeResponse({"image_url": "https://example.com/a.png"})]
+        engine.run_overlays()
+
+    run()
+    run()
+    assert len(_uploads(session)) == 1
+    assert os.listdir(library.overlay_backup) == [backup]
+    assert (tmp_path / "backup" / backup).read_bytes() == asset.read_bytes()
+
+    Image.new("RGB", (10, 15), "red").save(asset)
+    compare[0] = "second"
+    run()
+    assert len(_uploads(session)) == 2
+    assert (tmp_path / "backup" / backup).read_bytes() == asset.read_bytes()
+
+    library.remove_overlays = True
+    session.responses[:] = [FakeResponse({"image_url": "https://example.com/restored.png"})]
+    engine.run_overlays()
+    assert len(_uploads(session)) == 3
+    assert _uploads(session)[-1]["files"]["image"][1] == asset.read_bytes()
+    assert os.listdir(library.overlay_backup) == []
+    assert logger.error_messages == []
+    engine.cache.connection.close()
+
+
+def test_silo_reset_overlays_never_downloads_the_current_poster(tmp_path, logger):
+    session = test_silo.FakeSession([])
+    engine, library, item = _silo_run(tmp_path, session)
+    downloads = []
+
+    def download(title, url, path, **kwargs):
+        downloads.append(url)
+        path += ".png"
+        Image.new("RGB", (10, 15), "red").save(path)
+        return SimpleNamespace(location=path)
+
+    library.config.Requests = SimpleNamespace(download_image=download)
+    library.config.TMDb = SimpleNamespace(get_movie=lambda tmdb_id: SimpleNamespace(poster_url=f"https://image.tmdb.org/{tmdb_id}.png"))
+    library.movie_rating_key_map = {"one": 603}
+    for reset, current in [(None, "https://example.com/original.png"), (["tmdb"], "https://example.com/overlaid.png")]:
+        library.reset_overlays = reset
+        session.responses[:] = [FakeResponse({"poster_url": current}), FakeResponse({"image_url": "https://example.com/overlaid.png"})]
+        engine.run_overlays()
+    assert downloads == ["https://example.com/original.png", "https://image.tmdb.org/603.png"]
+    assert logger.error_messages == []
+    engine.cache.connection.close()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_original_poster_uses_the_requested_source(kind):
+    library = _library(kind)
+    library.config.TMDb = MagicMock()
+    library.config.TMDb.get_movie.return_value.poster_url = "https://image.tmdb.org/movie.png"
+    item = _item(library, kind, "one", **({"tmdb_id": 603} if kind == "silo" else {"ProviderIds": {"Tmdb": "603"}}))
+    native = "https://provider.example/poster.png"
+    library.get_server_image = lambda _: {"original_url": native} if kind == "silo" else native
+    assert library.item_posters(item, providers=["plex"]) == native
+    assert library.item_posters(item, providers=["tmdb"]) == "https://image.tmdb.org/movie.png"
+    assert library.item_posters(item) == native
+    library.get_server_image = MagicMock(side_effect=Failed("unavailable"))
+    assert library.item_posters(item) == "https://image.tmdb.org/movie.png"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_season_and_episode_originals_use_the_shows_tmdb_id(kind):
+    library = _library(kind)
+    library.config.TMDb = MagicMock()
+    library.config.TMDb.get_season.return_value.poster_url = "https://image.tmdb.org/season.png"
+    library.config.TMDb.get_episode.return_value.still_url = "https://image.tmdb.org/still.png"
+    library.config.Convert = SimpleNamespace(tvdb_to_tmdb=lambda tvdb_id: {81189: 1396}[tvdb_id])
+    library.show_rating_key_map = {SHOW_ID: 81189}
+    library.fetch_item = lambda key: _item(library, kind, key, "show")
+    assert library.item_posters(_item(library, kind, "s", "season", show=SHOW_ID), providers=["tmdb"]).endswith("season.png")
+    assert library.item_posters(_item(library, kind, "e", "episode", show=SHOW_ID), providers=["tmdb"]).endswith("still.png")
+    library.config.TMDb.get_season.assert_called_once_with(1396, 1)
+    library.config.TMDb.get_episode.assert_called_once_with(1396, 1, 1)
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+@pytest.mark.parametrize("overlaid", [False, True])
+def test_current_poster_is_an_original_only_without_the_overlay_marker(tmp_path, kind, overlaid):
+    library = _library(kind)
+    library.overlay_backup = str(tmp_path)
+    library.session = library.client.session
+    library.get_server_image = lambda _: None
+
+    def download(title, url, path, **kwargs):
+        exif = Image.Exif()
+        if overlaid:
+            exif[0x04BC] = "overlay"
+        path += ".png"
+        Image.new("RGB", (10, 15)).save(path, exif=exif)
+        return SimpleNamespace(location=path)
+
+    library.config.Requests = SimpleNamespace(download_image=download)
+    item = _item(library, kind, "one", ImageTags={"Primary": "tag"})
+    library.config.TMDb = None
+    if overlaid:
+        with pytest.raises(Failed, match="No poster without overlays"):
+            library.item_posters(item)
+    else:
+        assert library.item_posters(item) == library.find_poster_url(item)
+    assert os.listdir(tmp_path) == []

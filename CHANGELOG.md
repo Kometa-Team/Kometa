@@ -63,6 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Overlay runs in the `added(...)`, `items(...)` and `index(...)` schedule modes no longer remove overlays from every item outside the scope on Jellyfin, Emby and Silo. The same happened in `diff` runs with more than 500 items in scope. Run once in `full` mode to restore overlays that were removed.
+- Limited schedule modes now work with show libraries on Jellyfin, Emby and Silo. Seasons and episodes of a show in scope were left out, shows with recently added episodes weren't selected by `added(...)`, `diff` failed or selected nothing because of the servers' text IDs, and season and episode overlays in `diff` runs now match only their own level.
+- Silo items with a poster in the asset directory are no longer uploaded again on every overlay run, and their overlays can now be removed. Kometa keeps a copy of the asset as the item's original-poster backup, which is how it recognizes overlaid items on Silo.
+- `reset_overlays` on Jellyfin, Emby and Silo now uses a poster offered by the server (`plex`) or TMDb (`tmdb`). Before, it downloaded the item's current poster, which usually already had overlays, and on Silo drew them a second time. Removing overlays when the original-poster backup is missing uses the same sources.
 - `mdb_commonsense` no longer uses MDBList's estimated age for items read from the cache that have no real Common Sense rating. Cached and fresh MDBList data now give the same result, including for rows already cached. (#4047)
 
 - Fix native builder schema coverage, playlist search and watchlist dispatch, deprecated alias collisions and template precedence, pilot overlays with mixed targets, and stale native episode state and missing Silo sort dates. Preserve Silo validation errors for invalid sort options.

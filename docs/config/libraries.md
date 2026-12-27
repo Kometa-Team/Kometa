@@ -441,7 +441,9 @@ The available attributes for each library are as follows:
 
     Kometa will fetch a new "base" image from the desired source, and will use that as the new Original Poster upon which to apply overlays as part of the run.
 
-    The result of setting `reset_overlays` is that your Plex library will have Overlays applied based upon the new images taken from the source specified.
+    The result of setting `reset_overlays` is that your library will have Overlays applied based upon the new images taken from the source specified.
+
+    `plex` means the library's own media server, so on Jellyfin, Emby, and Silo it uses a poster offered by that server. The item's current poster is not used if it may already have overlays.
 
     ???+ warning "Proceed with Caution"
 

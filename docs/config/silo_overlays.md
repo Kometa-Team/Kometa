@@ -24,7 +24,7 @@ Season overlays discover seasons through each show's season list and load season
 
     The `assets_for_all` operation uploads local artwork without requiring Silo labels. Movie assets use the media file directory name, matching Plex asset naming, and fall back to the title when no file path is available. Posters with local overlay backups are preserved for the overlay run; other supported artwork can still update. Full item details are loaded with progress and reused within the run.
 
-    Local backups also protect posters during `assets_for_all` and poster operations using `ignore_overlays`: an item with a backup is treated as overlaid even though Silo has no label. Keep the backup until overlays have been removed successfully.
+    Local backups also protect posters during `assets_for_all` and poster operations using `ignore_overlays`: an item with a backup is treated as overlaid even though Silo has no label. Items whose original comes from an asset directory have a backup too: a copy of the asset. Keep the backup until overlays have been removed successfully.
 
 ## Native rating overlays
 
@@ -69,13 +69,13 @@ When an item stops matching an overlay, the overlay run restores its poster. To 
 
 Commenting out `overlay_files` alone does not request removal.
 
-Restoration prefers a matching local poster asset, then the original-poster backup, then an available server poster. After a successful restoration, Kometa removes the backup and saved overlay state. A failed upload leaves the backup in place.
+Restoration prefers a matching local poster asset, then the original-poster backup, then a poster offered by Silo or TMDb. After a successful restoration, Kometa removes the backup and saved overlay state. A failed upload leaves the backup in place.
 
 ??? info "How later runs find overlaid items"
 
     On later overlay runs, Kometa scans the original-poster directory to find items with overlays, including shows, seasons, and episodes. The cache records what was applied; the backup file supplies the presence marker and original image. Plex legacy overlay-label cleanup does not run on Silo.
 
-    When an item no longer matches an overlay, the overlay run restores its poster. Setting `remove_overlays: true` requests removal for all locally tracked items in that library. Restoration prefers a matching local poster asset, then the original-poster backup, then an available server poster. After a successful restoration, Kometa deletes the backup and the item's saved overlay state. A failed poster upload leaves the backup in place. Commenting out `overlay_files` alone does not request removal; use `remove_overlays: true` and run the overlay stage.
+    When an item no longer matches an overlay, the overlay run restores its poster. Setting `remove_overlays: true` requests removal for all locally tracked items in that library. Restoration prefers a matching local poster asset, then the original-poster backup, then a poster offered by Silo or TMDb. After a successful restoration, Kometa deletes the backup and the item's saved overlay state. A failed poster upload leaves the backup in place. Commenting out `overlay_files` alone does not request removal; use `remove_overlays: true` and run the overlay stage.
 
 ## Preserving tracking when moving Kometa
 
