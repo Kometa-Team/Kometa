@@ -3027,6 +3027,12 @@ class ConfigFile:
                     self.service_locks[key] = lock
         return lock
 
+    def forget_lists(self):
+        """Make the next use of a TMDb or IMDb list load it again. New dicts instead of clear(), so a load still running in a background thread can't leave its outdated result behind."""
+        if self.TMDb:
+            self.TMDb.loaded_lists = {}
+        self.IMDb.loaded_lists = {}
+
     def thread_map(self, items, fn):
         """Run fn(item) for each item, in parallel on self.thread_pool if threading is enabled, sequentially otherwise. Returns results in input order; raises the first exception in input order once every item has finished."""
         if self.thread_pool is None:

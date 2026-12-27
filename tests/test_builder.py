@@ -215,7 +215,7 @@ def test_list_export_rejects_invalid_options(data):
 def test_list_export_syncs_empty_builder_results(source, monkeypatch):
     logs = FakeLogger()
     monkeypatch.setattr(builder_module, "logger", logs)
-    config = SimpleNamespace(MDBList=MagicMock(), FlickList=MagicMock(), WeTrakr=MagicMock(), TMDb=MagicMock(), Floppy=MagicMock(), Convert=MagicMock())
+    config = SimpleNamespace(MDBList=MagicMock(), FlickList=MagicMock(), WeTrakr=MagicMock(), TMDb=MagicMock(), Floppy=MagicMock(), Convert=MagicMock(), forget_lists=MagicMock())
     builder = make_builder(config=config, list_export={"source": source, "name": "My List", "mode": "sync"}, found_items=[])
 
     builder.export_list()
@@ -235,7 +235,7 @@ def test_list_export_uses_builder_results_instead_of_existing_collection_items(m
     found.ratingKey = 101
     stale = movie_type()
     stale.ratingKey = 202
-    config = SimpleNamespace(MDBList=MagicMock())
+    config = SimpleNamespace(MDBList=MagicMock(), forget_lists=MagicMock())
     library = SimpleNamespace(movie_rating_key_map={101: 550, 202: 660})
     builder = make_builder(config=config, libraries=[library], found_items=[found], items=[stale], list_export={"source": "mdblist", "name": "My List", "mode": "sync"})
 
