@@ -228,7 +228,7 @@ Use one value; multiple dates are not supported.
 |:---------|:--------|:------|
 | No modifier | In the last X days | Number of days, such as `30` |
 | `.not` | Not in the last X days | Number of days |
-| `.before`, `.after` | Before / after a date | `MM/DD/YYYY` or `today` |
+| `.before`, `.after` | Before / after a date | `MM/DD/YYYY`, `today`, or `today-N` for N days ago |
 | `.regex` | Matches the date against a regular expression | Regex string |
 
 <span id="date-filter-attributes"></span>
