@@ -11,7 +11,7 @@ import os
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import MagicMock
-from xml.etree.ElementTree import Element, SubElement
+from xml.etree.ElementTree import Element, ParseError, SubElement  # nosec B405
 
 import pytest
 from plexapi.audio import Album, Artist, Track
@@ -24,7 +24,7 @@ import modules.builder  # noqa: F401 — pre-import to break circular deps
 from modules.plex import MusicMatcher, Plex, TracedPlexServer
 from modules.util import Failed
 from tests.conftest import FakeLogger
-from tests.factories import FakePlexMetadata, make_plex, make_plex_item
+from tests.factories import FakePlexMetadata, make_builder, make_plex, make_plex_item
 
 # ═══════════════════════════════════════════════════════════════════════
 # Helpers
@@ -733,6 +733,173 @@ class TestFetchItem:
 
         with pytest.raises(util.Failed, match="not found"):
             plex.fetch_item(999)
+
+
+class FakeItemServer(TracedPlexServer):
+    """Answers /library/metadata/<keys> like Plex does, for one or more keys, and records the path of every request.
+
+    ``items`` maps a rating key to the attributes of the item; ``labels`` in it becomes Label tags.
+    """
+
+    def __init__(self, items):
+        self._server = self
+        self.items = items
+        self.requests = []
+
+    def query(self, key, method=None, headers=None, params=None, timeout=None, **kwargs):
+        self.requests.append(key)
+        found = [int(k) for k in key.split("?")[0].rsplit("/", 1)[1].split(",") if int(k) in self.items]
+        if not found:
+            raise NotFound(f"(404) not_found; {key}")
+        # Plex names only the library of the first item here, also when the others belong to another one.
+        container = Element("MediaContainer", size=str(len(found)), librarySectionID=self.items[found[0]].get("librarySectionID", "1"))
+        for rating_key in found:
+            attributes = {"type": "episode", "title": f"Episode {rating_key}", "librarySectionID": "1", **self.items[rating_key]}
+            labels = attributes.pop("labels", [])
+            suffix = "/children" if attributes["type"] in ("show", "season") else ""
+            element = SubElement(container, "Directory" if suffix or attributes["type"] == "collection" else "Video", ratingKey=str(rating_key), key=f"/library/metadata/{rating_key}{suffix}", **attributes)
+            for label in labels:
+                SubElement(element, "Label", tag=label)
+        return container
+
+
+class TestItemsNotLoadedYet:
+    """Seasons, episodes, albums and tracks are not in the library listing, so a builder has to load them by rating key."""
+
+    @staticmethod
+    def _library(items, **attrs):
+        plex = make_plex(is_movie=False, is_show=True, PlexServer=FakeItemServer(items), **attrs)
+        return plex, plex.PlexServer
+
+    @staticmethod
+    def _run_builder(monkeypatch, plex, ids, **attrs):
+        logger = FakeLogger()
+        monkeypatch.setattr(modules.builder, "logger", logger)
+        builder = make_builder(library=plex, libraries=[plex], builder_level="episode", **attrs)
+        builder.filter_and_save_items([(rating_key, "ratingKey") for rating_key in ids])
+        return builder, logger
+
+    def test_one_request_loads_an_item_completely(self):
+        plex, server = self._library({7: {"labels": ["Kids"]}})
+
+        item = plex.fetch_item(7)
+
+        assert [label.tag for label in item.labels] == ["Kids"]
+        # PlexAPI requests an item again when an empty field is read, unless that is switched off.
+        assert item.audienceRating is None and item.writers == []
+        assert plex.fetch_item("7") is item
+        assert server.requests == ["/library/metadata/7"]
+
+        server.items[7] = {"labels": ["Kids", "New"]}
+        plex.reload(item, force=True)
+        assert [label.tag for label in item.labels] == ["Kids", "New"]
+        assert server.requests == ["/library/metadata/7"] * 2
+
+    def test_partly_loaded_item_is_still_reloaded(self):
+        plex, server = self._library({7: {"labels": ["Kids"]}})
+        listed = server.fetchItem(7)
+        plex.cached_items[7] = (listed, False)
+        server.requests.clear()
+
+        assert plex.fetch_item(7) is listed
+        assert plex.cached_items[7] == (listed, True)
+        assert server.requests == ["/library/metadata/7"]
+
+    def test_loaded_item_drops_its_old_filter_values(self, monkeypatch):
+        old = {(1, "labels"): ["old"], (2, "labels"): ["old"], (9, "labels"): ["other"]}
+        plex, _ = self._library({1: {}, 2: {}, 3: {}}, filter_attr_cache=dict(old))
+        self._run_builder(monkeypatch, plex, [1, 3])
+        plex.fetch_item(2)
+
+        assert plex.filter_attr_cache == {(9, "labels"): ["other"]}
+
+    def test_builder_loads_new_items_in_batches_and_only_once(self, monkeypatch):
+        keys = list(range(250, 0, -1))
+        plex, server = self._library({key: {} for key in keys})
+
+        builder, _ = self._run_builder(monkeypatch, plex, [*keys, 250, 1])
+        self._run_builder(monkeypatch, plex, keys)
+
+        assert [item.ratingKey for item in builder.found_items] == keys
+        assert server.requests == ["/library/metadata/" + ",".join(map(str, chunk)) for chunk in (keys[:100], keys[100:200], keys[200:])]
+
+    def test_batch_leaves_the_same_items_as_loading_them_one_by_one(self, monkeypatch):
+        items = {1: {"labels": ["A"]}, 2: {"librarySectionID": "2", "labels": ["B"], "summary": "Text"}, 3: {"type": "show", "childCount": "2"}, 4: {"type": "season"}}
+        plex, server = self._library(items)
+
+        def kept(item):
+            values = {name: value for name, value in vars(item).items() if name not in ("_data", "_parent", "labels")}
+            return values, [label.tag for label in item.labels]
+
+        self._run_builder(monkeypatch, plex, items)
+        loaded = {key: kept(item) for key, (item, is_full) in plex.cached_items.items() if is_full}
+
+        assert loaded == {key: kept(plex.item_reload(server.fetchItem(key))) for key in items}
+
+    def test_item_that_is_gone_fails_alone(self, monkeypatch):
+        plex, _ = self._library({1: {}, 3: {}})
+
+        builder, logger = self._run_builder(monkeypatch, plex, [1, 2, 3])
+
+        assert [item.ratingKey for item in builder.found_items] == [1, 3]
+        assert [str(message) for message in logger.error_messages] == ["Plex Error: Item 2 not found"]
+
+    def test_item_without_a_rating_key_does_not_stop_the_others(self, monkeypatch):
+        plex, server = self._library({1: {}, 3: {}})
+        answer = server.query
+
+        def query(key, **kwargs):
+            container = answer(key, **kwargs)
+            if "," in key:
+                container.insert(1, Element("Video", type="episode", key="/library/metadata/2", title="Episode 2"))
+            return container
+
+        monkeypatch.setattr(server, "query", query)
+        builder, logger = self._run_builder(monkeypatch, plex, [1, 2, 3])
+
+        assert [item.ratingKey for item in builder.found_items] == [1, 3]
+        assert [str(message) for message in logger.error_messages] == ["Plex Error: Item 2 not found"]
+
+    def test_key_of_a_collection_is_refused(self, monkeypatch):
+        plex, _ = self._library({1: {}, 2: {"type": "collection"}})
+
+        builder, logger = self._run_builder(monkeypatch, plex, [1, 2])
+
+        assert [item.ratingKey for item in builder.found_items] == [1]
+        assert [str(message) for message in logger.error_messages] == ["Plex Error: Item 2 not found"]
+        assert 2 not in plex.cached_items
+
+    @pytest.mark.parametrize("error", [BadRequest("(500) internal_server_error"), ReadTimeout("slow"), ConnectionError("reset"), ParseError("cut off"), None], ids=["500", "timeout", "reset", "cut off", "empty answer"])
+    def test_failed_batch_falls_back_to_single_requests(self, monkeypatch, error):
+        plex, server = self._library({key: {} for key in range(1, 151)})
+        answer = server.query
+
+        def query(key, **kwargs):
+            if "," in key:
+                server.requests.append(key)
+                if error is None:
+                    return None
+                raise error
+            return answer(key, **kwargs)
+
+        monkeypatch.setattr(server, "query", query)
+        builder, logger = self._run_builder(monkeypatch, plex, range(1, 151))
+
+        assert [item.ratingKey for item in builder.found_items] == list(range(1, 151))
+        assert logger.error_messages == []
+        # One failure is enough to stop asking for batches, so a slow server does not have to time out for each of them.
+        assert len([path for path in server.requests if "," in path]) == 1
+        assert len(server.requests) == 151
+
+    def test_ignored_and_known_items_are_not_requested(self, monkeypatch):
+        plex, server = self._library({key: {} for key in range(1, 5)}, movie_map={}, show_map={555: [2]}, imdb_map={})
+        plex.fetch_item(1)
+        server.requests.clear()
+
+        builder, _ = self._run_builder(monkeypatch, plex, [1, 2, 3, 4], ignore_ids=[555])
+
+        assert [item.ratingKey for item in builder.found_items] == [1, 3, 4]
+        assert server.requests == ["/library/metadata/3,4"]
 
 
 # ═══════════════════════════════════════════════════════════════════════

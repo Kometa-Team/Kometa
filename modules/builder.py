@@ -4906,6 +4906,10 @@ class CollectionBuilder:
             logger.debug(f"{total_ids} IDs Found")
             logger.trace(f"IDs: {ids}")
             logger.debug("")
+            prefetch_items = getattr(getattr(self, "library", None), "prefetch_items", None)
+            if callable(prefetch_items):
+                unscheduled = self.library.unscheduled_item_keys if scoped else ()
+                prefetch_items([int(rk) for rk, id_type in ids if id_type == "ratingKey" and str(rk).isdecimal() and int(rk) not in unscheduled and not self._rating_key_is_ignored(rk)])
             for i, input_data in enumerate(ids, 1):
                 try:
                     input_id, id_type = input_data

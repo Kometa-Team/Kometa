@@ -184,10 +184,11 @@ def scoped_plex(monkeypatch):
     def query(path, *args, **kwargs):
         requests.append(urlparse(path).path)
         key, *children = urlparse(path).path.removeprefix("/library/metadata/").split("/")
-        if key == "203":
+        keys = [int(k) for k in key.split(",") if k != "203"]
+        if not keys:
             raise NotFound(f"(404) not_found; {path}")
         container = ElementTree.Element("MediaContainer")
-        container.extend([element(child) for child in LIBRARY_XML if element(child).get("grandparentRatingKey") == key] if children else [element(int(key))])
+        container.extend([element(child) for child in LIBRARY_XML if element(child).get("grandparentRatingKey") == key] if children else [element(k) for k in keys])
         return container
 
     server.query = query
@@ -224,8 +225,8 @@ def _found(builder):
 
 
 def _loaded(library):
-    """Rating keys of the items that were requested one by one."""
-    return {int(path.rsplit("/", 1)[1]) for path in library.requests if path.count("/") == 3}
+    """Rating keys of the items that were requested, one by one or in a batch."""
+    return {int(key) for path in library.requests if path.count("/") == 3 for key in path.rsplit("/", 1)[1].split(",")}
 
 
 @pytest.mark.parametrize(

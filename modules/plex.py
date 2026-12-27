@@ -1145,10 +1145,37 @@ class Plex(Library):
         try:
             current = self.fetchItem(key)
             if isinstance(current, (Movie, Show, Season, Episode, Artist, Album, Track)):
+                self._cache_loaded_items([current])
                 return self.reload(current)
         except (BadRequest, NotFound) as e:
             logger.trace(e)
         raise Failed(f"Plex Error: Item {item} not found")
+
+    def prefetch_items(self, rating_keys):
+        """Load the items that are not cached yet with up to 100 per request, so fetch_item() finds them. Whatever is missing afterwards is left to fetch_item()."""
+        keys = [key for key in dict.fromkeys(rating_keys) if key not in self.cached_items]
+        for i in range(0, len(keys), 100):
+            path = f"/library/metadata/{','.join(str(key) for key in keys[i : i + 100])}"
+            try:
+                with timings.tag_context("fetch_item_batch"):
+                    # Not PlexServer.fetchItems(), which gives every item the library of the first one.
+                    items = self.PlexServer.findItems(self.PlexServer.query(path), initpath=path)
+                self._cache_loaded_items([item for item in items if isinstance(item, (Movie, Show, Season, Episode, Artist, Album, Track))])
+            except Exception as e:
+                logger.trace(f"Plex batch failed, loading the items one by one: {e}")
+                return
+
+    def _cache_loaded_items(self, items):
+        """Cache items just read from /library/metadata as fully loaded, because reload() would send the same request again."""
+        loaded = set()
+        for item in items:
+            if item.ratingKey not in self.cached_items:
+                item._initpath = f"/library/metadata/{item.ratingKey}"
+                item._autoReload = False
+                self.cached_items[item.ratingKey] = (item, True)
+                loaded.add(item.ratingKey)
+        for key in [k for k in self.filter_attr_cache if k[0] in loaded]:
+            del self.filter_attr_cache[key]
 
     @PLEX_RETRY
     def fetchItem(self, data):
