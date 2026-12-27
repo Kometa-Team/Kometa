@@ -53,11 +53,14 @@ class FakeSession:
     def request(self, method, url, **kwargs):
         path = url.removeprefix(API)
         self.calls.append(SimpleNamespace(method=method, url=url, path=path, **kwargs))
-        if (method, path) not in self.routes:
+        if (method, path) in self.routes:
+            reply = self.routes[(method, path)]
+            if callable(reply):
+                reply = reply(kwargs)
+        elif (method, "*") in self.routes:
+            reply = self.routes[(method, "*")](path, kwargs)
+        else:
             raise AssertionError(f"unexpected request: {method} {path}")
-        reply = self.routes[(method, path)]
-        if callable(reply):
-            reply = reply(kwargs)
         return reply if isinstance(reply, FakeResponse) else FakeResponse(reply)
 
     def sent(self, method, path):
@@ -79,27 +82,52 @@ class FakeAddsCache:
 class FakeLidarrServer:
     """Stateful fake Lidarr modeling post-add ArtistScannedHandler -> AlbumMonitoredService refresh."""
 
-    def __init__(self, discographies, lookups=None, refresh_on_add=False, refresh_before_existing_post=False, fail_post_albums=()):
+    def __init__(self, discographies, lookups=None, refresh_on_add=False, refresh_before_existing_post=False, fail_post_albums=(), refresh_on_artist_get_count=None):
         self.discographies = discographies
         self.lookups = lookups or {}
         self.refresh_on_add = refresh_on_add
         self.refresh_before_existing_post = refresh_before_existing_post
         self.fail_post_albums = set(fail_post_albums)
+        self.refresh_on_artist_get_count = refresh_on_artist_get_count
         self.artists = []
         self.albums = {}
         self.pending_albums_to_monitor = {}
+        self.artist_get_counts = {}
         self.next_artist_id = 10
         self.next_album_id = 100
 
     def routes(self):
         return make_routes() | {
-            ("GET", "/artist"): lambda _kwargs: [dict(item) for item in self.artists],
+            ("GET", "/artist"): lambda _kwargs: [self._serialize_artist(item) for item in self.artists],
+            ("GET", "*"): self._get_dynamic,
             ("GET", "/album"): self._get_albums,
             ("GET", "/album/lookup"): self._album_lookup,
             ("POST", "/album"): self._post_album,
             ("PUT", "/album/monitor"): self._put_album_monitor,
             ("POST", "/command"): {"id": 99},
         }
+
+    @staticmethod
+    def _serialize_artist(artist_obj):
+        copy = dict(artist_obj)
+        if isinstance(copy.get("addOptions"), dict):
+            copy["addOptions"] = dict(copy["addOptions"])
+        return copy
+
+    def _get_dynamic(self, path, _kwargs):
+        if path.startswith("/artist/"):
+            artist_id = int(path.removeprefix("/artist/"))
+            return self._get_artist(artist_id)
+        raise AssertionError(f"unexpected request: GET {path}")
+
+    def _get_artist(self, artist_id):
+        self.artist_get_counts[artist_id] = self.artist_get_counts.get(artist_id, 0) + 1
+        if self.refresh_on_artist_get_count is not None and artist_id in self.pending_albums_to_monitor and self.artist_get_counts[artist_id] >= self.refresh_on_artist_get_count:
+            self.run_refresh(artist_id)
+        artist_obj = next((a for a in self.artists if a["id"] == artist_id), None)
+        if artist_obj is None:
+            return FakeResponse(status_code=404)
+        return self._serialize_artist(artist_obj)
 
     def _album_lookup(self, kwargs):
         term = kwargs["params"]["term"].removeprefix("lidarr:")
@@ -128,13 +156,15 @@ class FakeLidarrServer:
         if existing is None:
             artist_id = self.next_artist_id
             self.next_artist_id += 1
+            add_options = dict(artist_payload.get("addOptions") or {})
             created_artist = {k: v for k, v in artist_payload.items() if k != "addOptions"}
             created_artist["id"] = artist_id
+            if add_options:
+                created_artist["addOptions"] = add_options
             self.artists.append(created_artist)
             self.albums[artist_id] = []
-            add_options = artist_payload.get("addOptions") or {}
             self.pending_albums_to_monitor[artist_id] = list(add_options.get("albumsToMonitor", []))
-            created_album = self._insert_album(artist_id, album_mbid, payload.get("title", ""), bool(payload.get("monitored", True)), {**created_artist, "addOptions": dict(add_options)})
+            created_album = self._insert_album(artist_id, album_mbid, payload.get("title", ""), bool(payload.get("monitored", True)), self._serialize_artist(created_artist))
             if self.refresh_on_add:
                 self.run_refresh(artist_id)
             return created_album
@@ -144,7 +174,7 @@ class FakeLidarrServer:
             self.run_refresh(artist_id)
         if any(item["foreignAlbumId"] == album_mbid for item in self.albums[artist_id]):
             return FakeResponse(status_code=400)
-        return self._insert_album(artist_id, album_mbid, payload.get("title", ""), bool(payload.get("monitored", True)), existing)
+        return self._insert_album(artist_id, album_mbid, payload.get("title", ""), bool(payload.get("monitored", True)), self._serialize_artist(existing))
 
     def _insert_album(self, artist_id, album_mbid, title, monitored, artist_obj):
         album_id = self.next_album_id
@@ -178,6 +208,7 @@ class FakeLidarrServer:
             allowed = {mbid.lower() for mbid in self.pending_albums_to_monitor.pop(artist_id)}
             for item in self.albums[artist_id]:
                 item["monitored"] = item["foreignAlbumId"].lower() in allowed
+        artist_obj.pop("addOptions", None)
 
     def run_all_refreshes(self):
         for artist_id in list(self.pending_albums_to_monitor):
@@ -993,6 +1024,122 @@ class TestAddAlbums:
             "Added Album to Lidarr | Artist A - Album A",
             "Already Monitored in Lidarr | Artist A - Album A",
         ]
+
+    @pytest.mark.parametrize("search", [False, True])
+    def test_cross_collection_add_albums_waits_for_post_add_refresh_without_re_polling(self, logger, search):
+        cache = FakeAddsCache()
+        discographies = [(ARTIST_A, "Artist A", [(ALBUM_A, "Album A"), (ALBUM_B, "Album B"), (OTHER_ALBUM, "Other Album"), (ALBUM_C, "Unrequested")])]
+        server = FakeLidarrServer(discographies, refresh_on_artist_get_count=2)
+        lidarr, session = make_lidarr(server.routes(), cache=cache, search=search)
+        lidarr._post_add_poll_interval = 0
+
+        assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
+        artist_id = server.artists[0]["id"]
+        assert lidarr.add_albums([ALBUM_B, OTHER_ALBUM]) == [ALBUM_B, OTHER_ALBUM]
+
+        server.run_all_refreshes()
+        assert len(session.sent("GET", f"/artist/{artist_id}")) == 2
+        assert server.monitored_by_mbid(ARTIST_A) == {ALBUM_A: True, ALBUM_B: True, OTHER_ALBUM: True, ALBUM_C: False}
+        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY), (f"album:{ALBUM_B}", LIBRARY), (f"album:{OTHER_ALBUM}", LIBRARY)]
+        expected_commands = (
+            [
+                {"name": "AlbumSearch", "albumIds": [server.album_id(ARTIST_A, ALBUM_B)]},
+                {"name": "AlbumSearch", "albumIds": [server.album_id(ARTIST_A, OTHER_ALBUM)]},
+            ]
+            if search
+            else []
+        )
+        assert [post.json for post in session.sent("POST", "/command")] == expected_commands
+        assert logger.error_messages == []
+
+    def test_cross_collection_timeout_skips_cache_and_retries_after_refresh_completes(self, logger):
+        cache = FakeAddsCache()
+        discographies = [(ARTIST_A, "Artist A", [(ALBUM_A, "Album A"), (ALBUM_B, "Album B"), (OTHER_ALBUM, "Other Album")])]
+        server = FakeLidarrServer(discographies)
+        lidarr, session = make_lidarr(server.routes(), cache=cache)
+        lidarr._post_add_wait_timeout = 0
+
+        assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
+        artist_id = server.artists[0]["id"]
+        assert lidarr.add_albums([ALBUM_B]) == []
+        assert len(logger.error_messages) == 1
+        assert "Lidarr Album Error" in logger.error_messages[0]
+        assert "post-add refresh is still pending" in logger.error_messages[0]
+        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY)]
+
+        server.run_all_refreshes()
+        assert server.monitored_by_mbid(ARTIST_A) == {ALBUM_A: True, ALBUM_B: False, OTHER_ALBUM: False}
+
+        assert lidarr.add_albums([ALBUM_B]) == [ALBUM_B]
+        assert len(session.sent("GET", f"/artist/{artist_id}")) == 1
+        assert server.monitored_by_mbid(ARTIST_A) == {ALBUM_A: True, ALBUM_B: True, OTHER_ALBUM: False}
+        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY), (f"album:{ALBUM_B}", LIBRARY)]
+
+    def test_existing_artist_with_external_pending_add_options_waits_for_clear(self, logger):
+        cache = FakeAddsCache()
+        pending = artist(ARTIST_A, 5, "Artist A", monitored=True, monitorNewItems="none", addOptions={"monitor": "none", "albumsToMonitor": []})
+        cleared = artist(ARTIST_A, 5, "Artist A", monitored=True, monitorNewItems="none")
+        polls = 0
+
+        def get_artist(_kwargs):
+            nonlocal polls
+            polls += 1
+            return dict(pending) if polls == 1 else dict(cleared)
+
+        routes = make_routes() | {
+            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A", artist_id=5)],
+            ("GET", "/artist"): [pending],
+            ("GET", "/artist/5"): get_artist,
+            ("GET", "/album"): [{"id": 51, "foreignAlbumId": ALBUM_A, "monitored": False}],
+            ("PUT", "/album/monitor"): None,
+        }
+        lidarr, session = make_lidarr(routes, cache=cache)
+        lidarr._post_add_poll_interval = 0
+
+        assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
+        assert [(call.method, call.path) for call in session.calls] == [
+            ("GET", "/album/lookup"),
+            ("GET", "/artist"),
+            ("GET", "/artist/5"),
+            ("GET", "/artist/5"),
+            ("GET", "/album"),
+            ("PUT", "/album/monitor"),
+        ]
+        assert [put.json for put in session.sent("PUT", "/album/monitor")] == [{"albumIds": [51], "monitored": True}]
+        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY)]
+        assert logger.error_messages == []
+
+    @pytest.mark.parametrize(
+        "add_options",
+        [
+            {"albumsToMonitor": [ALBUM_A], "searchForMissingAlbums": False},
+            {"monitor": "unknown", "albumsToMonitor": []},
+        ],
+    )
+    def test_existing_artist_fallback_post_album_strips_add_options(self, add_options):
+        existing = artist(
+            ARTIST_A,
+            5,
+            "Artist A",
+            qualityProfileId=1,
+            metadataProfileId=7,
+            rootFolderPath="/music",
+            monitored=True,
+            monitorNewItems="all",
+            addOptions=add_options,
+        )
+        routes = make_routes() | {
+            ("GET", "/album/lookup"): [self.lookup_album(ALBUM_A, "Album A", artist_id=5)],
+            ("GET", "/artist"): [existing],
+            ("GET", "/album"): [],
+            ("POST", "/album"): {"id": 51, "artistId": 5, "foreignAlbumId": ALBUM_A, "artist": {"id": 5, "foreignArtistId": ARTIST_A, "artistName": "Artist A"}},
+        }
+        lidarr, session = make_lidarr(routes)
+
+        assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
+        [post] = session.sent("POST", "/album")
+        assert "addOptions" not in post.json["artist"]
+        assert "addOptions" in existing
 
     def test_cached_album_is_skipped_unless_ignore_cache_is_set(self, logger):
         routes = make_routes() | {
