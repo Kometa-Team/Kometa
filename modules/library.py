@@ -817,8 +817,7 @@ class Library(ABC):
             url = None
             try:
                 if provider == "plex":
-                    choice = self.get_server_image(item)
-                    url = choice.get("original_url") if isinstance(choice, dict) else choice
+                    url = self._server_image_url(self.get_server_image(item))
                 elif provider == "tmdb":
                     url = self._tmdb_poster_url(item)
             except Failed as e:
@@ -826,6 +825,10 @@ class Library(ABC):
             if url and str(url).startswith(("http://", "https://")):
                 return url
         return None
+
+    def _server_image_url(self, choice):
+        """Return the address a ``get_server_image`` result can be downloaded from."""
+        return choice
 
     def _tmdb_poster_url(self, item):
         if item.type == "movie":
@@ -935,6 +938,7 @@ class Library(ABC):
                         tvdb_id = self.config.Convert.tmdb_to_tvdb(int(item_id))
                         if tvdb_id:
                             identifiers.add(("tvdb", str(tvdb_id)))
+            server_type = getattr(getattr(self, "server", None), "type_name", "plex")
             selected = set()
             for item in items:
                 if ("plex", str(item.ratingKey)) in identifiers:
@@ -944,10 +948,17 @@ class Library(ABC):
                     continue
                 # Resolve IDs before the scoped library mapping is built, including
                 # legacy Plex agents and runs with the persistent cache disabled.
-                media_type, main_ids, imdb_ids = self.config.Convert.get_id(item, self)
-                provider = "tmdb" if media_type == "movie" else "tvdb"
-                item_ids = {(provider, str(item_id)) for item_id in main_ids or []}
-                item_ids.update(("imdb", str(item_id).lower()) for item_id in imdb_ids or [])
+                if server_type == "plex":
+                    media_type, main_ids, imdb_ids = self.config.Convert.get_id(item, self)
+                    provider = "tmdb" if media_type == "movie" else "tvdb"
+                    item_ids = {(provider, str(item_id)) for item_id in main_ids or []}
+                    item_ids.update(("imdb", str(item_id).lower()) for item_id in imdb_ids or [])
+                else:
+                    # Jellyfin, Emby and Silo items carry their own provider IDs; Convert only understands Plex agents.
+                    tmdb_id, tvdb_id, imdb_id = self.get_ids(item)
+                    item_ids = {("tmdb", str(tmdb_id)), ("imdb", str(imdb_id).lower())}
+                    if getattr(self, "is_show", False):
+                        item_ids.add(("tvdb", str(tvdb_id)))
                 if identifiers.intersection(item_ids):
                     selected.add(item.ratingKey)
             return selected

@@ -211,6 +211,28 @@ def test_reset_overlays_leaves_asset_posters_alone(tmp_path, logger):
 
 
 @pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("mode", ["items(tvdb:81189)", "items(tmdb:1396)", "items(imdb:tt0903747)", "items(tvdb:1|imdb:tt0903747)"])
+def test_items_scope_uses_the_ids_native_items_carry(kind, mode):
+    library = _library(kind)
+    library.is_show, library.is_movie = True, False
+    library.config.Convert = SimpleNamespace(tmdb_to_tvdb=lambda _: None)
+    ids = [("one", 1396, 81189, "tt0903747"), ("two", 1399, 121361, "tt0944947")]
+    shows = [_item(library, kind, key, "show", **({"tmdb_id": tmdb, "tvdb_id": tvdb, "imdb_id": imdb} if kind == "silo" else {"ProviderIds": {"Tmdb": str(tmdb), "Tvdb": str(tvdb), "Imdb": imdb}})) for key, tmdb, tvdb, imdb in ids]
+    library.schedule_mode = mode
+    assert library._schedule_item_keys(shows) == {"one"}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_items_scope_ignores_missing_ids_and_movie_tvdb_ids(kind):
+    library = _library(kind)
+    library._item_detail = lambda *_args, **_kwargs: {}
+    movies = [_item(library, kind, "one", **({"tmdb_id": 603, "tvdb_id": 7} if kind == "silo" else {"ProviderIds": {"Tmdb": "603", "Tvdb": "7"}})), _item(library, kind, "none")]
+    for mode, expected in (("items(tmdb:603)", {"one"}), ("items(tvdb:7)", set())):
+        library.schedule_mode = mode
+        assert library._schedule_item_keys(movies) == expected
+
+
+@pytest.mark.parametrize("kind", KINDS)
 def test_original_poster_uses_the_requested_source(kind):
     library = _library(kind)
     library.config.TMDb = MagicMock()
@@ -223,6 +245,25 @@ def test_original_poster_uses_the_requested_source(kind):
     assert library.item_posters(item) == native
     library.get_server_image = MagicMock(side_effect=Failed("unavailable"))
     assert library.item_posters(item) == "https://image.tmdb.org/movie.png"
+
+
+@pytest.mark.parametrize(
+    "original_url, url, expected",
+    [
+        ("tmdb://poster/abc.jpg", "https://image.tmdb.org/t/p/w300/abc.jpg", "https://image.tmdb.org/t/p/original/abc.jpg"),
+        ("tvdb://banners/v4/series/1/posters/abc.jpg", "https://artworks.thetvdb.com/banners/v4/series/1/posters/abc_t.jpg", "https://artworks.thetvdb.com/banners/v4/series/1/posters/abc.jpg"),
+        ("https://provider.example/poster.png", "https://provider.example/preview.png", "https://provider.example/poster.png"),
+        ("file:///media/poster.png", "/api/v2/artwork/poster.webp?sig=1", f"{test_silo._server().url.rstrip('/')}/api/v2/artwork/poster.webp?sig=1"),
+    ],
+)
+def test_silo_image_references_become_downloadable_addresses(original_url, url, expected):
+    # Reference formats as returned by a live Silo server.
+    choices = [
+        {"type": "poster", "original_url": "upload://sha256:overlaid", "url": "/api/v2/artwork/local.webp", "provider_id": "local"},
+        {"type": "poster", "original_url": original_url, "url": url},
+    ]
+    library = _library("silo", test_silo.FakeSession([FakeResponse({"items": choices})]))
+    assert library.item_posters(_item(library, "silo", "one"), providers=["plex"]) == expected
 
 
 @pytest.mark.parametrize("kind", KINDS)
