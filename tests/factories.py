@@ -48,6 +48,8 @@ def make_builder(**attrs) -> CollectionBuilder:
         "name": "Test Collection",
         "builders": [],
         "items": [],
+        "unchanged_obj": None,
+        "_remove_item_map": {},
         "mdb_list_arr_ids": None,
         "item_details": {},
         "asset_directory": None,
