@@ -195,6 +195,10 @@ class ImageNotFound(Failed):
     """The image URL returned HTTP 404."""
 
 
+class PosterHasOverlay(Failed):
+    """A downloaded poster already carries Kometa's overlay marker, so it can't be used as an original."""
+
+
 class NoValueFound(Failed):
     pass
 

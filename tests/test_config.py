@@ -558,20 +558,23 @@ def test_items_schedule_config_selection(tmp_path, monkeypatch, attrs, expected_
     assert captured["schedule_mode"] == expected_mode
 
 
+@pytest.mark.parametrize("attribute", ["reset_overlays", "replace_overlaid_posters"])
 @pytest.mark.parametrize("value, expected", [("server", ["plex"]), ("plex", ["plex"]), ("tmdb", ["tmdb"]), ("[server, plex, tmdb]", ["plex", "tmdb"]), ("jellyfin", None)])
-def test_reset_overlays_server_is_an_alias_of_plex(tmp_path, monkeypatch, value, expected):
+def test_overlay_poster_sources_accept_server_as_an_alias_of_plex(tmp_path, monkeypatch, attribute, value, expected):
     captured = {}
     original_plex = config_module.Plex
 
     def capture_plex(*args, **kwargs):
         for argument in args:
-            if isinstance(argument, dict) and "reset_overlays" in argument:
+            if isinstance(argument, dict) and attribute in argument:
                 captured.update(argument)
         return original_plex(*args, **kwargs)
 
     monkeypatch.setattr(config_module, "Plex", capture_plex)
-    make_config(tmp_path, config_yaml=BASE_CONFIG.replace("    collection_files: []", f"    collection_files: []\n    reset_overlays: {value}"))
-    assert captured["reset_overlays"] == expected
+    make_config(tmp_path, config_yaml=BASE_CONFIG.replace("    collection_files: []", f"    collection_files: []\n    {attribute}: {value}"))
+    assert captured[attribute] == expected
+    other = ({"reset_overlays", "replace_overlaid_posters"} - {attribute}).pop()
+    assert captured[other] is None
 
 
 class TestConfigDiscovery:

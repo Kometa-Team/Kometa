@@ -164,7 +164,9 @@ flowchart TD
     backup -->|No| search["Look for a poster without overlays<br/>on Plex, then on TMDb"]
     current --> check{"Did Kometa already<br/>put overlays on it?"}
     search --> check
-    check -->|Yes| error(["Log an error<br/>and skip the item"])
+    check -->|Yes| replace{"Does replace_overlaid_posters<br/>find a clean poster?"}
+    replace -->|"No, or not set"| error(["Log an error<br/>and skip the item"])
+    replace -->|Yes| save
     check -->|No| save["Save it as the backup"]
     save --> usebackup
 ```
@@ -187,7 +189,9 @@ flowchart TD
     changed -->|No| usebackup(["Use the backup"])
     changed -->|Yes| current
     current --> check{"Does the image carry<br/>Kometa's overlay marker?"}
-    check -->|"Yes (Jellyfin and Emby)"| error(["Log an error<br/>and skip the item"])
+    check -->|"Yes (Jellyfin and Emby)"| replace{"Does replace_overlaid_posters<br/>find a clean poster?"}
+    replace -->|"No, or not set"| error(["Log an error<br/>and skip the item"])
+    replace -->|Yes| save
     check -->|No| save["Save it as the backup"]
     save --> usebackup
 ```
@@ -274,12 +278,22 @@ On Jellyfin, Emby, and Silo, the overlay may also depend on something that the s
 ### This item's poster already has an Overlay
 
 ```
-| Overlay Error: This item's poster already has an Overlay. There is no Kometa setting to change; manual attention required.
+| Overlay Error: This item's poster already has an Overlay. Choose a poster without overlays for it, or set the library attribute 'replace_overlaid_posters' to 'server' or 'tmdb'.
 ```
 
 The poster Kometa downloaded as the clean one already has Kometa's overlays on it. On Plex, this is often a season with no poster of its own, because Plex supplies the show's poster instead.
 
-Choose a poster without overlays for that item on your server, then run Kometa again.
+To have Kometa fix this itself, set [`replace_overlaid_posters`](../../config/libraries.md#replace-overlaid-posters) on the library. It gets a new poster from TMDb (`tmdb`) or your media server (`server`), only for items with this problem:
+
+```yaml
+libraries:
+  TV Shows:
+    replace_overlaid_posters: tmdb
+```
+
+Or choose a poster without overlays for that item on your server, then run Kometa again.
+
+If the setting is on and you still see this error, the source had no poster without overlays for that item.
 
 ### No poster found
 

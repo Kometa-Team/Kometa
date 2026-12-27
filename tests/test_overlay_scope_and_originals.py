@@ -16,8 +16,8 @@ from modules.cache import Cache
 from modules.mediabrowser import MediaBrowserClient, MediaBrowserItem
 from modules.overlays import Overlays
 from modules.silo import SiloClient, SiloItem
-from modules.util import Failed
-from tests import test_mediabrowser, test_silo
+from modules.util import Failed, PosterHasOverlay
+from tests import test_mediabrowser, test_plex, test_silo
 from tests.conftest import FakeLogger, FakeResponse
 
 KINDS = ["jellyfin", "emby", "silo"]
@@ -306,3 +306,72 @@ def test_current_poster_is_an_original_only_without_the_overlay_marker(tmp_path,
     else:
         assert library.item_posters(item) == library.find_poster_url(item)
     assert os.listdir(tmp_path) == []
+
+
+def _overlaid_library(kind, tmp_path, sources, marked):
+    """A library whose downloads carry the overlay marker for every URL in ``marked``."""
+    library = _library(kind) if kind != "plex" else test_plex.make_plex()
+    library.overlay_backup = str(tmp_path)
+    library.replace_overlaid_posters = sources
+    library.session = None
+
+    def download(title, url, path, **kwargs):
+        exif = Image.Exif()
+        if url in marked:
+            exif[0x04BC] = "overlay"
+        path += ".png"
+        Image.new("RGB", (10, 15), "red" if url == "tmdb" else "blue").save(path, exif=exif)
+        return SimpleNamespace(location=path)
+
+    library.config.Requests = SimpleNamespace(download_image=download)
+    offered = {"plex": "server", "tmdb": "tmdb"}
+    library.item_posters = MagicMock(side_effect=lambda item, providers: offered[providers[0]])
+    engine = Overlays.__new__(Overlays)
+    engine.library = library
+    return engine, library
+
+
+@pytest.mark.parametrize("kind", ["plex", "jellyfin", "emby"])
+@pytest.mark.parametrize("sources, marked, used", [(["tmdb"], {"current"}, "tmdb"), (["plex"], {"current"}, "server"), (["plex", "tmdb"], {"current", "server"}, "tmdb")])
+def test_replace_overlaid_posters_gets_a_clean_original(tmp_path, logger, kind, sources, marked, used):
+    engine, library = _overlaid_library(kind, tmp_path, sources, marked)
+    path = engine._save_original(SimpleNamespace(ratingKey="1"), "current")
+    assert path == str(tmp_path / "1.png")
+    with Image.open(path) as image:
+        assert image.getpixel((0, 0)) == ((255, 0, 0) if used == "tmdb" else (0, 0, 255))
+        assert 0x04BC not in image.getexif()
+
+
+@pytest.mark.parametrize("sources, marked", [(None, {"current"}), (["plex"], {"current", "server"})])
+def test_overlaid_poster_without_a_replacement_is_an_error_and_keeps_the_backup(tmp_path, logger, sources, marked):
+    engine, library = _overlaid_library("plex", tmp_path, sources, marked)
+    Image.new("RGB", (10, 15), "green").save(tmp_path / "1.png")
+    before = (tmp_path / "1.png").read_bytes()
+    with pytest.raises(PosterHasOverlay, match="already has an Overlay"):
+        engine._save_original(SimpleNamespace(ratingKey="1"), "current")
+    assert library.item_posters.call_count == len(sources or [])
+    assert (tmp_path / "1.png").read_bytes() == before
+    assert os.listdir(tmp_path) == ["1.png"]
+
+
+def test_replace_overlaid_posters_leaves_clean_posters_and_other_failures_alone(tmp_path, logger):
+    engine, library = _overlaid_library("plex", tmp_path, ["tmdb"], set())
+    engine._save_original(SimpleNamespace(ratingKey="1"), "current")
+    library.check_image_for_overlay = MagicMock(side_effect=Failed("download failed"))
+    with pytest.raises(Failed, match="download failed"):
+        engine._save_original(SimpleNamespace(ratingKey="1"), "current")
+    library.item_posters.assert_not_called()
+
+
+@pytest.mark.parametrize("tmdb", ["https://image.tmdb.org/poster.png", None])
+def test_plex_does_not_offer_an_overlaid_upload_as_an_original(tmp_path, tmdb):
+    library = test_plex.make_plex()
+    library.overlay_backup = str(tmp_path)
+    library.check_image_for_overlay = MagicMock(side_effect=PosterHasOverlay("overlaid"))
+    library.find_poster_url = lambda _: tmdb
+    item = SimpleNamespace(posters=lambda: [SimpleNamespace(key="/library/upload?url=1", ratingKey="upload://posters/1")])
+    if tmdb:
+        assert library.item_posters(item) == tmdb
+    else:
+        with pytest.raises(Failed, match="No Poster found"):
+            library.item_posters(item)

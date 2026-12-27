@@ -11,7 +11,7 @@ from plexapi.video import Episode, Season
 
 from modules import overlay, plex, timings, util
 from modules.builder import CollectionBuilder, prefetch_gather_ids
-from modules.util import Failed, FilterFailed, NoItemsFound, NotScheduled, OverlayError
+from modules.util import Failed, FilterFailed, NoItemsFound, NotScheduled, OverlayError, PosterHasOverlay
 
 logger = util.logger
 
@@ -218,6 +218,29 @@ class Overlays:
         except OSError as e:
             raise Failed(f"  Overlay Error: Could not back up the asset poster: {e}") from e
         self._overlay_backup_extensions[key] = {ext}
+
+    def _save_original(self, item, url):
+        """Download an item's clean poster as its backup.
+
+        If the poster already has overlays, try the ``replace_overlaid_posters`` sources in order.
+        """
+        path = os.path.join(self.library.overlay_backup, f"{item.ratingKey}")
+        try:
+            return self.library.check_image_for_overlay(url, path)
+        except PosterHasOverlay:
+            sources = getattr(self.library, "replace_overlaid_posters", None)
+            if not sources:
+                raise
+        for source in sources:
+            name = "TMDb" if source == "tmdb" else getattr(getattr(self.library, "server", None), "type_label", "Plex")
+            try:
+                original = self.library.check_image_for_overlay(self.library.item_posters(item, providers=[source]), path)
+            except Failed as e:
+                logger.debug(f"  No replacement poster from {name}: {e}")
+                continue
+            logger.info(f"  Poster already had an Overlay; replaced with a poster from {name}")
+            return original
+        raise PosterHasOverlay("This item's poster already has an Overlay, and 'replace_overlaid_posters' found no poster without one. Choose a poster without overlays for it.")
 
     def _prefetch_mdblist(self, key_to_overlays, properties):
         items = []
@@ -444,7 +467,7 @@ class Overlays:
                     if new_backup:
                         try:
                             with timings.track("overlay_fetch", library=self.library.name):
-                                has_original = self.library.check_image_for_overlay(new_backup, os.path.join(self.library.overlay_backup, f"{item.ratingKey}"))
+                                has_original = self._save_original(item, new_backup)
                         except Failed as e:
                             raise Failed(f"  Overlay Error: {e}")
                     poster_compare = None
@@ -650,6 +673,7 @@ class Overlays:
         logger.debug(f"Remove Overlays: {self.library.remove_overlays}")
         logger.debug(f"Reapply Overlays: {self.library.reapply_overlays}")
         logger.debug(f"Reset Overlays: {self.library.reset_overlays}")
+        logger.debug(f"Replace Overlaid Posters: {getattr(self.library, 'replace_overlaid_posters', None)}")
         logger.debug("")
         logger.separator("Number of Items Per Overlay", space=False, border=False)
         logger.info("")

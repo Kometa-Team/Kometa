@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add the `replace_overlaid_posters` library attribute (`server`, `plex` or `tmdb`). When an item's poster already has overlays, Kometa gets a replacement from that source instead of skipping the item with `This item's poster already has an Overlay`. It has no effect on Silo, where Kometa can't detect this.
 - Accept `server` for `reset_overlays` on every media server, with `plex` kept as an alias, matching the image operations. The documentation now says that asset posters take priority over this setting, as they already did.
 - Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
 
@@ -66,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Overlay runs in the `added(...)`, `items(...)` and `index(...)` schedule modes no longer remove overlays from every item outside the scope on Jellyfin, Emby and Silo. The same happened in `diff` runs with more than 500 items in scope. Run once in `full` mode to restore overlays that were removed.
 - Limited schedule modes now work with show libraries on Jellyfin, Emby and Silo. Seasons and episodes of a show in scope were left out, shows with recently added episodes weren't selected by `added(...)`, `diff` failed or selected nothing because of the servers' text IDs, and season and episode overlays in `diff` runs now match only their own level.
+- When every poster uploaded to a Plex item already has overlays, Kometa no longer picks the last of them as the original. It now continues to TMDb, or reports that no poster was found.
 - `items(...)` now finds items by TMDb, TVDb or IMDb ID on Jellyfin, Emby and Silo. Before, it selected nothing on those servers.
 - `added(...)` no longer fails with an `Invalid structured filters` error on Silo show libraries, which skipped the whole library.
 - Silo items with a poster in the asset directory are no longer uploaded again on every overlay run, and their overlays can now be removed. Kometa keeps a copy of the asset as the item's original-poster backup, which is how it recognizes overlaid items on Silo.

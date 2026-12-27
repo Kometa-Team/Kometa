@@ -19,7 +19,7 @@ from modules.operations import Operations
 from modules.poster import ImageData
 from modules.rating_operations import SILO_OPERATIONS
 from modules.schedule_mode import cached_item_key, parse_added_duration
-from modules.util import Failed, NotScheduled, PlexImageUploadError
+from modules.util import Failed, NotScheduled, PlexImageUploadError, PosterHasOverlay
 
 # Above this many rating keys a diff run's overlays gather library-wide instead:
 # the keys travel in request URLs, and a large diff gains little from targeting.
@@ -169,6 +169,7 @@ class Library(ABC):
         self.remove_overlays = params["remove_overlays"]
         self.reapply_overlays = params["reapply_overlays"]
         self.reset_overlays = params["reset_overlays"]
+        self.replace_overlaid_posters = params.get("replace_overlaid_posters")
         self.mass_collection_mode = params["mass_collection_mode"]
         self.metadata_backup = params["metadata_backup"]
         self.unused_assets_report = params.get("unused_assets_report")
@@ -797,7 +798,7 @@ class Library(ABC):
             raise Failed(f"Cannot read poster image '{image_path}': unsupported image format or corrupt file. Check the poster source and replace this file with a valid original poster before rerunning overlays.") from e
         if 0x04BC in exif_tags and exif_tags[0x04BC] == "overlay":
             os.remove(image_path)
-            raise Failed("This item's poster already has an Overlay. There is no Kometa setting to change; manual attention required.")
+            raise PosterHasOverlay("This item's poster already has an Overlay. Choose a poster without overlays for it, or set the library attribute 'replace_overlaid_posters' to 'server' or 'tmdb'.")
         if remove:
             os.remove(image_path)
         else:

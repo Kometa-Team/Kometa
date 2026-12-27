@@ -1330,6 +1330,7 @@ class Plex(Library):
                                 self.check_image_for_overlay(image_url, os.path.join(self.overlay_backup, "temp"), remove=True)
                             except Failed as e:
                                 logger.trace(f"Plex Error: {e}")
+                                image_url = None
                                 continue
                     else:
                         image_url = poster.key
@@ -1351,6 +1352,7 @@ class Plex(Library):
                             self.check_image_for_overlay(image_url, os.path.join(self.overlay_backup, "temp"), remove=True)
                         except Failed as e:
                             logger.trace(f"Plex Error: {e}")
+                            image_url = None
                             continue
                 else:
                     image_url = poster.key

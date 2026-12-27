@@ -5082,6 +5082,15 @@
                 "plex"
               ]
             },
+            "replace_overlaid_posters": {
+              "description": "Where to get a replacement when the poster Kometa is about to use as an item's original already has Kometa's overlays on it. Only those items are affected. Without this, Kometa logs an error and skips the item.\nHas no effect on Silo, which removes the marker that Kometa looks for.",
+              "type": "string",
+              "enum": [
+                "tmdb",
+                "server",
+                "plex"
+              ]
+            },
             "run_order": {
               "type": "array",
               "uniqueItems": true,
