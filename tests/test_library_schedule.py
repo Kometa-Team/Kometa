@@ -103,6 +103,17 @@ def test_schedule_not_inverts_one_rule():
     assert util.schedule_check("test", "weekly.not(monday)", datetime(2026, 6, 16, 12, 0), 12) == ""
 
 
+@pytest.mark.parametrize("schedule", ["hourly.not(25)", "weekly.not(mnday)", "monthly.not(32)", "yearly.not(13/45)", "date.not(foo)", "range.not(foo)", "foo.not(bar)", "all[weekly.not(mnday), daily]"])
+def test_schedule_not_ignores_invalid_schedule(schedule):
+    with pytest.raises(NotScheduled):
+        util.schedule_check("test", schedule, datetime(2026, 6, 15, 12, 0), 12)
+
+
+@pytest.mark.parametrize("schedule", ["hourly.not(3)", "weekly.not(tuesday)", "monthly.not(3)", "yearly.not(12/25)", "date.not(12/25/2026)", "range.not(12/01-12/25)", "hourly.not(3|99)", "all[weekly.not(tuesday), daily]"])
+def test_schedule_not_runs_outside_valid_schedule(schedule):
+    util.schedule_check("test", schedule, datetime(2026, 6, 15, 12, 0), 12)
+
+
 def test_schedule_modes_select_expected_items(monkeypatch):
     now = datetime(2026, 6, 15, 12, 0, tzinfo=timezone.utc)
     library = SimpleNamespace(scheduled_cached_keys={2}, is_show=False)
