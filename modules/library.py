@@ -845,8 +845,11 @@ class Library(ABC):
         if item.type == "season":
             return self.config.TMDb.get_season(tmdb_id, item.seasonNumber).poster_url
         if item.type == "episode":
-            return self.config.TMDb.get_episode(tmdb_id, item.seasonNumber, item.episodeNumber).still_url
+            return self.get_tmdb_episode(item, tmdb_id).still_url
         return self.config.TMDb.get_show(tmdb_id).poster_url
+
+    def get_tmdb_episode(self, item, show_tmdb_id):
+        return self.config.TMDb.get_episode(show_tmdb_id, item.seasonNumber, item.episodeNumber)
 
     def get_server_image(self, item, image_type="poster"):
         return None

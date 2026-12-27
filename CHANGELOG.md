@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- TMDb overlay poster restoration on Jellyfin and Emby now uses the episode's provider ID when available, with a season/episode-number fallback, so different episode ordering does not select another episode's still.
 - Overlay runs in the `added(...)`, `items(...)` and `index(...)` schedule modes no longer remove overlays from every item outside the scope on Jellyfin, Emby and Silo. The same happened in `diff` runs with more than 500 items in scope. Run once in `full` mode to restore overlays that were removed.
 - Limited schedule modes now work with show libraries on Jellyfin, Emby and Silo. Seasons and episodes of a show in scope were left out, shows with recently added episodes weren't selected by `added(...)`, `diff` failed or selected nothing because of the servers' text IDs, and season and episode overlays in `diff` runs now match only their own level.
 - When every poster uploaded to a Plex item already has overlays, Kometa no longer picks the last of them as the original. It now continues to TMDb, or reports that no poster was found.

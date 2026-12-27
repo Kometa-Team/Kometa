@@ -282,6 +282,34 @@ def test_season_and_episode_originals_use_the_shows_tmdb_id(kind):
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+@pytest.mark.parametrize("episode_id", [None, "62085"])
+@pytest.mark.parametrize("id_lookup_fails", [False, True])
+def test_episode_original_prefers_provider_id_with_positional_fallback(kind, episode_id, id_lookup_fails):
+    library = _library(kind)
+    library.config.TMDb = MagicMock()
+    library.config.TMDb.get_episode_by_id.return_value.still_url = "https://image.tmdb.org/by-id.png"
+    library.config.TMDb.get_episode.return_value.still_url = "https://image.tmdb.org/by-position.png"
+    if id_lookup_fails:
+        library.config.TMDb.get_episode_by_id.side_effect = Failed("Episode ID not found")
+    library.fetch_item = lambda key: _item(library, kind, key, "show", ProviderIds={"Tmdb": "1396"})
+    # The server's numbering can differ from TMDb's; the episode ID identifies the correct still.
+    episode = _item(library, kind, "episode", "episode", show=SHOW_ID, ProviderIds={"Tmdb": episode_id}, ParentIndexNumber=2, IndexNumber=3)
+
+    poster = library.item_posters(episode, providers=["tmdb"])
+
+    if episode_id:
+        library.config.TMDb.get_episode_by_id.assert_called_once_with(1396, int(episode_id))
+    else:
+        library.config.TMDb.get_episode_by_id.assert_not_called()
+    if episode_id and not id_lookup_fails:
+        assert poster == "https://image.tmdb.org/by-id.png"
+        library.config.TMDb.get_episode.assert_not_called()
+    else:
+        assert poster == "https://image.tmdb.org/by-position.png"
+        library.config.TMDb.get_episode.assert_called_once_with(1396, 2, 3)
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("overlaid", [False, True])
 def test_current_poster_is_an_original_only_without_the_overlay_marker(tmp_path, kind, overlaid):
     library = _library(kind)
