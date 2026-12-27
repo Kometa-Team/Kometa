@@ -245,7 +245,7 @@ mass_rating_options = {
     **SILO_SOURCES,
     **BROWSER_SOURCES,
 }
-reset_overlay_options = {"tmdb": "Reset to TMDb poster", "plex": "Reset to Plex Poster"}
+reset_overlay_options = {"tmdb": "Reset to TMDb poster", "server": "Reset to a poster offered by the library's media server", "plex": "Alias of server"}
 library_operations = {
     "assets_for_all": "bool",
     "assets_for_all_collections": "bool",
@@ -2345,7 +2345,10 @@ class ConfigFile:
                         final_list = []
                         for reset_option in reset_options:
                             if reset_option and reset_option in reset_overlay_options:
-                                final_list.append(reset_option)
+                                # Every library adapter reads "plex" as its own media server.
+                                provider = "plex" if reset_option == "server" else reset_option
+                                if provider not in final_list:
+                                    final_list.append(provider)
                             else:
                                 final_text = f"Config Error: reset_overlays attribute {reset_option} invalid. Options: "
                                 for option, description in reset_overlay_options.items():

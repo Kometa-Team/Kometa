@@ -346,6 +346,8 @@ Deleting `overlay_files` from the library isn't enough, because Kometa then skip
 
 ### Start again from new posters
 
-[`reset_overlays`](../../config/libraries.md#reset-overlays) replaces the backups with new posters and draws the overlays on those. Set it to `tmdb` to use TMDb's posters, or to `plex` to use the ones your own server offers, whether that's Plex, Jellyfin, Emby, or Silo.
+[`reset_overlays`](../../config/libraries.md#reset-overlays) replaces the backups with new posters and draws the overlays on those. Set it to `tmdb` to use TMDb's posters, or to `server` to use the first poster your media server offers for each item.
+
+Items with a poster in your asset directory aren't reset, because the asset is always used.
 
 Remove the setting after one run, or every run will reset the posters and redraw the overlays.

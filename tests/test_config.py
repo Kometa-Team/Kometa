@@ -558,6 +558,22 @@ def test_items_schedule_config_selection(tmp_path, monkeypatch, attrs, expected_
     assert captured["schedule_mode"] == expected_mode
 
 
+@pytest.mark.parametrize("value, expected", [("server", ["plex"]), ("plex", ["plex"]), ("tmdb", ["tmdb"]), ("[server, plex, tmdb]", ["plex", "tmdb"]), ("jellyfin", None)])
+def test_reset_overlays_server_is_an_alias_of_plex(tmp_path, monkeypatch, value, expected):
+    captured = {}
+    original_plex = config_module.Plex
+
+    def capture_plex(*args, **kwargs):
+        for argument in args:
+            if isinstance(argument, dict) and "reset_overlays" in argument:
+                captured.update(argument)
+        return original_plex(*args, **kwargs)
+
+    monkeypatch.setattr(config_module, "Plex", capture_plex)
+    make_config(tmp_path, config_yaml=BASE_CONFIG.replace("    collection_files: []", f"    collection_files: []\n    reset_overlays: {value}"))
+    assert captured["reset_overlays"] == expected
+
+
 class TestConfigDiscovery:
     def test_finds_explicit_config_path(self, tmp_path):
         cf = make_config(tmp_path)

@@ -193,6 +193,23 @@ def test_silo_reset_overlays_never_downloads_the_current_poster(tmp_path, logger
     engine.cache.connection.close()
 
 
+def test_reset_overlays_leaves_asset_posters_alone(tmp_path, logger):
+    session = test_silo.FakeSession([])
+    engine, library, item = _silo_run(tmp_path, session)
+    asset = tmp_path / "asset.png"
+    Image.new("RGB", (10, 15), "green").save(asset)
+    library.find_item_assets = lambda _: (SimpleNamespace(location=str(asset), compare="asset"), None, None, None, None, "One")
+    library.item_posters = MagicMock()
+    for reset in (None, ["plex"]):
+        library.reset_overlays = reset
+        session.responses[:] = [FakeResponse({"poster_url": "https://example.com/a.png"}), FakeResponse({"image_url": "https://example.com/a.png"})]
+        engine.run_overlays()
+    library.item_posters.assert_not_called()
+    assert len(_uploads(session)) == 1
+    assert logger.error_messages == []
+    engine.cache.connection.close()
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_original_poster_uses_the_requested_source(kind):
     library = _library(kind)
