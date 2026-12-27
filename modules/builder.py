@@ -1,4 +1,5 @@
 import bisect
+import hashlib
 import json
 import os
 import re
@@ -139,6 +140,24 @@ def _default_music_level(methods, data=None):
 
 
 _lastfm_music_level = _default_music_level
+
+
+# Builders whose ids can differ between libraries: they return rating keys, or use the library's own Radarr, Sonarr or Lidarr.
+library_specific_builders = (
+    anidb.builders
+    + anilist.builders
+    + mal.builders
+    + tautulli.builders
+    + tracearr.builders
+    + radarr.builders
+    + sonarr.builders
+    + lidarr.builders
+    + lastfm.builders
+    + ytmusic.builders
+    + spotify_chart.builders
+    + apple_chart.builders
+    + ["yamtrack_tracked", "floppy_tracked"]
+)
 
 
 def is_library_method(method):
@@ -4562,17 +4581,43 @@ class CollectionBuilder:
                 filtered.append((parsed_id, id_type))
         return filtered
 
+    def _list_cache_type(self, method):
+        """Name a cached builder result after the place it comes from, so only external lists are shared between libraries."""
+        if method in seerr.builders:
+            return f"{self.library.Seerr.cache_key}:{self.library.type}:{method}"
+        if not is_library_method(method) and method not in library_specific_builders:
+            return f"{self.library.type}:{method}"
+        sources = []
+        for library in self.libraries:
+            server = library.server
+            server_id = library.PlexServer.machineIdentifier if server.type_name == "plex" else server.url
+            user = [server.token, getattr(server, "profile_id", None), getattr(server, "user_id", None)]
+            service = next((getattr(library, name) for name in ("Radarr", "Sonarr", "Lidarr", "Tautulli", "Tracearr") if name.lower() in method), None)
+            connection = [getattr(service, name, None) for name in ("url", "token", "apikey", "server_id")]
+            sources.append([server.type_name, server_id, library.Plex.key, user, connection])
+        # Hashed, because it contains tokens. Rows from before the hash are never read again.
+        source = hashlib.sha256(json.dumps(sources).encode("utf-8")).hexdigest()[:16]
+        return f"{source}:{'Playlist' if self.playlist else self.library.type}:{method}"
+
+    def _is_limited_by_schedule(self, method, value):
+        """Whether this run only gets part of the result, because the builder finds its items through a library in a limited schedule mode."""
+        if method in lastfm.builders or method in ytmusic.builders:
+            # Only artists are looked up within the limit, albums and tracks are always looked up in the whole library.
+            limited = method.endswith("_top_artists") or (isinstance(value, dict) and value.get("level", "track") not in ("album", "track"))
+        else:
+            limited = is_library_method(method) or (method in tracearr.builders and method != "tracearr_watched_media")
+        return limited and any(library.has_schedule_scope for library in self.libraries)
+
     @timings.timed("gather_ids", source_arg=0)
     def gather_ids(self, method, value, target_keys=None):
         expired = None
         list_key = None
         cache_method = ""
-        if self.config.Cache and self.details["cache_builders"] and not (method in seerr.builders and not self.library.Seerr):
-            cache_method = f"{self.library.type}:{method}"
-            if method in lastfm.builders or method in ytmusic.builders:
-                cache_method = f"{self.library.PlexServer.machineIdentifier}:{self.library.name}:{cache_method}"
-            elif method in seerr.builders:
-                cache_method = f"{self.library.Seerr.cache_key}:{cache_method}"
+        # Library builders only return the target items, which must not replace or come from the whole result. Other builders ignore target_keys.
+        limited_to_targets = target_keys is not None and is_library_method(method)
+        use_cache = self.config.Cache and self.details["cache_builders"] and not limited_to_targets and not (method in seerr.builders and not self.library.Seerr)
+        if use_cache:
+            cache_method = self._list_cache_type(method)
             list_key, expired = self.config.Cache.query_list_cache(cache_method, str(value), self.details["cache_builders"])
             if list_key and expired is False:
                 logger.info(f"Builder: {method} loaded from Cache")
@@ -4698,11 +4743,9 @@ class CollectionBuilder:
             else:
                 ids = []
                 logger.error(f"{self.Type} Error: {method} method not supported")
-        if self.config.Cache and self.details["cache_builders"] and ids:
+        if use_cache and ids and not self._is_limited_by_schedule(method, value):
             if list_key:
                 self.config.Cache.delete_list_ids(list_key)
-            if not cache_method:
-                cache_method = f"{self.library.type}:{method}"
             list_key = self.config.Cache.update_list_cache(cache_method, str(value), expired, self.details["cache_builders"])
             self.config.Cache.update_list_ids(list_key, ids)
         if method in seerr.builders:
