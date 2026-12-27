@@ -51,7 +51,7 @@ jobs:
             --push \
             .
       - name: Discord Success Notification
-        uses: Kometa-Team/discord-notifications@a85936f9279e70814cf315a0eaacc0063e98a087 # master
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
         if: success()
         with:
           webhook_id_token: ${{ secrets.BUILD_WEBHOOK }}
@@ -64,7 +64,7 @@ jobs:
           author_icon_url: ${{ vars.DOCKER_IMAGE }}
 
       - name: Discord Failure Notification
-        uses: Kometa-Team/discord-notifications@a85936f9279e70814cf315a0eaacc0063e98a087 # master
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
         if: failure()
         with:
           webhook_id_token: ${{ secrets.BUILD_WEBHOOK }}
@@ -99,7 +99,7 @@ jobs:
 
       - name: Create release
         id: create_release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           body: ${{ steps.changelog_reader.outputs.changes }}
           token: ${{ secrets.PAT }}

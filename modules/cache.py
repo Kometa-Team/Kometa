@@ -761,7 +761,7 @@ class Cache:
                     mdb_dict["score"] = row["score"] if row["score"] else None
                     mdb_dict["score_average"] = row["average"] if row["average"] else None
                     mdb_dict["certification"] = row["certification"] if row["certification"] else None
-                    mdb_dict["commonsense"] = row["commonsense"] if row["commonsense"] else None
+                    mdb_dict["commonsense"] = row["commonsense"] == "1"  # TEXT column, so False is stored as "0"
                     mdb_dict["age_rating"] = row["age_rating"] if row["age_rating"] else None
                     mdb_dict["ratings"] = [
                         {"source": "imdb", "value": row["imdb_rating"] if row["imdb_rating"] else None},

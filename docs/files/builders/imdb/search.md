@@ -25,7 +25,7 @@ filters on [IMDb Search](https://www.imdb.com/search/) when setting up a query.
 - **Integer:** a whole number; most numeric filters require a value greater than zero. `limit` also accepts `0` for all results.
 - **Number:** a decimal or whole number; rating filters accept `0.1` through `10.0`.
 - **Boolean:** unquoted `true` or `false`.
-- **Date:** `YYYY-MM-DD`, such as `2020-01-01`, or `today`.
+- **Date:** `YYYY-MM-DD`, such as `2020-01-01`, `today`, or `today-N` for N days ago, such as `today-90`.
 - **Dictionary:** named fields, as used by `content_rating` for `rating` and `region`.
 
 ### Ranges and multiple values
@@ -512,6 +512,25 @@ Each tab provides a complete collection definition and explains the filters it u
           rating.gte: 7.5
           votes.gte: 100000
           genre: action
+          sort_by: rating.desc
+          limit: 100
+    ```
+
+=== "Relative dates"
+
+    Finds movies released in the last 90 days, rated at least 7 with at least 5,000 votes. `today-90` is recalculated on every run, so the collection keeps itself up to date.
+
+    ```yaml
+    collections:
+      Recent and Well Rated:
+        collection_order: custom
+        sync_mode: sync
+        imdb_search:
+          type: movie
+          release.after: today-90
+          release.before: today
+          rating.gte: 7
+          votes.gte: 5000
           sort_by: rating.desc
           limit: 100
     ```

@@ -234,7 +234,7 @@ jobs:
           docker buildx bake --file docker-bake.hcl --set "${BAKE_TARGET}.output=type=registry" "${BAKE_TARGET}"
 
       - name: Discord Success Notification
-        uses: Kometa-Team/discord-notifications@a85936f9279e70814cf315a0eaacc0063e98a087 # master
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
         if: success()
         with:
           webhook_id_token: ${{ secrets.BUILD_WEBHOOK }}
@@ -247,7 +247,7 @@ jobs:
           author_icon_url: ${{ vars.DOCKER_IMAGE }}
 
       - name: Discord Failure Notification
-        uses: Kometa-Team/discord-notifications@a85936f9279e70814cf315a0eaacc0063e98a087 # master
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
         if: failure()
         with:
           webhook_id_token: ${{ secrets.BUILD_WEBHOOK }}
@@ -346,7 +346,7 @@ jobs:
           echo "description=$body" >> $GITHUB_OUTPUT
 
       - name: Discord Testers Notification
-        uses: Kometa-Team/discord-notifications@a85936f9279e70814cf315a0eaacc0063e98a087 # master
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
         with:
           webhook_id_token: ${{ secrets.TESTERS_WEBHOOK }}
           message: 'The Kometa team are requesting <@&917323027438510110> to assist with testing an upcoming feature/bug fix.
@@ -371,7 +371,7 @@ jobs:
     if: github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'tester')
     steps:
       - name: Discord Testers Notification
-        uses: Kometa-Team/discord-notifications@a85936f9279e70814cf315a0eaacc0063e98a087 # master
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
         with:
           webhook_id_token: ${{ secrets.TESTERS_WEBHOOK }}
           message: 'New Commit Pushed to `${{ needs.docker-build.outputs.tag-name }}`: Part ${{ needs.docker-build.outputs.part-value }}'
