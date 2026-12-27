@@ -2234,6 +2234,17 @@ class TestDolbyVisionNumberFilters:
         assert f"{attribute}.gte" in builder_module.all_filters
 
 
+def _split_search_modifier(value):
+    for modifier in [".notlast", ".isnot", ".gte", ".gt", ".lte", ".lt", ".before", ".after", ".last", ".is", ".not"]:
+        if value.endswith(modifier):
+            return value[: -len(modifier)], modifier, value
+    return value, "", value
+
+
+def _watched_episode_library(*, movie=False):
+    return SimpleNamespace(is_movie=movie, is_show=not movie, is_music=False, split=_split_search_modifier)
+
+
 class TestBuildFilter:
     @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
     @pytest.mark.parametrize("attribute", ["hdr10plus", "atmos"])
@@ -2261,6 +2272,64 @@ class TestBuildFilter:
 
         with pytest.raises(builder_module.BuilderValidationError, match="not supported by Plex for season searches"):
             builder.build_filter(method, {"all": {attribute: True}})
+
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
+    def test_watched_episode_count_is_zero_filters_never_started_shows(self, method):
+        builder = make_builder(library=_watched_episode_library(), builder_level="show")
+
+        _, _, url = builder.build_filter(method, {"all": {"watched_episode_count.is": 0}})
+
+        assert "type=2" in url
+        assert "show.viewedLeafCount%3D=0" in url
+
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
+    def test_watched_episode_count_gte_filters_shows_with_watched_episodes(self, method):
+        builder = make_builder(library=_watched_episode_library(), builder_level="show")
+
+        _, _, url = builder.build_filter(method, {"all": {"watched_episode_count.gte": 1}})
+
+        assert "show.viewedLeafCount%3E=1" in url
+
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
+    @pytest.mark.parametrize("value", ["nope", -1])
+    def test_watched_episode_count_rejects_non_integer_and_negative(self, method, value):
+        builder = make_builder(library=_watched_episode_library(), builder_level="show")
+
+        with pytest.raises(Failed, match="must be an integer 0 or greater") as caught:
+            builder.build_filter(method, {"all": {"watched_episode_count.is": value}})
+
+        assert type(caught.value) is Failed
+
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
+    def test_watched_episode_count_rejects_movie_library(self, method):
+        builder = make_builder(library=_watched_episode_library(movie=True), builder_level="movie")
+
+        with pytest.raises(builder_module.BuilderValidationError, match="only works for show libraries"):
+            builder.build_filter(method, {"all": {"watched_episode_count.is": 0}})
+
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
+    @pytest.mark.parametrize("level", ["season", "episode"])
+    def test_watched_episode_count_rejects_non_show_builder_level(self, method, level):
+        builder = make_builder(library=_watched_episode_library(), builder_level=level)
+
+        with pytest.raises(builder_module.BuilderValidationError, match="only works for show level searches"):
+            builder.build_filter(method, {"all": {"watched_episode_count.is": 0}})
+
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
+    def test_unplayed_on_movie_library_still_maps_to_unwatched(self, method):
+        builder = make_builder(library=_watched_episode_library(movie=True), builder_level="movie")
+
+        _, _, url = builder.build_filter(method, {"all": {"unplayed": True}})
+
+        assert "unwatched=1" in url
+
+    @pytest.mark.parametrize("method", ["library_search", "smart_filter"])
+    def test_unplayed_episodes_on_show_library_still_maps_to_unwatched_leaves(self, method):
+        builder = make_builder(library=_watched_episode_library(), builder_level="show")
+
+        _, _, url = builder.build_filter(method, {"all": {"unplayed_episodes": True}})
+
+        assert "show.unwatchedLeaves=1" in url
 
     def test_music_smart_artist_filter_returns_tracks(self):
         def split(value):
@@ -2480,6 +2549,40 @@ class TestBuildFilter:
         _, _, url = builder.build_filter("smart_filter", {"type": "album", "all": {attribute: value}}, default_sort="random")
 
         assert expected_filter in url
+
+    @pytest.mark.parametrize("modifier", [".before", ".after"])
+    def test_date_modifiers_accept_relative_dates(self, modifier):
+        from datetime import datetime, timedelta
+
+        before = datetime.now()
+        result = make_builder().validate_attribute("release", modifier, f"release{modifier}", "today-90", True)
+        after = datetime.now()
+
+        assert result in {(now - timedelta(days=90)).strftime("%Y-%m-%d") for now in (before, after)}
+
+    def test_date_modifiers_reject_invalid_relative_dates(self):
+        import modules.util as util
+
+        with pytest.raises(util.Failed, match="release.after: today-abc must match pattern today-N"):
+            make_builder().validate_attribute("release", ".after", "release.after", "today-abc", True)
+
+    @pytest.mark.parametrize(
+        ("parser", "method", "data", "key", "date_format"),
+        [
+            ("_imdb", "imdb_search", {"type": "movie", "release.after": "today-90"}, "release.after", "%Y-%m-%d"),
+            ("_tmdb", "tmdb_discover", {"primary_release_date.gte": "today-90"}, "primary_release_date.gte", "%m/%d/%Y"),
+            ("_anilist", "anilist_search", {"start.after": "today-90"}, "start.after", "%m/%d/%Y"),
+        ],
+    )
+    def test_builders_accept_relative_dates(self, parser, method, data, key, date_format):
+        from datetime import datetime, timedelta
+
+        builder = make_builder(library=SimpleNamespace(is_movie=True, is_show=False), builders=[], current_time=datetime.now(), current_year=datetime.now().year)
+        before = datetime.now()
+        getattr(builder, parser)(method, data)
+        after = datetime.now()
+
+        assert builder.builders[0][1][key] in {(now - timedelta(days=90)).strftime(date_format) for now in (before, after)}
 
     def test_raises_on_none_filter(self):
         builder = make_builder()
