@@ -161,6 +161,21 @@ class TestNonExistingSchedules:
             with pytest.raises(NotScheduled):
                 schedule_check("schedule", self.all_schedule, current_time, 0, object_exists=object_exists)
 
+    @pytest.mark.parametrize(
+        ("current_time", "outside_range"),
+        [
+            (datetime(2026, 1, 5), True),  # Monday outside the range
+            (datetime(2026, 12, 7), False),  # Monday inside the range
+        ],
+    )
+    def test_all_reports_a_missed_range(self, current_time, outside_range):
+        """--ignore-schedules overrides NotScheduled but not NotScheduledRange."""
+        from modules.util import NotScheduled, NotScheduledRange, schedule_check
+
+        with pytest.raises(NotScheduled) as error:
+            schedule_check("schedule", "all[weekly(sunday), range(12/01-12/31)]", current_time, 0)
+        assert isinstance(error.value, NotScheduledRange) is outside_range
+
     def test_non_existing_alone_only_runs_for_missing_object(self):
         from modules.util import NotScheduled, schedule_check
 
