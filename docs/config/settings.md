@@ -755,7 +755,7 @@ The available setting attributes which can be set at each level are outlined bel
 
     So if you have a poster for "Some Collection" specified as a `url_poster` and *also* as an asset, the `url_poster` will win and the asset will be ignored.
 
-    This setting pushes `asset_directory` to the top of the list, so the asset would win over teh `url_poster`.
+    This setting pushes `asset_directory` to the top of the list, so the asset would win over the `url_poster`.
 
     <hr style="margin: 0px;">
 

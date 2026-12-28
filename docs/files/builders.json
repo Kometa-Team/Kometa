@@ -393,6 +393,16 @@
             "works_with_playlists_and_custom_sort": "No"
         }
     ],
+    "Seerr": [
+        {
+            "builder": "seerr_requests",
+            "hyperlink": "https://wiki.kometa.team/files/builders/seerr/#seerr-requests",
+            "description": "Gets Movies or Shows from Seerr requests that are already in this library.",
+            "works_with_movies": "Yes",
+            "works_with_shows": "Yes",
+            "works_with_playlists_and_custom_sort": "No"
+        }
+    ],
     "Sonarr": [
         {
             "builder": "sonarr_all",

@@ -52,7 +52,7 @@ This file would then be defined in my `config.yml` file as a `playlist_files` it
 
 ???+ warning "Important Note"
 
-    Playlist files are not called within the `libraries` section, they are defined at the root identation as you can see 
+    Playlist files are not called within the `libraries` section, they are defined at the root indentation as you can see 
     in the below example.
 
 ???+ example "config.yml Example Playlists Addition"
@@ -69,7 +69,7 @@ This file would then be defined in my `config.yml` file as a `playlist_files` it
       - file: config/MyPlaylists.yml #(2)!
     ```
 
-    1. Note that Playlist files are not called within the `libraries` section, they are defined at the root identation 
+    1. Note that Playlist files are not called within the `libraries` section, they are defined at the root indentation 
     as you can see here
     2. `config` refers to the location that you mapped to `config` when following the Kometa Installation Guides.
 
