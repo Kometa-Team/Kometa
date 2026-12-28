@@ -139,7 +139,7 @@ docs = [
     "pyyaml==6.0.5",
     "tomli==2.5.0",
     "wcmatch==13.0.2",
-    "zensical==0.1.7",
+    "zensical==0.1.8",
 ]
 
 dev = [
