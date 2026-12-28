@@ -450,6 +450,7 @@ Reference = [
 ] },
     { Lidarr = "files/builders/lidarr/index.md" },
     { Radarr = "files/builders/radarr/index.md" },
+    { Seerr = "files/builders/seerr/index.md" },
     { Sonarr = "files/builders/sonarr/index.md" },
     { Tautulli = "files/builders/tautulli/index.md" },
     { "Text and File lists" = "files/builders/textfile/index.md" },

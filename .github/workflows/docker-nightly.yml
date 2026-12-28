@@ -140,7 +140,7 @@ jobs:
     steps:
 
       - name: Discord Success Notification
-        uses: Kometa-Team/discord-notifications@a85936f9279e70814cf315a0eaacc0063e98a087 # master
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
         if: ${{ needs.docker-build-nightly.result == 'success' && needs.docker-publish-nightly.result == 'success' && needs.docker-publish-nightly.outputs.published == 'true' }}
         with:
           webhook_id_token: ${{ secrets.BUILD_WEBHOOK }}
@@ -153,7 +153,7 @@ jobs:
           author_icon_url: ${{ vars.DOCKER_IMAGE }}
 
       - name: Discord Failure Notification
-        uses: Kometa-Team/discord-notifications@a85936f9279e70814cf315a0eaacc0063e98a087 # master
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
         if: ${{ needs.resolve.result == 'failure' || needs.docker-build-nightly.result == 'failure' || needs.docker-publish-nightly.result == 'failure' }}
         with:
           webhook_id_token: ${{ secrets.BUILD_WEBHOOK }}

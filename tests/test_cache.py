@@ -573,6 +573,16 @@ class TestMdbCache:
         assert {"source": "myanimelist", "value": 8.45} in result["ratings"]
         assert MDbObj(result).myanimelist_rating == 8.45
 
+    @pytest.mark.parametrize("commonsense", [True, False])
+    def test_cached_commonsense_flag_matches_what_was_stored(self, tmp_path, commonsense):
+        from modules.mdblist import MDbObj
+
+        cache = make_cache(tmp_path)
+        cache.update_mdb(False, "cs", _make_mdb_obj(commonsense=commonsense, age_rating=11), expiration=30)
+        result, _ = cache.query_mdb("cs", expiration=30)
+
+        assert MDbObj(result).commonsense is commonsense
+
     def test_invalid_rating_is_not_written(self, tmp_path):
         cache = make_cache(tmp_path)
 

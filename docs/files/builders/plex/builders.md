@@ -31,8 +31,8 @@ Fields, media levels and sorting can still differ by server.
 | [`smart_filter`](smart-filter.md) | Items matching supported filter rules | Movies, shows, music | Custom sort; music smart playlists only | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](smart-filter.md "Plex collection docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_collections.md#smart-collections-update-when-kometa-runs "Jellyfin collection docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/jellyfin_collections.md#smart-collections-update-when-kometa-runs "Emby collection docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_collections.md#manual-and-smart-collections "Silo collection docs") |
 | [`library_search`](search.md) | Search results when Kometa runs | See search attributes for library support | Yes | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](search.md "Plex search docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#search-and-filtering-fields "Jellyfin search docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby search docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_filtering.md#search-and-filter-fields "Silo search docs") |
 | [`library_all`](#library-all) | Every library item | Movies, shows | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#library-all "Plex builder docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_collections.md "Jellyfin collection docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby collection docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_collections.md#manual-and-smart-collections "Silo collection docs") |
-| [`plex_id`](#plex-id) | Plex metadata IDs or GUIDs | Movies, shows | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-id "Plex builder docs") |
-| [`plex_rating_key`](#plex-rating-key) | Server-local rating keys | Movies, shows | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-rating-key "Plex builder docs") |
+| [`plex_id`](#plex-id) | Plex metadata IDs or GUIDs | Movies, shows, music | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-id "Plex builder docs") |
+| [`plex_rating_key`](#plex-rating-key) | Server-local rating keys | Movies, shows, music | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-rating-key "Plex builder docs") |
 | [`server_watchlist`](#server-watchlist) | Watchlist items | Movies, shows | Yes | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#server-watchlist "Plex watchlist docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](#server-watchlist "Silo watchlist docs") |
 | [`library_pilots`](#library-pilots) | First episode of each show | Shows, episode level | Yes | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#library-pilots "Plex builder docs")&nbsp;[![Jellyfin supported](../../../assets/images/media-servers/jellyfin.svg){ width="18" height="18" }](../../../config/jellyfin_filtering.md#versions-episodes-and-seasons "Jellyfin episode docs")&nbsp;[![Emby supported](../../../assets/images/media-servers/emby.svg){ width="18" height="18" }](../../../config/emby_differences.md#collections-searches-and-defaults "Emby collection docs")&nbsp;[![Silo supported](../../../assets/images/media-servers/silo.png){ width="18" height="18" }](../../../config/silo_collections.md#manual-and-smart-collections "Silo collection docs") |
 | [`plex_collectionless`](#plex-collectionless) | Items outside the considered collections | Movies, shows | No | [![Plex supported](../../../assets/images/media-servers/plex.svg){ width="18" height="18" }](#plex-collectionless "Plex builder docs") |
@@ -93,7 +93,9 @@ Neither ID builder guarantees a collection ordered like the input list.
 `plex_id` accepts one value or a YAML list. Values are bare 24-character metadata
 IDs or complete `plex://` GUIDs. Missing library items are skipped with a warning.
 Episode GUIDs, such as `plex://episode/63e3eedd166819851638a317`, are also supported
-for show-part collections.
+for show-part collections. On Music libraries, `plex://artist/...`, `plex://album/...`,
+`plex://track/...`, and bare 24-character IDs are supported; `builder_level` defaults
+to `track` when omitted and can be set to `artist`, `album`, or `track`.
 
 Selects two movies using different identifier forms. Replace the example values
 with Plex metadata identifiers for the items you want.
@@ -110,7 +112,8 @@ collections:
 
 `plex_rating_key` accepts one numeric key or a YAML list. Keys are local to your
 Plex server and may change if a library is rebuilt. Prefer `plex_id` when a stable
-metadata identifier is available.
+metadata identifier is available. On Music libraries, `builder_level` defaults to
+`track` when omitted and can be set to `artist`, `album`, or `track`.
 
 Selects items with local keys 123 and 456. Replace these integers with keys from
 your server; they are not IMDb, TMDb, or Plex metadata IDs.
