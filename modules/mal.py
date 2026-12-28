@@ -272,7 +272,7 @@ class MyAnimeList:
 
     def _userlist(self, username, status, sort_by, limit):
         final_status = "" if status == "all" else f"status={status}&"
-        url = f"{urls['user']}/{username}/animelist?{final_status}sort={sort_by}&limit={limit}"
+        url = f"{urls['user']}/{username}/animelist?{final_status}sort={sort_by}&limit={limit}&nsfw=true"
         return self._parse_request(url)
 
     def _pagination(self, endpoint, params=None, limit=None):

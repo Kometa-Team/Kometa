@@ -228,7 +228,7 @@ Use one value; multiple dates are not supported.
 |:---------|:--------|:------|
 | No modifier | In the last X days | Number of days, such as `30` |
 | `.not` | Not in the last X days | Number of days |
-| `.before`, `.after` | Before / after a date | `MM/DD/YYYY` or `today` |
+| `.before`, `.after` | Before / after a date | `MM/DD/YYYY`, `today`, or `today-N` for N days ago |
 | `.regex` | Matches the date against a regular expression | Regex string |
 
 <span id="date-filter-attributes"></span>
@@ -428,7 +428,7 @@ Year filters marked "Current year" accept `current_year` and relative forms such
 as `current_year-2`.
 
 `imdb_keyword` supports the normal tag modifiers as well as its special dictionary
-options: `keywords`, `minimum_votes`, `minimum_relevant`, and `minimum_percentage`.
+options: `keyword`, `minimum_votes`, `minimum_relevant`, and `minimum_percentage`.
 These respectively select keywords and require minimum vote counts, relevant
 vote counts, and percentage of relevant votes.
 
