@@ -55,3 +55,26 @@ def test_missing_keyword_filter_preserves_alternative_filter_groups():
     )
     assert builder.check_missing_filters(1, True, tmdb_item=SimpleNamespace(imdb_id="tt1234567")) is True
     builder.check_imdb_filters.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("modifier", "data", "expected"),
+    [
+        ("", {"keyword": "time travel", "minimum_percentage": 90}, True),
+        ("", {"keyword": "time travel", "minimum_percentage": 91}, False),
+        ("", {"keyword": "time travel", "minimum_votes": 10}, True),
+        ("", {"keyword": "time travel", "minimum_votes": 11}, False),
+        ("", {"keyword": "time travel", "minimum_relevant": 9}, True),
+        ("", {"keyword": "time travel", "minimum_relevant": 10}, False),
+        (".regex", "^time", True),
+        (".regex", "^space", False),
+        (".regex", {"keyword": "^time", "minimum_percentage": 90}, True),
+        (".regex", {"keyword": "^time", "minimum_percentage": 91}, False),
+    ],
+)
+def test_imdb_keyword_filter_options(modifier, data, expected):
+    builder = make_builder(library=make_plex())
+    filter_name = f"imdb_keyword{modifier}"
+    filter_data = builder.validate_attribute("imdb_keyword", modifier, f"{filter_name} filter", data, True)
+    api = IMDb.__new__(IMDb)
+    assert api.item_filter({"time travel": (9, 10)}, "imdb_keyword", modifier, filter_name, filter_data) is expected

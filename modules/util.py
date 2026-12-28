@@ -211,6 +211,10 @@ class ServiceError(Failed):
     pass
 
 
+class DatasetUnavailable(ServiceError):
+    """A fallback dataset could not be read, so whether a value exists is unknown."""
+
+
 class retry_if_http_429_error(retry_if_exception):
 
     def __init__(self):
@@ -1124,9 +1128,9 @@ def schedule_check(attribute, data, current_time, run_hour, is_all=False, object
                     month_start, day_start = check_day(int(match.group(1)), int(match.group(2)))
                     month_end, day_end = check_day(int(match.group(3)), int(match.group(4)))
                     month_check, day_check = check_day(current_time.month, current_time.day)
-                    check = datetime.strptime(f"{month_check}/{day_check}", "%m/%d")
-                    start = datetime.strptime(f"{month_start}/{day_start}", "%m/%d")
-                    end = datetime.strptime(f"{month_end}/{day_end}", "%m/%d")
+                    check = (month_check, day_check)
+                    start = (month_start, day_start)
+                    end = (month_end, day_end)
                     range_collection = True
                     if start == end:
                         ranges.append(f"{pretty_months[month_start]} {num2words(day_start, to='ordinal_num')}")
