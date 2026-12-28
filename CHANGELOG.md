@@ -74,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fix native builder schema coverage, playlist search and watchlist dispatch, deprecated alias collisions and template precedence, pilot overlays with mixed targets, and stale native episode state and missing Silo sort dates. Preserve Silo validation errors for invalid sort options.
 
+- `mal_userlist` no longer leaves out anime that MyAnimeList marks as not safe for work. They count towards `limit`, and with add-missing enabled, titles that aren't in the library, including adult ones, can now be sent to Radarr, Sonarr or Seerr.
 - `mojo_international` now uses the chart set in `chart`, such as `germany`, and the international chart by default. Before, it always returned the US domestic chart. `mojo_never`, `mojo_all_time`, and `mojo_record` also keep their country or content rating past the first 200 results. The holiday charts in `mojo_record`, such as `mlk` and `easter_opening`, no longer fail, the `g/pg` rating no longer returns an empty chart, and chart names such as `Germany` work in any case. The collection schema now accepts `chart` in `mojo_international`.
 - The `tmdb_year`, `tmdb_vote_count` and `tmdb_vote_average` filters now apply when used without a modifier or with `.not`. Before, those two forms let every item through.
 
