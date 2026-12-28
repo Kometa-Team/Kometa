@@ -55,8 +55,8 @@ tags:
 Control media additions, requests, and tag updates for an individual collection
 or playlist definition. Put these options beside a builder, rather than inside
 its dictionary. For source selection, see the
-[Radarr](builders/radarr/index.md), [Sonarr](builders/sonarr/index.md), and
-[Lidarr](builders/lidarr/index.md) builders.
+[Radarr](builders/radarr/index.md), [Sonarr](builders/sonarr/index.md),
+[Lidarr](builders/lidarr/index.md), and [Seerr](builders/seerr/index.md) builders.
 
 !!! warning "Configure the service first"
 

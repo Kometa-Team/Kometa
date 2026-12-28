@@ -43,7 +43,7 @@ sonarr:
 
 ???+ tip "Collection-Level Overrides"
 
-     All of the below attributes (apart from `plex_path` and `sonarr_path`) can be set globally and then overriden at the Collection level, see [Sonarr Settings](../files/arr.md#sonarr-definition-settings) for examples of how to do this.
+     All of the below attributes (apart from `plex_path` and `sonarr_path`) can be set globally and then overridden at the Collection level, see [Sonarr Settings](../files/arr.md#sonarr-definition-settings) for examples of how to do this.
 
 <div class="annotate" markdown>
 
