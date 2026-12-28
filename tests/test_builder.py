@@ -545,164 +545,177 @@ class TestFilterAndSaveItems:
         assert builder.filter_and_save_items([("6bcf8d06-9648-456b-970f-ae9ba1c9ae95", "mbid")]) is None
         assert builder.missing_artists == [{"name": "Alannah Myles", "mbid": "6bcf8d06-9648-456b-970f-ae9ba1c9ae95", "reason": "not found"}]
 
+    def test_music_text_track_matches_one_track_and_skips_unmatched_and_ambiguous(self, monkeypatch):
+        import json
 
-class TestLidarrMissingAlbums:
-    def test_run_missing_sends_only_not_found_albums_and_skips_ambiguous_tracks_and_artists(self, monkeypatch):
+        class FakeTrack:
+            def __init__(self, rating_key, artist, album, title, guids=None):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.grandparentTitle = artist
+                self.parentTitle = album
+                self.title = title
+                self.guids = guids or []
+
+        digital_love = FakeTrack(201, "Daft Punk", "Discovery", "Digital Love")
+        dash_track = FakeTrack(202, "AC\u2013DC", "Back in Black", "Shoot to Thrill")
+        dup_one = FakeTrack(203, "Pink Floyd", "The Wall", "Another Brick")
+        dup_two = FakeTrack(204, "Pink Floyd", "The Wall", "Another Brick")
+        tracks_by_key = {track.ratingKey: track for track in (digital_love, dash_track, dup_one, dup_two)}
+
+        library = SimpleNamespace(
+            name="Music",
+            is_music=True,
+            is_movie=False,
+            Lidarr=None,
+            get_all=MagicMock(return_value=list(tracks_by_key.values())),
+            fetch_item=MagicMock(side_effect=lambda rk: tracks_by_key[rk]),
+        )
         logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
         monkeypatch.setattr(builder_module, "logger", logger)
-        recorded = []
-        lidarr_fake = SimpleNamespace(add_missing=True, add_albums=lambda items: recorded.extend(items), add_artists=MagicMock())
-        library = SimpleNamespace(name="Music", is_movie=False, is_show=False, is_music=True, Lidarr=lidarr_fake, add_missing=MagicMock())
         builder = make_builder(
             library=library,
-            details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
-            do_report=False,
-            missing_artists=[{"name": "Artist Only", "mbid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "reason": "not found"}],
-            missing_albums=[
-                {"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"},
-                {"artist": "Artist D", "name": "Album D", "mbid": "44444444-4444-4444-8444-444444444444", "reason": "ambiguous"},
-            ],
-            missing_tracks=[
-                {"artist": "Artist B", "album": "Album B", "name": "Track B", "mbid": "22222222-2222-4222-8222-222222222222", "reason": "not found"},
-                {"artist": "Artist C", "album": "Album C", "name": "Track C", "mbid": "", "reason": "not found"},
-            ],
-        )
-
-        assert builder.run_missing() == (0, 0)
-        assert recorded == [("11111111-1111-4111-8111-111111111111", "Artist A - Album A")]
-        lidarr_fake.add_artists.assert_not_called()
-
-    def test_run_missing_skips_lidarr_when_add_missing_is_off_or_playlist_or_no_albums_missing(self, monkeypatch):
-        monkeypatch.setattr(builder_module, "logger", FakeLogger())
-        add_albums = MagicMock()
-        library = SimpleNamespace(name="Music", is_movie=False, is_show=False, is_music=True, Lidarr=SimpleNamespace(add_missing=False, add_albums=add_albums))
-        builder = make_builder(
-            library=library,
-            details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
-            missing_albums=[{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}],
+            libraries=[library],
+            builder_level="track",
             missing_tracks=[],
             missing_artists=[],
+            missing_albums=[],
         )
-        builder.run_missing()
-        add_albums.assert_not_called()
 
-        library.Lidarr = SimpleNamespace(add_missing=True, add_albums=add_albums)
-        builder.playlist = True
-        builder.music_playlist = True
-        builder.run_missing()
-        add_albums.assert_not_called()
+        ids = [
+            (json.dumps({"artist": "daft punk", "album": "discovery", "title": "digital love"}), "music_track"),
+            (json.dumps({"artist": "Missing Artist", "album": "Missing Album", "title": "Missing Track"}), "music_track"),
+            (json.dumps({"artist": "Pink Floyd", "album": "The Wall", "title": "Another Brick"}), "music_track"),
+            (json.dumps({"artist": "AC-DC", "album": "Back in Black", "title": "Shoot to Thrill"}), "music_track"),
+        ]
 
-        builder.playlist = False
-        builder.music_playlist = False
-        builder.missing_albums = [{"artist": "Artist D", "name": "Album D", "mbid": "44444444-4444-4444-8444-444444444444", "reason": "ambiguous"}]
-        builder.missing_tracks = [{"artist": "Artist B", "album": "Album B", "name": "Track B", "mbid": "22222222-2222-4222-8222-222222222222", "reason": "not found"}]
-        builder.missing_artists = [{"name": "Artist Only", "mbid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "reason": "not found"}]
-        builder.run_missing()
-        add_albums.assert_not_called()
+        builder.filter_and_save_items(ids)
 
-    def test_run_missing_logs_lidarr_failures_for_album_collections(self, monkeypatch):
+        assert builder.found_items == [digital_love, dash_track]
+        assert library.get_all.call_count == 1
+        assert builder.missing_tracks == []
+        assert any("Missing Track" in msg and "not found" in msg for msg in logger.warning_messages)
+        assert any("Another Brick" in msg and "ambiguous" in msg for msg in logger.warning_messages)
+
+    def test_music_mbid_resolves_without_lidarr_at_active_level_and_skips_misses(self, monkeypatch):
+        class FakeTrack:
+            def __init__(self, rating_key, title, mbid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.grandparentTitle = "Daft Punk"
+                self.parentTitle = "Discovery"
+                self.title = title
+                self.guids = [SimpleNamespace(id=f"mbid://{mbid}")]
+
+        track = FakeTrack(301, "Digital Love", "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11")
+        library = SimpleNamespace(
+            name="Music",
+            is_music=True,
+            is_movie=False,
+            Lidarr=None,
+            get_all=MagicMock(return_value=[track]),
+            fetch_item=MagicMock(return_value=track),
+        )
         logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
         monkeypatch.setattr(builder_module, "logger", logger)
-        add_albums = MagicMock(side_effect=Failed("Lidarr Error: 500 Server Error"))
-        library = SimpleNamespace(name="Music", is_movie=False, is_show=False, is_music=True, Lidarr=SimpleNamespace(add_missing=True, add_albums=add_albums))
-        builder = make_builder(
-            library=library,
-            details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
-            missing_artists=[],
-            missing_albums=[{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}],
-            missing_tracks=[],
+        builder = make_builder(library=library, libraries=[library], builder_level="track", missing_tracks=[])
+
+        builder.filter_and_save_items(
+            [
+                ("00000000-0000-0000-0000-000000000000", "music_mbid"),
+                ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+            ]
         )
 
-        assert builder.run_missing() == (0, 0)
-        add_albums.assert_called_once_with([("11111111-1111-4111-8111-111111111111", "Artist A - Album A")])
-        assert logger.error_messages == ["Lidarr Error: 500 Server Error"]
+        assert builder.found_items == [track]
+        assert library.get_all.call_args.kwargs["builder_level"] == "track"
+        assert builder.missing_tracks == []
+        assert any("00000000-0000-0000-0000-000000000000" in msg for msg in logger.warning_messages)
 
-    def test_run_missing_does_not_call_lidarr_on_non_music_backends(self, monkeypatch):
+    def test_music_plex_guid_loads_music_plex_map_and_local_track_resolves_by_rating_key(self, monkeypatch):
+        from modules.library import Library
+
+        class FakeTrack:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        class FakeArtist:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        class FakeAlbum:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        matched_track = FakeTrack(401, "Digital Love", "plex://track/5d07bc8c403c6402904a1b2c")
+        local_track = FakeTrack(402, "Bootleg Demo", "local://402")
+        artist = FakeArtist(403, "Daft Punk", "plex://artist/5d07bc8c403c6402904a1b2a")
+        album = FakeAlbum(404, "Discovery", "plex://album/5d07bc8c403c6402904a1b2b")
+        items_by_key = {401: matched_track, 402: local_track, 403: artist, 404: album}
+
+        class FakeMusicLibrary:
+            name = "Music"
+            is_music = True
+            is_movie = False
+            is_show = False
+
+            def __init__(self):
+                self.plex_map = {}
+                self.plex_map_levels = set()
+
+            def get_all(self, builder_level=None):
+                if builder_level == "track":
+                    return [matched_track, local_track]
+                if builder_level == "album":
+                    return [album]
+                return [artist]
+
+            def fetch_item(self, rk):
+                return items_by_key[rk]
+
+            _add_to_plex_map = Library._add_to_plex_map
+            map_plex_ids = Library.map_plex_ids
+            ensure_plex_map = Library.ensure_plex_map
+
+        library = FakeMusicLibrary()
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
+        monkeypatch.setattr(builder_module, "Album", FakeAlbum)
+        monkeypatch.setattr(builder_module, "Artist", FakeArtist)
         monkeypatch.setattr(builder_module, "logger", FakeLogger())
-        add_albums = MagicMock()
-        library = SimpleNamespace(name="Movies", is_movie=True, is_show=False, is_music=False, Lidarr=SimpleNamespace(add_missing=True, add_albums=add_albums))
-        builder = make_builder(
-            library=library,
-            details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
-            missing_albums=[{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}],
-            missing_tracks=[],
-            missing_artists=[],
+
+        track_builder = make_builder(library=library, libraries=[library], builder_level="track")
+        track_builder.filter_and_save_items(
+            [
+                ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+                ("local://402", "plex"),
+                (402, "ratingKey"),
+            ]
         )
-        builder.run_missing()
-        add_albums.assert_not_called()
 
-    def test_lidarr_add_missing_collection_override_and_do_missing(self, monkeypatch):
-        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        assert track_builder.found_items == [matched_track, local_track]
+        assert "plex://track/5d07bc8c403c6402904a1b2c" in library.plex_map
+        assert "local://402" not in library.plex_map
 
-        def make_music_library(add_missing, add_albums_mock):
-            library = MagicMock()
-            library.is_movie = False
-            library.is_show = False
-            library.is_music = True
-            library.type = "Artist"
-            library.mass_collection_mode = None
-            library.minimum_items = 1
-            library.collection_order = "release"
-            library.default_collection_order = "release"
-            library.sync_mode = "sync"
-            library.show_missing = False
-            library.show_missing_assets = False
-            library.save_report = False
-            library.Radarr = None
-            library.Sonarr = None
-            library.Lidarr = SimpleNamespace(add_missing=add_missing, add_albums=add_albums_mock)
-            library.split.side_effect = lambda key: (key, "", key)
-            library.get_collection.side_effect = Failed("Plex Error: Collection not found")
-            return library
+        album_builder = make_builder(library=library, libraries=[library], builder_level="album")
+        album_builder.filter_and_save_items([("plex://album/5d07bc8c403c6402904a1b2b", "plex")])
+        assert album_builder.found_items == [album]
+        assert "album" in library.plex_map_levels
 
-        config = MagicMock()
-        config.no_report = False
-        config.no_missing = False
-        config.show_missing = False
-        config.save_report = False
-        config.Seerr = None
-
-        sample_album = [{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}]
-
-        # Inherited from library setting
-        inherited_on_mock = MagicMock()
-        inherited_on = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(True, inherited_on_mock))
-        assert inherited_on.lidarr_details["add_missing"] is True
-        assert inherited_on.do_missing is True
-
-        inherited_off_mock = MagicMock()
-        inherited_off = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(False, inherited_off_mock))
-        assert inherited_off.lidarr_details["add_missing"] is False
-        assert inherited_off.do_missing is False
-
-        # Per-collection opt-out when library add_missing is true
-        opted_out_mock = MagicMock()
-        opted_out = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True, "lidarr_add_missing": False}, library=make_music_library(True, opted_out_mock))
-        assert opted_out.lidarr_details["add_missing"] is False
-        assert opted_out.do_missing is False
-        opted_out.missing_albums = list(sample_album)
-        opted_out.run_missing()
-        opted_out_mock.assert_not_called()
-
-        # Per-collection opt-in when library add_missing is false
-        opted_in_mock = MagicMock()
-        opted_in = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True, "lidarr_add_missing": True}, library=make_music_library(False, opted_in_mock))
-        assert opted_in.lidarr_details["add_missing"] is True
-        assert opted_in.do_missing is True
-        opted_in.missing_albums = list(sample_album)
-        opted_in.run_missing()
-        opted_in_mock.assert_called_once_with([("11111111-1111-4111-8111-111111111111", "Artist A - Album A")])
-
-        # Non-album Music levels stay off even when library add_missing is true
-        track_mock = MagicMock()
-        track_builder = CollectionBuilder(config, MagicMock(), "Tracks", {"builder_level": "track", "library_all": True}, library=make_music_library(True, track_mock))
-        assert track_builder.lidarr_details["add_missing"] is False
-        assert track_builder.do_missing is False
-
-        # Excluded from playlists, included in music and parts-collection attributes
-        assert "lidarr_add_missing" not in playlist_attributes
-        assert "lidarr_add_missing" in builder_module.music_attributes
-        assert "lidarr_add_missing" in parts_collection_valid
+        artist_builder = make_builder(library=library, libraries=[library], builder_level="artist")
+        artist_builder.filter_and_save_items([("5d07bc8c403c6402904a1b2a", "plex")])
+        assert artist_builder.found_items == [artist]
+        assert "artist" in library.plex_map_levels
 
     @staticmethod
     def _tmdb_filter_builder(monkeypatch, tmdb_error):
@@ -907,6 +920,165 @@ def test_top_badge_availability_filter_rejects_missing_rating(rating, expected, 
     assert builder.check_value_filter(SimpleNamespace(title="Dune")) is expected
 
 
+class TestLidarrMissingAlbums:
+    def test_run_missing_sends_only_not_found_albums_and_skips_ambiguous_tracks_and_artists(self, monkeypatch):
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "logger", logger)
+        recorded = []
+        lidarr_fake = SimpleNamespace(add_missing=True, add_albums=lambda items: recorded.extend(items), add_artists=MagicMock())
+        library = SimpleNamespace(name="Music", is_movie=False, is_show=False, is_music=True, Lidarr=lidarr_fake, add_missing=MagicMock())
+        builder = make_builder(
+            library=library,
+            details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
+            do_report=False,
+            missing_artists=[{"name": "Artist Only", "mbid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "reason": "not found"}],
+            missing_albums=[
+                {"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"},
+                {"artist": "Artist D", "name": "Album D", "mbid": "44444444-4444-4444-8444-444444444444", "reason": "ambiguous"},
+            ],
+            missing_tracks=[
+                {"artist": "Artist B", "album": "Album B", "name": "Track B", "mbid": "22222222-2222-4222-8222-222222222222", "reason": "not found"},
+                {"artist": "Artist C", "album": "Album C", "name": "Track C", "mbid": "", "reason": "not found"},
+            ],
+        )
+
+        assert builder.run_missing() == (0, 0)
+        assert recorded == [("11111111-1111-4111-8111-111111111111", "Artist A - Album A")]
+        lidarr_fake.add_artists.assert_not_called()
+
+    def test_run_missing_skips_lidarr_when_add_missing_is_off_or_playlist_or_no_albums_missing(self, monkeypatch):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        add_albums = MagicMock()
+        library = SimpleNamespace(name="Music", is_movie=False, is_show=False, is_music=True, Lidarr=SimpleNamespace(add_missing=False, add_albums=add_albums))
+        builder = make_builder(
+            library=library,
+            details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
+            missing_albums=[{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}],
+            missing_tracks=[],
+            missing_artists=[],
+        )
+        builder.run_missing()
+        add_albums.assert_not_called()
+
+        library.Lidarr = SimpleNamespace(add_missing=True, add_albums=add_albums)
+        builder.playlist = True
+        builder.music_playlist = True
+        builder.run_missing()
+        add_albums.assert_not_called()
+
+        builder.playlist = False
+        builder.music_playlist = False
+        builder.missing_albums = [{"artist": "Artist D", "name": "Album D", "mbid": "44444444-4444-4444-8444-444444444444", "reason": "ambiguous"}]
+        builder.missing_tracks = [{"artist": "Artist B", "album": "Album B", "name": "Track B", "mbid": "22222222-2222-4222-8222-222222222222", "reason": "not found"}]
+        builder.missing_artists = [{"name": "Artist Only", "mbid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "reason": "not found"}]
+        builder.run_missing()
+        add_albums.assert_not_called()
+
+    def test_run_missing_logs_lidarr_failures_for_album_collections(self, monkeypatch):
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "logger", logger)
+        add_albums = MagicMock(side_effect=Failed("Lidarr Error: 500 Server Error"))
+        library = SimpleNamespace(name="Music", is_movie=False, is_show=False, is_music=True, Lidarr=SimpleNamespace(add_missing=True, add_albums=add_albums))
+        builder = make_builder(
+            library=library,
+            details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
+            missing_artists=[],
+            missing_albums=[{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}],
+            missing_tracks=[],
+        )
+
+        assert builder.run_missing() == (0, 0)
+        add_albums.assert_called_once_with([("11111111-1111-4111-8111-111111111111", "Artist A - Album A")])
+        assert logger.error_messages == ["Lidarr Error: 500 Server Error"]
+
+    def test_run_missing_does_not_call_lidarr_on_non_music_backends(self, monkeypatch):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        add_albums = MagicMock()
+        library = SimpleNamespace(name="Movies", is_movie=True, is_show=False, is_music=False, Lidarr=SimpleNamespace(add_missing=True, add_albums=add_albums))
+        builder = make_builder(
+            library=library,
+            details={"show_missing": False, "show_filtered": False, "missing_only_released": False},
+            missing_albums=[{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}],
+            missing_tracks=[],
+            missing_artists=[],
+        )
+        builder.run_missing()
+        add_albums.assert_not_called()
+
+    def test_lidarr_add_missing_collection_override_and_do_missing(self, monkeypatch):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+
+        def make_music_library(add_missing, add_albums_mock):
+            library = MagicMock()
+            library.is_movie = False
+            library.is_show = False
+            library.is_music = True
+            library.type = "Artist"
+            library.mass_collection_mode = None
+            library.minimum_items = 1
+            library.collection_order = "release"
+            library.default_collection_order = "release"
+            library.sync_mode = "sync"
+            library.show_missing = False
+            library.show_missing_assets = False
+            library.save_report = False
+            library.Radarr = None
+            library.Sonarr = None
+            library.Lidarr = SimpleNamespace(add_missing=add_missing, add_albums=add_albums_mock)
+            library.split.side_effect = lambda key: (key, "", key)
+            library.get_collection.side_effect = Failed("Plex Error: Collection not found")
+            return library
+
+        config = MagicMock()
+        config.no_report = False
+        config.no_missing = False
+        config.show_missing = False
+        config.save_report = False
+        config.Seerr = None
+
+        sample_album = [{"artist": "Artist A", "name": "Album A", "mbid": "11111111-1111-4111-8111-111111111111", "reason": "not found"}]
+
+        # Inherited from library setting
+        inherited_on_mock = MagicMock()
+        inherited_on = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(True, inherited_on_mock))
+        assert inherited_on.lidarr_details["add_missing"] is True
+        assert inherited_on.do_missing is True
+
+        inherited_off_mock = MagicMock()
+        inherited_off = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True}, library=make_music_library(False, inherited_off_mock))
+        assert inherited_off.lidarr_details["add_missing"] is False
+        assert inherited_off.do_missing is False
+
+        # Per-collection opt-out when library add_missing is true
+        opted_out_mock = MagicMock()
+        opted_out = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True, "lidarr_add_missing": False}, library=make_music_library(True, opted_out_mock))
+        assert opted_out.lidarr_details["add_missing"] is False
+        assert opted_out.do_missing is False
+        opted_out.missing_albums = list(sample_album)
+        opted_out.run_missing()
+        opted_out_mock.assert_not_called()
+
+        # Per-collection opt-in when library add_missing is false
+        opted_in_mock = MagicMock()
+        opted_in = CollectionBuilder(config, MagicMock(), "Albums", {"builder_level": "album", "library_all": True, "lidarr_add_missing": True}, library=make_music_library(False, opted_in_mock))
+        assert opted_in.lidarr_details["add_missing"] is True
+        assert opted_in.do_missing is True
+        opted_in.missing_albums = list(sample_album)
+        opted_in.run_missing()
+        opted_in_mock.assert_called_once_with([("11111111-1111-4111-8111-111111111111", "Artist A - Album A")])
+
+        # Non-album Music levels stay off even when library add_missing is true
+        track_mock = MagicMock()
+        track_builder = CollectionBuilder(config, MagicMock(), "Tracks", {"builder_level": "track", "library_all": True}, library=make_music_library(True, track_mock))
+        assert track_builder.lidarr_details["add_missing"] is False
+        assert track_builder.do_missing is False
+
+        # Excluded from playlists, included in music and parts-collection attributes
+        assert "lidarr_add_missing" not in playlist_attributes
+        assert "lidarr_add_missing" in builder_module.music_attributes
+        assert "lidarr_add_missing" in parts_collection_valid
+
+
 class TestMDBListValueFilterPrefetch:
     def test_skips_items_with_fresh_overlay_values(self):
         cache = MagicMock()
@@ -1052,6 +1224,258 @@ class TestTextfile:
     def test_inline_text_supports_custom_sort_and_show_parts(self):
         assert "text" in custom_sort_builders
         assert "text" in parts_collection_valid
+
+    def test_music_attributes_and_default_level_for_text_builders(self):
+        for method in ("text", "text_file", "plex_id", "plex_rating_key"):
+            assert method in builder_module.music_attributes
+        assert builder_module._default_music_level({"text": "text"}) == "track"
+        assert builder_module._default_music_level({"text_file": "text_file"}) == "track"
+        assert builder_module._default_music_level({"plex_id": "plex_id"}) == "track"
+        assert builder_module._default_music_level({"plex_rating_key": "plex_rating_key"}) == "track"
+
+    @pytest.mark.parametrize(("extra", "expected_level"), [({}, "track"), ({"builder_level": "album"}, "album"), ({"builder_level": "artist"}, "artist")])
+    def test_music_text_collection_defaults_to_track_and_honors_explicit_level(self, monkeypatch, extra, expected_level):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        library = MagicMock()
+        library.name = "Music"
+        library.is_movie = False
+        library.is_show = False
+        library.is_music = True
+        library.type = "Music"
+        library.collections = []
+        library.mass_collection_mode = None
+        library.minimum_items = 1
+        library.default_collection_order = None
+        library.collection_order = "release"
+        library.sync_mode = "sync"
+        library.split.side_effect = lambda key: (key, "", key)
+        library.get_collection.return_value = None
+        config = MagicMock()
+        config.no_report = True
+        config.no_missing = True
+        config.TextFile.validate_text.side_effect = lambda value: value
+
+        definition = {"text": "Daft Punk - Discovery - Digital Love", **extra}
+        builder = CollectionBuilder(config, MagicMock(), "Late Night", definition, library=library)
+
+        assert builder.builder_level == expected_level
+        assert builder.builders == [("text", "Daft Punk - Discovery - Digital Love")]
+
+    @staticmethod
+    def _make_music_library(get_all_fn, items_by_key):
+        import types
+
+        from modules.library import Library
+
+        library = MagicMock()
+        library.name = "Music"
+        library.is_movie = False
+        library.is_show = False
+        library.is_music = True
+        library.type = "Music"
+        library.collections = []
+        library.mass_collection_mode = None
+        library.minimum_items = 1
+        library.default_collection_order = None
+        library.collection_order = "release"
+        library.sync_mode = "sync"
+        library.users = []
+        library.account = SimpleNamespace(username="owner")
+        library.ignore_ids = []
+        library.ignore_imdb_ids = []
+        library.split.side_effect = lambda key: (key, "", key)
+        library.get_collection.return_value = None
+        library.get_playlist.return_value = None
+        library.plex_map = {}
+        library.plex_map_levels = set()
+        library.get_all.side_effect = get_all_fn
+        library.fetch_item.side_effect = lambda rk: items_by_key[rk]
+        library._add_to_plex_map = types.MethodType(Library._add_to_plex_map, library)
+        library.map_plex_ids = types.MethodType(Library.map_plex_ids, library)
+        library.ensure_plex_map = types.MethodType(Library.ensure_plex_map, library)
+        return library
+
+    def test_music_playlist_explicit_artist_level_resolves_artist_ids(self, monkeypatch):
+        class FakeArtist:
+            def __init__(self, rating_key, title, guid, mbid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+                self.guids = [SimpleNamespace(id=f"mbid://{mbid}")]
+
+        class FakeTrack:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.grandparentTitle = "Other Artist"
+                self.parentTitle = "Other Album"
+                self.title = title
+                self.guid = guid
+                self.guids = []
+
+        plex_artist = FakeArtist(501, "Daft Punk", "plex://artist/5d07bc8c403c6402904a1b2a", "056e4f3e-d505-4dad-8ec1-d04f521cbb56")
+        mbid_artist = FakeArtist(502, "Air", "plex://artist/5d07bc8c403c6402904a1b2b", "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11")
+        track = FakeTrack(503, "Digital Love", "plex://track/5d07bc8c403c6402904a1b2c")
+        items_by_key = {501: plex_artist, 502: mbid_artist, 503: track}
+        get_all_levels = []
+
+        def get_all(builder_level=None):
+            get_all_levels.append(builder_level)
+            return [plex_artist, mbid_artist] if builder_level == "artist" else [track]
+
+        monkeypatch.setattr(builder_module, "Artist", FakeArtist)
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        library = self._make_music_library(get_all, items_by_key)
+        config = MagicMock()
+        config.no_report = True
+        config.no_missing = True
+        config.general = {"playlist_sync_to_users": "all", "playlist_exclude_users": []}
+        config.TextFile.validate_text.side_effect = lambda value: value
+
+        definition = {
+            "builder_level": "artist",
+            "text": "plex:5d07bc8c403c6402904a1b2a\nmbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11",
+        }
+        builder = CollectionBuilder(config, MagicMock(), "Artist Playlist", definition, library=library, music_playlist=True)
+
+        assert builder.builder_level == "artist"
+        builder.filter_and_save_items(
+            [
+                ("5d07bc8c403c6402904a1b2a", "plex"),
+                ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+            ]
+        )
+
+        assert builder.found_items == [plex_artist, mbid_artist]
+        assert library.plex_map_levels == {"artist"}
+        assert set(get_all_levels) == {"artist"}
+
+    def test_show_playlist_builder_level_show_keeps_item_while_music_playlist_sets_artist(self, monkeypatch):
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        show_library = MagicMock()
+        show_library.name = "TV Shows"
+        show_library.is_movie = False
+        show_library.is_show = True
+        show_library.is_music = False
+        show_library.type = "Show"
+        show_library.collections = []
+        show_library.mass_collection_mode = None
+        show_library.minimum_items = 1
+        show_library.default_collection_order = None
+        show_library.collection_order = "release"
+        show_library.sync_mode = "sync"
+        show_library.users = []
+        show_library.account = SimpleNamespace(username="owner")
+        show_library.split.side_effect = lambda key: (key, "", key)
+        show_library.get_collection.return_value = None
+        show_library.get_playlist.return_value = None
+
+        music_library = self._make_music_library(lambda builder_level=None: [], {})
+        config = MagicMock()
+        config.no_report = True
+        config.no_missing = True
+        config.general = {"playlist_sync_to_users": "all", "playlist_exclude_users": []}
+        config.library_map = {"TV Shows": show_library}
+        config.TextFile.validate_text.side_effect = lambda value: value
+
+        show_playlist = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Show Playlist",
+            {"libraries": "TV Shows", "builder_level": "show", "text": "tvdb:361702"},
+        )
+        assert show_playlist.playlist is True
+        assert show_playlist.library is show_library
+        assert show_playlist.builder_level == "item"
+
+        show_collection = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Show Collection",
+            {"builder_level": "show", "text": "tvdb:361702"},
+            library=show_library,
+        )
+        assert show_collection.playlist is False
+        assert show_collection.builder_level == "show"
+
+        music_playlist = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Music Playlist",
+            {"builder_level": "artist", "text": "plex:5d07bc8c403c6402904a1b2a"},
+            library=music_library,
+            music_playlist=True,
+        )
+        assert music_playlist.playlist is True
+        assert music_playlist.music_playlist is True
+        assert music_playlist.builder_level == "artist"
+
+    def test_music_plex_id_and_rating_key_default_to_track_and_honor_explicit_artist_level(self, monkeypatch):
+        class FakeArtist:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        class FakeTrack:
+            def __init__(self, rating_key, title, guid):
+                self.ratingKey = rating_key
+                self.key = f"/library/metadata/{rating_key}"
+                self.title = title
+                self.guid = guid
+
+        artist = FakeArtist(601, "Daft Punk", "plex://artist/5d07bc8c403c6402904a1b2a")
+        track = FakeTrack(602, "Digital Love", "plex://track/5d07bc8c403c6402904a1b2c")
+        items_by_key = {601: artist, 602: track}
+
+        def get_all(builder_level=None):
+            return [track] if builder_level == "track" else [artist]
+
+        monkeypatch.setattr(builder_module, "Artist", FakeArtist)
+        monkeypatch.setattr(builder_module, "Track", FakeTrack)
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        config = MagicMock()
+        config.no_report = True
+        config.no_missing = True
+
+        track_id_library = self._make_music_library(get_all, items_by_key)
+        track_id_builder = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Track By Plex ID",
+            {"plex_id": "plex://track/5d07bc8c403c6402904a1b2c"},
+            library=track_id_library,
+        )
+        assert track_id_builder.builder_level == "track"
+        track_id_builder.filter_and_save_items([("plex://track/5d07bc8c403c6402904a1b2c", "plex")])
+        assert track_id_builder.found_items == [track]
+
+        rating_key_library = self._make_music_library(get_all, items_by_key)
+        rating_key_builder = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Track By Rating Key",
+            {"plex_rating_key": 602},
+            library=rating_key_library,
+        )
+        assert rating_key_builder.builder_level == "track"
+        rating_key_builder.filter_and_save_items([(602, "ratingKey")])
+        assert rating_key_builder.found_items == [track]
+
+        artist_id_library = self._make_music_library(get_all, items_by_key)
+        artist_id_builder = CollectionBuilder(
+            config,
+            MagicMock(),
+            "Artist By Plex ID",
+            {"builder_level": "artist", "plex_id": "plex://artist/5d07bc8c403c6402904a1b2a"},
+            library=artist_id_library,
+        )
+        assert artist_id_builder.builder_level == "artist"
+        artist_id_builder.filter_and_save_items([("plex://artist/5d07bc8c403c6402904a1b2a", "plex")])
+        assert artist_id_builder.found_items == [artist]
 
     def test_value_filter_is_allowed_for_episode_overlays(self):
         assert "value_filter" in parts_collection_valid
@@ -1853,6 +2277,37 @@ class TestGatherIds:
 
         assert builder.gather_ids("text", [12345]) == [(12345, "tmdb")]
         text_file.get_text_ids.assert_called_once_with([12345], is_movie)
+
+    def test_dispatches_music_text_builders_only_when_every_library_is_music(self):
+        text_file = MagicMock()
+        text_file.get_text_ids.return_value = [(12345, "ratingKey")]
+        text_file.get_ids.return_value = [(12345, "ratingKey")]
+        music_library = SimpleNamespace(type="Music", is_movie=False, is_music=True)
+        movie_library = SimpleNamespace(type="Movie", is_movie=True, is_music=False)
+
+        music_builder = make_builder(
+            config=SimpleNamespace(Cache=None, TextFile=text_file, get_service_lock=lambda key: contextlib.nullcontext()),
+            library=music_library,
+            libraries=[music_library],
+            playlist=True,
+            details={"cache_builders": 0},
+        )
+        assert music_builder.gather_ids("text", [12345]) == [(12345, "ratingKey")]
+        text_file.get_text_ids.assert_called_once_with([12345], None, is_music=True)
+        assert music_builder.gather_ids("text_file", "tracks.txt") == [(12345, "ratingKey")]
+        text_file.get_ids.assert_called_once_with("tracks.txt", None, is_music=True)
+
+        text_file.reset_mock()
+        text_file.get_text_ids.return_value = [(12345, "number")]
+        mixed_builder = make_builder(
+            config=SimpleNamespace(Cache=None, TextFile=text_file, get_service_lock=lambda key: contextlib.nullcontext()),
+            library=music_library,
+            libraries=[music_library, movie_library],
+            playlist=True,
+            details={"cache_builders": 0},
+        )
+        assert mixed_builder.gather_ids("text", [12345]) == [(12345, "number")]
+        text_file.get_text_ids.assert_called_once_with([12345], None)
 
     def test_dispatches_tracearr_builder(self):
         tracearr = MagicMock()
