@@ -471,7 +471,7 @@ The available setting attributes which can be set at each level are outlined bel
 
     **Accepted Values:** `true` or `false`.
 
-    **Default Value:** `true`
+    **Default Value:** `false`
 
     ???+ example "Example"
 
