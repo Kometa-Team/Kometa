@@ -77,7 +77,7 @@ lxml==6.2.1
     # via
     #   kometa
     #   letterboxdpy
-markdown==3.11.4
+markdown==3.11.5
     # via apprise
 num2words==0.5.14
     # via kometa
