@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from lxml import html
 
 import modules.builder
 import modules.mojo as mojo
@@ -154,3 +155,10 @@ def test_out_of_range_offset_is_an_error(chart_url, range_type):
 def test_out_of_range_year_offset_is_an_error(chart_url):
     with pytest.raises(util.BuilderValidationError, match="year attribute invalid"):
         chart_url("quarterly", "q1", "current-9999999999999")
+
+
+def test_imdb_id_comes_from_the_release_title_tab():
+    page = '<a href="/title/tt0000001/">Related</a><a class="mojo-navigation-tab mojo-navigation-tab-active" href="/title/tt13433802/?ref_=bo_rl_tab">Title</a>'
+    client = mojo.BoxOfficeMojo.__new__(mojo.BoxOfficeMojo)
+    client._request = MagicMock(return_value=html.fromstring(page))
+    assert client._imdb("/release/rl1/") == "tt13433802"
