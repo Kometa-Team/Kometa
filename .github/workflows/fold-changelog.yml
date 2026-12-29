@@ -1,0 +1,96 @@
+name: Fold Changelog
+
+on:
+  push:
+    branches: [nightly]
+    paths:
+      - 'changelog.d/**'
+      - '!changelog.d/README.md'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: fold-changelog-nightly
+  cancel-in-progress: false
+
+jobs:
+  fold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+
+      - name: Create App Token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app-token
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_TOKEN }}
+          permission-contents: write
+
+      - name: Check Out Repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          ref: nightly
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Fold Changelog Fragments and Push
+        run: |
+          set -euo pipefail
+
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+
+          for attempt in 1 2 3 4 5; do
+            python scripts/changelog.py fold
+
+            if git diff --quiet -- CHANGELOG.md && [ -z "$(git status --porcelain -- changelog.d)" ]; then
+              echo "No changelog changes to commit."
+              exit 0
+            fi
+
+            subject=$(git log -1 --invert-grep --extended-regexp --grep='^(\[[0-9]+\] )?Fold changelog' HEAD --pretty=format:%s || true)
+            if [ -z "${subject}" ]; then
+              subject=$(git log -1 HEAD --pretty=format:%s)
+            fi
+            subject=$(printf '%s\n' "${subject}" | sed -E 's/^\[[0-9]+\] //' | sed -E 's/^Fold changelog:[[:space:]]*//')
+            if [ -n "${subject}" ]; then
+              commit_title="Fold changelog: ${subject}"
+            else
+              commit_title="Fold changelog fragments"
+            fi
+
+            git add -A -- CHANGELOG.md changelog.d
+            git commit -m "${commit_title}" -m "[skip ci]"
+
+            if git push origin HEAD:refs/heads/nightly; then
+              exit 0
+            fi
+
+            echo "Push attempt ${attempt} rejected; fetching latest nightly and retrying..."
+            git fetch origin nightly
+            git reset --hard origin/nightly
+          done
+
+          echo "::error::Failed to push folded changelog to nightly after 5 attempts."
+          exit 1
+
+      - name: Discord Failure Notification
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
+        if: failure()
+        with:
+          webhook_id_token: ${{ secrets.BUILD_WEBHOOK }}
+          message: ${{ vars.BUILD_FAILURE_ROLE }}
+          title: "${{ vars.NAME }} changelog fold: ${{ vars.TEXT_FAILURE }}"
+          url: https://github.com/Kometa-Team/${{ vars.REPO_NAME }}/actions/runs/${{ github.run_id }}
+          color: ${{ vars.COLOR_FAILURE }}
+          username: ${{ vars.BOT_NAME }}
+          avatar_url: ${{ vars.BOT_IMAGE }}
+          author: ${{ vars.GIT_NAME }}
+          author_icon_url: ${{ vars.GIT_IMAGE }}

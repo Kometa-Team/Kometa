@@ -65,6 +65,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Validate changelog fragments
+        run: python scripts/changelog.py validate
+
       - name: Verify uv.lock and requirements.txt are current
         # uv.lock is the single source of truth for what gets installed; requirements.txt
         # is generated from it. This fails the PR if either has drifted from pyproject.toml.

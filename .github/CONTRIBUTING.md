@@ -78,9 +78,11 @@ Tests live in `tests/`, grouped by the module or behaviour they cover; [`tests/R
 
 ## Changelog
 
-Any PR beyond a minor tweak (typo fix, value replacement) must include a `CHANGELOG.md` entry under `## [Unreleased]`.
+Any PR beyond a minor tweak (typo fix, value replacement) should add a changelog fragment under `changelog.d/<slug>.md` (for example `changelog.d/fix-seerr-timeout.md`) instead of editing `CHANGELOG.md` directly. Using one file per PR avoids merge conflicts when multiple PRs are open at once.
 
-Use the appropriate section - standard keepachangelog types take priority; Kometa-specific sections are also available:
+When your PR merges to `nightly`, the `Fold Changelog` GitHub Action automatically folds every fragment under `changelog.d/` into `## [Unreleased]` in `CHANGELOG.md` and deletes the fragment file. Direct edits to `CHANGELOG.md` remain allowed for existing open PRs and manual maintainer prep.
+
+Each fragment uses one or more exact `### <Section>` headings from the table below followed by `- ` bullet entries. Standard keepachangelog types take priority; Kometa-specific sections are also available:
 
 | Section | Use for |
 | ------- | ------- |
@@ -95,16 +97,24 @@ Use the appropriate section - standard keepachangelog types take priority; Komet
 | `### Docs` | Documentation-only changes |
 | `### Defaults` | Changes to the shipped default collection/overlay files |
 
-Keep entries concise and user-facing - describe what changed and why it matters to the user, not implementation detail. Reference the related issue number where applicable (e.g. `#3006`).
+Example fragment (`changelog.d/fix-example.md`):
 
-**Cutting a release (maintainers only):** Before tagging, rename `## [Unreleased]` to `## [vX.Y.Z] - YYYY-MM-DD`, add a fresh `## [Unreleased]` above it, and update the `[unreleased]` compare link at the bottom of `CHANGELOG.md`. The `docker-version.yml` workflow reads this version block automatically via `mindsers/changelog-reader-action` to populate the GitHub Release body.
+```markdown
+### Fixed
+
+- Explain what changed and why it matters to users. (#3006)
+```
+
+Keep entries concise and user-facing - describe what changed and why it matters to the user, not implementation detail. Reference the related issue number where applicable (e.g. `#3006`). Validate fragments locally with `python scripts/changelog.py validate` (CI runs the same check on every PR). See [`changelog.d/README.md`](../changelog.d/README.md) for the full format rules.
+
+**Cutting a release (maintainers only):** `release-master.yml` automatically runs `python scripts/changelog.py release <version>` to fold any remaining fragments, stamp `## [vX.Y.Z] - YYYY-MM-DD` under a fresh `## [Unreleased]`, and update the compare links at the bottom of `CHANGELOG.md`. If a maintainer manually preps `## [vX.Y.Z]` beforehand and leaves `## [Unreleased]` and `changelog.d/` empty, the workflow leaves `CHANGELOG.md` untouched. The `docker-version.yml` workflow reads this version block automatically via `mindsers/changelog-reader-action` to populate the GitHub Release body.
 
 ## Pull request checklist
 
 - [ ] Branch is up to date with `nightly` (`git rebase upstream/nightly`)
 - [ ] All pre-commit hooks pass
 - [ ] Tests pass locally
-- [ ] `CHANGELOG.md` updated under `## [Unreleased]`
+- [ ] Changelog fragment added under `changelog.d/<slug>.md` (validated with `python scripts/changelog.py validate`)
 - [ ] Documentation updated if the change affects user-facing behaviour
 - [ ] PR is kept small and focused - one logical change per PR where possible
 - [ ] PR description explains what the change does and how it was tested

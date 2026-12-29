@@ -128,7 +128,10 @@ jobs:
             echo "pr-tag=${pr_tag}" >> $GITHUB_OUTPUT
 
             value=$(cat VERSION)
-            old_msg=$(git log -1 HEAD --pretty=format:%s)
+            old_msg=$(git log -1 --invert-grep --extended-regexp --grep='^(\[[0-9]+\] )?Fold changelog' HEAD --pretty=format:%s || true)
+            if [[ -z "${old_msg}" ]]; then
+                old_msg=$(git log -1 HEAD --pretty=format:%s)
+            fi
             version="${value%-build*}"
 
             if [[ "$value" == *"-"* ]]; then
