@@ -1,10 +1,11 @@
 from datetime import datetime
 
+from lxml import html
 from num2words import num2words
 
 from modules import util
 from modules.request import parse_qs, urlparse
-from modules.util import Failed
+from modules.util import Failed, ServiceError
 
 logger = util.logger
 
@@ -164,8 +165,11 @@ class BoxOfficeMojo:
         logger.trace(f"URL: {base_url}{url}")
         if params:
             logger.trace(f"Params: {params}")
-        response = self.requests.get_html(f"{base_url}{url}", header=True, params=params)
-        return response.xpath(xpath) if xpath else response
+        response = self.requests.get(f"{base_url}{url}", header=True, params=params)
+        if response.status_code == 503:
+            raise ServiceError("Mojo Error: Box Office Mojo is refusing requests (HTTP 503). Lookups already cached are kept, so try again later.")
+        page = html.fromstring(response.content)
+        return page.xpath(xpath) if xpath else page
 
     def _parse_list(self, url, params, limit):
         response = self._request(url, params=params)
@@ -266,17 +270,18 @@ class BoxOfficeMojo:
                 imdb_id = item[7:-1]
             else:
                 imdb_id = None
-                expired = None
                 if self.cache:
-                    imdb_id, expired = self.cache.query_mojo_map(item)
-                if not imdb_id or expired is not False:
+                    imdb_id, _ = self.cache.query_mojo_map(item)  # a release's IMDb ID never changes, so expiry is ignored
+                if not imdb_id:
                     try:
                         imdb_id = self._imdb(item)
+                    except ServiceError:
+                        raise
                     except Failed as e:
                         logger.error(e)
                         continue
                     if self.cache:
-                        self.cache.update_mojo_map(expired, item, imdb_id)
+                        self.cache.update_mojo_map(None, item, imdb_id)
             ids.append((imdb_id, "imdb"))
         logger.info(f"Processed {total_items} IMDb IDs")
         return ids

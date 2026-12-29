@@ -15,6 +15,12 @@ sorting**; they do not support shows.
 | [`mojo_never`](#boxofficemojo-never-hit) | Grosses for movies that never reached a chart position |
 | [`mojo_record`](#boxofficemojo-other-records) | Opening, daily, weekend, and other records |
 
+## Caching and rate limits
+
+Kometa caches the IMDb ID of every release it looks up and does not look it up again, even after `cache_expiration`. The charts themselves are read on every run, so collections follow them.
+
+BoxOfficeMojo may refuse requests after a few hundred lookups in a row. Kometa then stops, leaves the collection unchanged, and finishes on a later run from where it stopped.
+
 ## Shared options and value types
 
 Each builder takes a **dictionary**: place its options beneath the builder name,
