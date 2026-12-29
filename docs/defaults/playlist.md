@@ -51,7 +51,7 @@ playlist_files:
           radarr_add_missing: true #(1)!
     ```
 
-    1. Adds items from the source list which are not in Plex to Radarr
+    1. Adds items from the source list which are not on the media server to Radarr
 
 ??? example "Example Template Adding Default Playlists (Click to Expand)"
 

@@ -56,4 +56,4 @@ hide:
 
     === "Aspect Ratio Collections"
 
-        The Aspect Ratio collections use Plex searches and filters based on a fixed list of aspect ratios.
+        The Aspect Ratio collections use library searches and filters based on a fixed list of aspect ratios.

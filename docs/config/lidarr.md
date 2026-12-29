@@ -6,7 +6,7 @@ hide:
 ---
 # Lidarr Attributes
 
-Lidarr integration is optional. It manages **artists** from a Plex music library; it does not add individual tracks. Kometa reads a Plex artist's `mbid://` GUID and adds the artist only when it contains one valid MusicBrainz artist ID. Artists without that GUID are reported and skipped. See the [Lidarr builders](../files/builders/lidarr/index.md) for artist collections sourced from Lidarr.
+Lidarr integration is optional. It manages **artists** from a music library; it does not add individual tracks. Kometa reads the library artist's MusicBrainz ID and adds the artist only when it contains a valid MusicBrainz artist ID. Artists without that GUID are reported and skipped. See the [Lidarr builders](../files/builders/lidarr/index.md) for artist collections sourced from Lidarr.
 
 ```yaml title="config.yml Lidarr sample"
 lidarr:
@@ -34,7 +34,7 @@ The settings may be declared globally or overridden in an individual library's `
 | `url` | Lidarr URL. |
 | `token` | Lidarr API key. |
 | `add_missing` | Reserved for future artist-add operations; Lidarr builders only return artists already tracked by Lidarr. |
-| `add_existing` | Enables `lidarr_add_all_existing`, which adds the current Plex artists. |
+| `add_existing` | Enables `lidarr_add_all_existing`, which adds the current artists. |
 | `upgrade_existing` | Changes an existing artist to the configured quality profile. |
 | `monitor_existing` | Changes an existing artist's monitored state. |
 | `ignore_cache` | Ignores Kometa's successful-add cache. |
@@ -44,8 +44,8 @@ The settings may be declared globally or overridden in an individual library's `
 | `quality_profile` | Lidarr quality-profile name (case-insensitive) or numeric ID. |
 | `tag` | Tag or list of tags applied to new artists. |
 | `search` | Search for missing albums after adding an artist. |
-| `lidarr_path` | Lidarr's view of the music root when its path differs from Plex's. |
-| `plex_path` | Plex's corresponding music-root path. |
+| `lidarr_path` | Lidarr's view of the music root when its path differs from the media library's. |
+| `plex_path` | The media library's corresponding music-root path. |
 
 Use these library operations for artist-level synchronization:
 
@@ -56,4 +56,4 @@ operations:
     - kometa
 ```
 
-`lidarr_add_all_existing` adds every Plex artist with a valid MusicBrainz artist GUID. `lidarr_remove_by_tag` removes matching artists from Lidarr but preserves their files and does not create a Lidarr exclusion.
+`lidarr_add_all_existing` adds every artist with a valid MusicBrainz artist GUID. `lidarr_remove_by_tag` removes matching artists from Lidarr but preserves their files and does not create a Lidarr exclusion.
