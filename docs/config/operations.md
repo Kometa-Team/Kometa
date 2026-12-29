@@ -1020,11 +1020,18 @@ Several of these operations perform **mass** updates; these are just that, **mas
 ###### Radarr remove by tag
 
 ??? info "`radarr_remove_by_tag` - Removes every item from Radarr with the Tags given."
-    Removes every item from Radarr with the Tags given.
+    Removes every item from Radarr with the Tags given. If you give several tags, only items that have all of them are removed. Their files are kept.
+
+    ???+ warning
+
+        This checks everything in the connected Radarr, not only the items in this library.
 
     **Attribute:** `radarr_remove_by_tag`
 
     **Accepted Values:** List :material-information-outline:{ data-tooltip data-tooltip-id="tippy-yaml-lists" } or comma separated string of tags.
+
+    Set it to `false` or leave it empty to turn it off. If a tag is empty or not text, for example because of an extra comma or a missing placeholder next to other tags, Kometa logs an error and removes nothing.
+    Put a tag that is only a number in quotes. The words `true`, `false`, `yes`, `no`, `on`, `off`, `none` and `null` only work as tags in a list. Quote them there, such as `["off"]`, so that YAML reads them as text.
 
     ???+ example "Example"
 
@@ -1060,11 +1067,18 @@ Several of these operations perform **mass** updates; these are just that, **mas
 ###### Sonarr remove by tag
 
 ??? info "`sonarr_remove_by_tag` - Removes every item from Sonarr with the Tags given."
-    Removes every item from Sonarr with the Tags given.
+    Removes every item from Sonarr with the Tags given. If you give several tags, only items that have all of them are removed. Their files are kept.
+
+    ???+ warning
+
+        This checks everything in the connected Sonarr, not only the items in this library.
 
     **Attribute:** `sonarr_remove_by_tag`
 
     **Accepted Values:** List :material-information-outline:{ data-tooltip data-tooltip-id="tippy-yaml-lists" } or comma separated string of tags.
+
+    Set it to `false` or leave it empty to turn it off. If a tag is empty or not text, for example because of an extra comma or a missing placeholder next to other tags, Kometa logs an error and removes nothing.
+    Put a tag that is only a number in quotes. The words `true`, `false`, `yes`, `no`, `on`, `off`, `none` and `null` only work as tags in a list. Quote them there, such as `["off"]`, so that YAML reads them as text.
 
     ???+ example "Example"
 

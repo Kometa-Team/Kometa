@@ -56,4 +56,4 @@ operations:
     - kometa
 ```
 
-`lidarr_add_all_existing` adds every artist with a valid MusicBrainz artist GUID. `lidarr_remove_by_tag` removes matching artists from Lidarr but preserves their files and does not create a Lidarr exclusion.
+`lidarr_add_all_existing` adds every artist with a valid MusicBrainz artist GUID. `lidarr_remove_by_tag` removes artists that have all the given tags from Lidarr but preserves their files and does not create a Lidarr exclusion. It checks every artist in the connected Lidarr, not only the artists in this library, and accepts the same values as [`radarr_remove_by_tag`](operations.md#radarr-remove-by-tag).

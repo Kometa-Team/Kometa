@@ -12,6 +12,7 @@ import json
 import os
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -20,7 +21,11 @@ from jsonschema import Draft7Validator, ValidationError
 import modules.builder  # noqa: F401 — pre-import to break circular deps
 import modules.config as config_module
 from modules.config import ConfigFile
+from modules.lidarr import Lidarr
 from modules.media_server import Capability, PlexMediaServer
+from modules.operations import Operations
+from modules.radarr import Radarr
+from modules.sonarr import Sonarr
 from modules.util import Failed
 from tests.conftest import FakeLogger, FakeRequests, InMemoryYAMLRequests
 
@@ -84,6 +89,7 @@ def _patch_everything(monkeypatch: pytest.MonkeyPatch) -> None:
         "modules.github",
         "modules.radarr",
         "modules.sonarr",
+        "modules.lidarr",
         "modules.overlays",
         "modules.omdb",
         "modules.mdblist",
@@ -1448,6 +1454,98 @@ plex:
     else:
         default = os.path.join(str(tmp_path), "Movies_Unused_Assets.yml")
         assert params["unused_assets_report"] == {"path": expected.format(tmp=tmp_path, default=default)}
+
+
+REMOVE_BY_TAG = ["radarr_remove_by_tag", "sonarr_remove_by_tag", "lidarr_remove_by_tag"]
+# One item per tag that a misread value could turn into, so a wrong reading always removes something.
+ARR_ITEMS = {"both": ["mytag1", "mytag2"], "first": ["mytag1"], "untagged": [], "year": ["2024"]} | {word: [word] for word in ("true", "false", "yes", "no", "on", "off", "none", "null", "0", "1")}
+
+
+def removed_by_tag(operation, value, tmp_path, monkeypatch):
+    """Run the operation from config.yml through the real connector and return what it deletes."""
+    params, deleted = {}, []
+
+    def connect(config, library_params):
+        params.update(library_params)
+        return MagicMock(collection_files=["placeholder.yml"])
+
+    monkeypatch.setattr(config_module, "Plex", connect)
+    make_config(
+        tmp_path,
+        config_yaml=BASE_CONFIG.replace("    collection_files: []", f"    collection_files: []\n    operations:\n      {operation}: {value}"),
+        secrets={"tags": "mytag1, mytag2", "disabled": "false", "blank": ""},
+    )
+    service = operation.split("_")[0].capitalize()
+    connector = object.__new__({"Radarr": Radarr, "Sonarr": Sonarr, "Lidarr": Lidarr}[service])
+    if service == "Lidarr":
+        labels = sorted({tag for tags in ARR_ITEMS.values() for tag in tags})
+        routes = {"/tag": [{"id": i, "label": label} for i, label in enumerate(labels)], "/artist": [{"id": name, "artistName": name, "tags": [labels.index(tag) for tag in tags]} for name, tags in ARR_ITEMS.items()]}
+        connector._get_list = routes.__getitem__
+        connector._delete = lambda path, data: deleted.append(path.removeprefix("/artist/"))
+    else:
+        items = [SimpleNamespace(title=name, tags=[SimpleNamespace(label=tag) for tag in tags]) for name, tags in ARR_ITEMS.items()]
+        connector.api = MagicMock()
+        connector.api.all_movies.return_value = connector.api.all_series.return_value = items
+        connector.api.delete_multiple_movies.side_effect = connector.api.delete_multiple_series.side_effect = lambda found: deleted.extend(item.title for item in found)
+    library = MagicMock(items_library_operation=False, mass_collection_mode=None, metadata_backup=None, delete_collections=None)
+    for name in ("show_unmanaged", "show_unconfigured", "assets_for_all", "unused_assets_report", "split_duplicates", *REMOVE_BY_TAG):
+        setattr(library, name, params[operation] if name == operation else None)
+    setattr(library, service, connector)
+    Operations(config=MagicMock(), library=library).run_operations()
+    return deleted, [error for error in config_module.logger.error_messages if operation in error]
+
+
+@pytest.mark.parametrize("operation", REMOVE_BY_TAG)
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("mytag1", ["both", "first"]),
+        ("MyTag1", ["both", "first"]),
+        ("mytag1, MyTag2", ["both"]),
+        ("<<tags>>", ["both"]),
+        ("mytag1, <<missing>>", []),
+        ("[MyTag1, mytag2]", ["both"]),
+        ('["mytag1, mytag2"]', []),
+        ('[" mytag1 "]', []),
+        ('"2024"', ["year"]),
+        ('["2024"]', ["year"]),
+        ('["false"]', ["false"]),
+        ("false", []),
+        ("null", []),
+        ('""', []),
+        ('"  "', []),
+        ("[]", []),
+        ("<<missing>>", []),
+        ("<<blank>>", []),
+    ],
+)
+def test_remove_by_tag_removes_items_with_every_tag(operation, value, expected, tmp_path, monkeypatch):
+    assert removed_by_tag(operation, value, tmp_path, monkeypatch) == (expected, [])
+
+
+@pytest.mark.parametrize("operation", REMOVE_BY_TAG)
+@pytest.mark.parametrize(
+    "value",
+    ["true", "0", "1", "2024", "{mytag1: mytag2}", '"mytag1,"', '"mytag1, , mytag2"', '","', "[mytag1, null]", "[mytag1, <<missing>>]", "[mytag1, <<blank>>]", '[mytag1, " "]', "[mytag1, false]", "[mytag1, 0]", "[[mytag1]]"]
+    + ["<<disabled>>", '"False"', '"true"', '"none"', '"null"', '"yes"', '"no"', '"on"', '"off"', '"mytag1, off"'],
+)
+def test_remove_by_tag_removes_nothing_when_a_value_is_unclear(operation, value, tmp_path, monkeypatch):
+    deleted, errors = removed_by_tag(operation, value, tmp_path, monkeypatch)
+    assert deleted == []
+    assert len(errors) == 1 and errors[0].startswith(f"Config Error: {operation} skipped, nothing is removed.")
+
+
+@pytest.mark.parametrize("operation", REMOVE_BY_TAG)
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_remove_by_tag_schema_accepts_a_list_a_string_or_off(operation, scheduled):
+    schema = json.loads((Path(__file__).resolve().parents[1] / "json-schema" / "config-schema.json").read_text(encoding="utf-8"))
+    validator = Draft7Validator(schema)
+
+    def is_valid(value):
+        operations = [{"schedule": "daily", operation: value}] if scheduled else {operation: value}
+        return validator.is_valid({"plex": {"url": "http://localhost:32400", "token": "token"}, "tmdb": {"apikey": "key"}, "libraries": {"Movies": {"operations": operations}}})
+
+    assert [value for value in ("mytag1, mytag2", ["mytag1", "mytag2"], False, None, True, 2024, ["mytag1", None], ["mytag1", ""]) if is_valid(value)] == ["mytag1, mytag2", ["mytag1", "mytag2"], False, None]
 
 
 def test_playlist_files_scheduled_out_are_loaded_only_for_their_names(tmp_path, monkeypatch):
