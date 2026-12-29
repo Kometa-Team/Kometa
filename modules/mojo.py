@@ -187,10 +187,10 @@ class BoxOfficeMojo:
 
     def _imdb(self, url):
         response = self._request(url)
-        imdb_url = response.xpath("//select[@id='releasegroup-picker-navSelector']/option[text()='All Releases']/@value")
-        if not imdb_url:
+        title_urls = response.xpath("//a[contains(@class, 'mojo-navigation-tab') and starts-with(@href, '/title/tt')]/@href")
+        if not title_urls:
             raise Failed(f"Mojo Error: IMDb ID not found at {base_url}{url}")
-        return imdb_url[0][7:-1]
+        return title_urls[0].split("/")[2]
 
     def get_imdb_ids(self, method, data):
         params = None
