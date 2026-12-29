@@ -640,8 +640,8 @@ def test_gather_ids_dispatches_track_file_and_scopes_cache_key(tmp_path):
     cache.update_list_cache.return_value = "list-key-1"
     builder = make_builder(library=library, builder_level="track", details={"cache_builders": 1}, config=SimpleNamespace(Cache=cache, get_service_lock=lambda key: contextlib.nullcontext()))
     assert builder.gather_ids("track_file", str(csv_path)) == [(88, "ratingKey")]
-    cache.query_list_cache.assert_called_once_with("machine-1:Music:Artist:track_file", str(csv_path), 1)
-    cache.update_list_cache.assert_called_once_with("machine-1:Music:Artist:track_file", str(csv_path), True, 1)
+    cache.query_list_cache.assert_called_once_with(builder._list_cache_type("track_file"), str(csv_path), 1)
+    cache.update_list_cache.assert_called_once_with(builder._list_cache_type("track_file"), str(csv_path), True, 1)
     cache.update_list_ids.assert_called_once_with("list-key-1", [(88, "ratingKey")])
 
 
