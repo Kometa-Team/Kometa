@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `genre` collection defaults now use the War, Science Fiction, TV Movie, and Horror posters for the Spanish genre names `Bélica`, `Ciencia ficción`, `Película de TV`, and `Terror`, instead of requesting image files that do not exist.
+
 - Fix `range_data` in `mojo_domestic` and `mojo_international`. A specific date with `range: daily` now selects that day's chart; before, Kometa logged a warning and used today's chart. `range: monthly` no longer fails with an `AttributeError`, and a quoted week number such as `"5"` now selects week 5 instead of week 50. Values such as `Current`, `Q1`, and a quoted `year` no longer fail or request a missing chart, and a fixed week with an explicit `year` keeps that year when Kometa runs around New Year.
 
 - `range()` schedules now work on Python 3.15. Before, each one failed with `Day of month directive '%d' may not be used without a year directive`, so every collection with a date range, such as the `seasonal` default, was skipped.
