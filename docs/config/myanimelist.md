@@ -63,7 +63,7 @@ To connect to MyAnimeList.net you must create a MyAnimeList application and supp
 1. [Click here to create a MyAnimeList API application.](https://myanimelist.net/apiconfig/create)
 2. Enter an `App Name` for the application; for example, `Kometa`. This name is arbitrary and can be whatever you wish as long as it meets MyAnimeList requirements.
 3. Select `web` for `App Type`.
-4. Enter an `App Description` for the application; for example, `Kometa manages metadata and collections on Plex servers`. 
+4. Enter an `App Description` for the application; for example, `Kometa manages metadata and collections on media servers`. 
    This description is arbitrary and can be whatever you wish as long as it meets MyAnimeList requirements.
 5. Enter `http://localhost/` for `App Redirect URL`.
 6. Enter `https://github.com/Kometa-Team/Kometa` for `Homepage URL`.
