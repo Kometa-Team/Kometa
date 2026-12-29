@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `text` and `text_file` can build Music collections and playlists, and `plex_id` and `plex_rating_key` are now accepted on Music libraries (defaulting to `track` when `builder_level` is omitted). A `text` or `text_file` line can be an `mbid:`, a `plex://` artist, album, or track id, a Plex rating key, or `Artist - Album - Title`. A title line is kept only when one library track has that artist, album, and title, and literal `#` characters inside `Artist - Album - Title` entries are preserved. Any other unmatched line is logged and skipped, and the rest of the list is still applied. Movie and show lists are unchanged.
+- Add the seerr_requests builder. A movie or show collection can include Seerr requests that are already in that library. Declined requests are left out, and so are titles the library does not have. If Seerr cannot be read, Kometa logs a warning, fails the collection, and leaves existing collection membership unchanged.
 - Add `watched_episode_count` to `library_search` and `smart_filter` on TV libraries. It compares how many episodes of a show have been watched with the same number modifiers as `plays`. `watched_episode_count.is: 0` keeps shows that were never started. `unplayed` and `unplayed_episodes` are unchanged.
 - Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
 
@@ -66,6 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `delete_collections` with `configured: false` and the unconfigured-collection report now treat two titles as the same when only the letter case differs. Before, a case change such as Men In Black to Men in Black deleted the collection every run, and Plex reused the old tag casing when it was created again. `configured: true` keeps exact-case title matching. (#4052)
+- When Box Office Mojo refuses requests, which can happen on a long first run of a large chart, the `mojo` builders now stop, log why, and leave the existing collection unchanged. Before, they kept requesting and could return a partial list. Titles already looked up are no longer looked up again when the cache expires.
+- The `mojo` builders find titles again. Box Office Mojo changed its release pages, so each lookup failed with `IMDb ID not found` and collections came back empty.
+- Fix `range_data` in `mojo_domestic` and `mojo_international`. A specific date with `range: daily` now selects that day's chart; before, Kometa logged a warning and used today's chart. `range: monthly` no longer fails with an `AttributeError`, and a quoted week number such as `"5"` now selects week 5 instead of week 50. Values such as `Current`, `Q1`, and a quoted `year` no longer fail or request a missing chart, and a fixed week with an explicit `year` keeps that year when Kometa runs around New Year.
+
+- `range()` schedules now work on Python 3.15. Before, each one failed with `Day of month directive '%d' may not be used without a year directive`, so every collection with a date range, such as the `seasonal` default, was skipped.
 - `mass_metadata_update`, `mass_poster_update` and `mass_background_update` now use the `language` option when `tmdb` is not the first source in the list. Before, it was ignored and the default TMDb language was used.
 - `mdb_commonsense` no longer uses MDBList's estimated age for items read from the cache that have no real Common Sense rating. Cached and fresh MDBList data now give the same result, including for rows already cached. (#4047)
 
@@ -73,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fix native builder schema coverage, playlist search and watchlist dispatch, deprecated alias collisions and template precedence, pilot overlays with mixed targets, and stale native episode state and missing Silo sort dates. Preserve Silo validation errors for invalid sort options.
 
+- `mal_userlist` no longer leaves out anime that MyAnimeList marks as not safe for work. They count towards `limit`, and with add-missing enabled, titles that aren't in the library, including adult ones, can now be sent to Radarr, Sonarr or Seerr.
+- `mojo_international` now uses the chart set in `chart`, such as `germany`, and the international chart by default. Before, it always returned the US domestic chart. `mojo_never`, `mojo_all_time`, and `mojo_record` also keep their country or content rating past the first 200 results. The holiday charts in `mojo_record`, such as `mlk` and `easter_opening`, no longer fail, the `g/pg` rating no longer returns an empty chart, and chart names such as `Germany` work in any case. The collection schema now accepts `chart` in `mojo_international`.
 - The `tmdb_year`, `tmdb_vote_count` and `tmdb_vote_average` filters now apply when used without a modifier or with `.not`. Before, those two forms let every item through.
 
 - A movie whose cached TMDb collection was deleted on TMDb no longer logs a TMDb error on every run. Kometa removes those cached movie rows and logs a warning, so the next run loads the movie from TMDb again. A collection id written in the config still fails if it is missing on TMDb. #4063

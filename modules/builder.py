@@ -32,6 +32,7 @@ from modules import (
     people_posters,
     plex,
     radarr,
+    seerr,
     serializd,
     simkl,
     sonarr,
@@ -132,7 +133,7 @@ def _default_music_level(methods, data=None):
         return "album"
     if "tautulli_top" in methods or "tautulli_watched" in methods:
         return "album"
-    if any(method in methods for method in (*lastfm_track_builders, *ytmusic_track_builders)):
+    if any(method in methods for method in (*lastfm_track_builders, *ytmusic_track_builders, *textfile.builders, "plex_id", "plex_rating_key")):
         return "track"
     return "artist"
 
@@ -190,6 +191,8 @@ def _service_lock_key(method):
         return "floppy"
     if "radarr" in method:
         return "radarr"
+    if "seerr" in method:
+        return "seerr"
     if "sonarr" in method:
         return "sonarr"
     if "listrr" in method:
@@ -241,6 +244,7 @@ all_builders = (
     + mdblist.builders
     + simkl.builders
     + radarr.builders
+    + seerr.builders
     + sonarr.builders
     + lidarr.builders
     + lastfm.builders
@@ -974,6 +978,8 @@ music_attributes = (
         "item_refresh_delay",
         "library_search",
         "library_all",
+        "plex_id",
+        "plex_rating_key",
         *native_all_builders,
         "filters",
     ]
@@ -983,6 +989,7 @@ music_attributes = (
     + background_details
     + logo_details
     + square_art_details
+    + textfile.builders
     + lidarr.builders
     + lastfm.builders
     + ytmusic.builders
@@ -1478,13 +1485,15 @@ class CollectionBuilder:
                 level = level.lower()
                 if (self.library.is_show and level in plex.builder_level_show_options) or (self.library.is_music and level in plex.builder_level_music_options):
                     self.builder_level = level
+                elif self.library.is_music and level == "artist":
+                    self.builder_level = level
                 elif (self.library.is_show and level != "show") or (self.library.is_music and level != "artist"):
                     if self.library.is_show:
                         options = "\n    season (Collection at the Season Level)\n    episode (Collection at the Episode Level)"
                     else:
                         options = "\n    album (Collection at the Album Level)\n    track (Collection at the Track Level)"
                     raise BuilderValidationError(f"{self.Type} Error: builder_level '{self.data[methods['builder_level']]}' is invalid. Options: {options}")
-        elif self.library.is_music:
+        elif self._is_music_only_builder():
             self.builder_level = _default_music_level(methods, self.data)
         if self.music_playlist_smart and self.library.is_music and self.builder_level == "album":
             self._warn_smart_playlist_album_tracks()
@@ -2111,7 +2120,7 @@ class CollectionBuilder:
                     self._radarr(method_name, method_data)
                 elif method_name in sonarr_details or method_name in sonarr.builders:
                     self._sonarr(method_name, method_data)
-                elif method_name in seerr_details:
+                elif method_name in seerr_details or method_name in seerr.builders:
                     self._seerr(method_name, method_data)
                 elif method_name in lidarr.builders:
                     self._lidarr(method_name, method_data)
@@ -2687,6 +2696,9 @@ class CollectionBuilder:
                     tier_options["root_folder"] = root_folder
                 overrides[tier] = tier_options
             self.seerr_details["overrides"] = overrides
+        elif method_name == "seerr_requests":
+            if util.parse(self.Type, method_name, method_data, datatype="bool"):
+                self.builders.append((method_name, True))
 
     def _send_seerr_requests(self, items, media_type):
         if not items:
@@ -3750,7 +3762,7 @@ class CollectionBuilder:
                     methods=dict_methods,
                     parent=method_name,
                     options=mojo.dome_range_options if dome else mojo.intl_range_options,
-                )
+                ).lower()
                 if not dome:
                     final["chart"] = util.parse(
                         self.Type,
@@ -3762,6 +3774,7 @@ class CollectionBuilder:
                         options=self.config.BoxOfficeMojo.intl_options,
                     )
                 chart_date = self.current_time
+                year_is_current = False
                 if final["range"] != "daily":
                     _m = "range_data" if final["range"] == "yearly" and "year" not in dict_methods and "range_data" in dict_methods else "year"
                     if _m not in dict_methods:
@@ -3769,29 +3782,34 @@ class CollectionBuilder:
                     og_year = dict_data[dict_methods[_m]]
                     if not og_year:
                         raise BuilderValidationError(f"{self.Type} Error: {method_name} {_m} attribute is blank")
-                    if str(og_year).startswith("current-"):
+                    year_text = str(og_year).strip().lower()
+                    if year_text.startswith("current-"):
                         try:
-                            chart_date = self.current_time - relativedelta(years=int(og_year.split("-")[1]))
-                        except ValueError:
+                            chart_date = self.current_time - relativedelta(years=int(year_text.split("-")[1]))
+                        except (ValueError, OverflowError):
                             raise BuilderValidationError(f"{self.Type} Error: {method_name} {_m} attribute invalid: {og_year}")
                     else:
-                        _y = util.parse(
-                            self.Type,
-                            _m,
-                            dict_data,
-                            methods=dict_methods,
-                            parent=method_name,
-                            default="current",
-                            options=mojo.year_options,
-                        )
-                        if _y != "current":
-                            chart_date = self.current_time - relativedelta(years=self.current_time.year - _y)
+                        _y = str(
+                            util.parse(
+                                self.Type,
+                                _m,
+                                dict_data,
+                                methods=dict_methods,
+                                parent=method_name,
+                                default="current",
+                                options=mojo.year_options,
+                            )
+                        ).lower()
+                        year_is_current = _y == "current"
+                        if not year_is_current:
+                            chart_date = self.current_time - relativedelta(years=self.current_time.year - int(_y))
                 if final["range"] != "yearly":
                     if "range_data" not in dict_methods:
                         raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute not found")
                     og_data = dict_data[dict_methods["range_data"]]
                     if not og_data:
                         raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute is blank")
+                    period = str(og_data).strip().lower()
 
                     if final["range"] == "holiday":
                         final["range_data"] = util.parse(
@@ -3801,98 +3819,105 @@ class CollectionBuilder:
                             methods=dict_methods,
                             parent=method_name,
                             options=mojo.holiday_options,
-                        )
+                        ).lower()
                     elif final["range"] == "daily":
-                        if og_data == "current":
-                            final["range_data"] = datetime.strftime(self.current_time, "%Y-%m-%d")  # noqa
-                        elif str(og_data).startswith("current-"):
+                        if period.startswith(("current", "today")):
+                            offset = re.fullmatch(r"(?:current|today)(?:\s*-\s*([0-9]+))?", period)
                             try:
-                                final["range_data"] = datetime.strftime(self.current_time - timedelta(days=int(og_data.split("-")[1])), "%Y-%m-%d")  # noqa
-                            except ValueError:
+                                if offset is None:
+                                    raise ValueError
+                                final["range_data"] = datetime.strftime(self.current_time - timedelta(days=int(offset.group(1) or 0)), "%Y-%m-%d")  # noqa
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            final["range_data"] = util.parse(
-                                self.Type,
-                                "range_data",
-                                dict_data,
-                                methods=dict_methods,
-                                parent=method_name,
-                                default="current",
-                                datatype="date",
-                                date_return="%Y-%m-%d",
-                            )
-                            if final["range_data"] == "current":
-                                final["range_data"] = datetime.strftime(self.current_time, "%Y-%m-%d")  # noqa
-                    elif final["range"] in ["weekend", "weekly"]:
-                        if str(og_data).startswith("current-"):
                             try:
-                                final_date = chart_date - timedelta(weeks=int(og_data.split("-")[1]))
+                                final["range_data"] = util.validate_date(re.sub(r"^(\d{1,2})-(\d{1,2})-(\d{4})$", r"\1/\2/\3", period), return_as="%Y-%m-%d")
+                            except Failed:
+                                final["range_data"] = datetime.strftime(self.current_time, "%Y-%m-%d")  # noqa
+                                logger.warning(f"{self.Type} Warning: {method_name} range_data attribute {og_data} must match pattern MM-DD-YYYY, MM/DD/YYYY, or YYYY-MM-DD (e.g. 12-25-2020) using {final['range_data']} as default")
+                    elif final["range"] in ["weekend", "weekly"]:
+                        if period.startswith("current-"):
+                            try:
+                                final_date = chart_date - timedelta(weeks=int(period.split("-")[1]))
                                 final_iso = final_date.isocalendar()
                                 final["range_data"] = final_iso.week
                                 final["year"] = final_iso.year
-                            except ValueError:
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            _v = util.parse(
-                                self.Type,
-                                "range_data",
-                                dict_data,
-                                methods=dict_methods,
-                                parent=method_name,
-                                default="current",
-                                options=["current"] + [str(i) for i in range(1, 54)],
-                            )
+                            _v = str(
+                                util.parse(
+                                    self.Type,
+                                    "range_data",
+                                    dict_data,
+                                    methods=dict_methods,
+                                    parent=method_name,
+                                    default="current",
+                                    options=["current"] + [str(i) for i in range(1, 54)],
+                                )
+                            ).lower()
                             current_iso = chart_date.isocalendar()
-                            final["range_data"] = current_iso.week if _v == "current" else _v
-                            final["year"] = current_iso.year
+                            if _v == "current":
+                                final["range_data"] = current_iso.week
+                                final["year"] = current_iso.year
+                            else:
+                                final["range_data"] = int(_v)
+                                # In early January the ISO year can still be last year, and the new year has no charts yet
+                                final["year"] = min(chart_date.year, current_iso.year) if year_is_current else chart_date.year
                     elif final["range"] == "monthly":
-                        if str(og_data).startswith("current-"):
+                        if period.startswith("current-"):
                             try:
-                                final_date = chart_date - relativedelta(months=int(og_data.split("-")[1]))
-                                final["range_data"] = final_date.month
+                                final_date = chart_date - relativedelta(months=int(period.split("-")[1]))
+                                final["range_data"] = util.pretty_months[final_date.month].lower()
                                 final["year"] = final_date.year
-                            except ValueError:
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            _v = util.parse(
-                                self.Type,
-                                "range_data",
-                                dict_data,
-                                methods=dict_methods,
-                                parent=method_name,
-                                default="current",
-                                options=["current"] + [k for k in util.lower_months],
-                            )
-                            final["range_data"] = chart_date.month if _v == "current" else util.lower_months[_v]
+                            _v = str(
+                                util.parse(
+                                    self.Type,
+                                    "range_data",
+                                    dict_data,
+                                    methods=dict_methods,
+                                    parent=method_name,
+                                    default="current",
+                                    options=["current"] + [k for k in util.lower_months],
+                                )
+                            ).lower()
+                            final["range_data"] = util.pretty_months[chart_date.month].lower() if _v == "current" else _v
                     elif final["range"] == "quarterly":
-                        if str(og_data).startswith("current-"):
+                        if period.startswith("current-"):
                             try:
-                                final_date = chart_date - relativedelta(months=int(og_data.split("-")[1]) * 3)
+                                final_date = chart_date - relativedelta(months=int(period.split("-")[1]) * 3)
                                 final["range_data"] = mojo.quarters[final_date.month]
                                 final["year"] = final_date.year
-                            except ValueError:
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            _v = util.parse(
+                            _v = str(
+                                util.parse(
+                                    self.Type,
+                                    "range_data",
+                                    dict_data,
+                                    methods=dict_methods,
+                                    parent=method_name,
+                                    default="current",
+                                    options=mojo.quarter_options,
+                                )
+                            ).lower()
+                            final["range_data"] = mojo.quarters[chart_date.month] if _v == "current" else _v
+                    elif final["range"] == "season":
+                        _v = str(
+                            util.parse(
                                 self.Type,
                                 "range_data",
                                 dict_data,
                                 methods=dict_methods,
                                 parent=method_name,
                                 default="current",
-                                options=mojo.quarter_options,
+                                options=mojo.season_options,
                             )
-                            final["range_data"] = mojo.quarters[chart_date.month] if _v == "current" else _v
-                    elif final["range"] == "season":
-                        _v = util.parse(
-                            self.Type,
-                            "range_data",
-                            dict_data,
-                            methods=dict_methods,
-                            parent=method_name,
-                            default="current",
-                            options=mojo.season_options,
-                        )
+                        ).lower()
                         final["range_data"] = mojo.seasons[chart_date.month] if _v == "current" else _v
                 else:
                     final["range_data"] = chart_date.year
@@ -4541,19 +4566,36 @@ class CollectionBuilder:
                 raise BuilderValidationError(f"{self.Type} Error: {method_name} threshold '{value}' for '{key}' must be a number")
             self.value_filters.append((variable_name, comparator, threshold))
 
+    def _filter_seerr_ids(self, ids):
+        if self.library.is_movie:
+            library_map = self.library.movie_map
+        elif self.library.is_show:
+            library_map = self.library.show_map
+        else:
+            return []
+        filtered = []
+        for item_id, id_type in ids:
+            parsed_id = seerr._parse_positive_int(item_id)
+            if parsed_id is not None and parsed_id in library_map:
+                filtered.append((parsed_id, id_type))
+        return filtered
+
     @timings.timed("gather_ids", source_arg=0)
     def gather_ids(self, method, value, target_keys=None):
         expired = None
         list_key = None
         cache_method = ""
-        if self.config.Cache and self.details["cache_builders"]:
+        if self.config.Cache and self.details["cache_builders"] and not (method in seerr.builders and not self.library.Seerr):
             cache_method = f"{self.library.type}:{method}"
             if method in lastfm.builders or method in ytmusic.builders:
                 cache_method = f"{self.library.PlexServer.machineIdentifier}:{self.library.name}:{cache_method}"
+            elif method in seerr.builders:
+                cache_method = f"{self.library.Seerr.cache_key}:{cache_method}"
             list_key, expired = self.config.Cache.query_list_cache(cache_method, str(value), self.details["cache_builders"])
             if list_key and expired is False:
                 logger.info(f"Builder: {method} loaded from Cache")
-                return self.config.Cache.query_list_ids(list_key)
+                cached_ids = self.config.Cache.query_list_ids(list_key)
+                return self._filter_seerr_ids(cached_ids) if method in seerr.builders else cached_ids
         # Experiment C: serializes gather_ids calls per service - tmdbapis' shared _api.response isn't thread-safe, assume others are too until audited.
         with self.config.get_service_lock(_service_lock_key(method)):
             if is_library_method(method):
@@ -4597,9 +4639,15 @@ class CollectionBuilder:
                 ids = self.config.Letterboxd.get_tmdb_ids(method, value, self.language)
             elif method == "text_file":
                 # is_movie: True=movie-only, False=show-only, None=playlist mode (both) - get_ids must handle all three.
-                ids = self.config.TextFile.get_ids(value, self.library.is_movie if not self.playlist else None)
+                if self._is_music_only_builder():
+                    ids = self.config.TextFile.get_ids(value, None, is_music=True)
+                else:
+                    ids = self.config.TextFile.get_ids(value, self.library.is_movie if not self.playlist else None)
             elif method == "text":
-                ids = self.config.TextFile.get_text_ids(value, self.library.is_movie if not self.playlist else None)
+                if self._is_music_only_builder():
+                    ids = self.config.TextFile.get_text_ids(value, None, is_music=True)
+                else:
+                    ids = self.config.TextFile.get_text_ids(value, self.library.is_movie if not self.playlist else None)
             elif "stevenlu" in method:
                 ids = self.config.StevenLu.get_imdb_ids(method, value)
             elif "mojo" in method:
@@ -4647,6 +4695,15 @@ class CollectionBuilder:
                 ids = self.library.Sonarr.get_tvdb_ids(method, value)
             elif "lidarr" in method:
                 ids = self.library.Lidarr.get_mbid_ids(method, value)
+            elif method in seerr.builders:
+                if not self.library.Seerr:
+                    raise ServiceError(f"{self.Type} Error: '{method}' requires Seerr to be configured")
+                if self.library.is_movie:
+                    ids = self.library.Seerr.list_requests("movie")
+                elif self.library.is_show:
+                    ids = self.library.Seerr.list_requests("tv")
+                else:
+                    ids = []
             elif method in lastfm.builders:
                 ids = self.config.LastFM.get_rating_keys(method, value, self.library)
             elif method in ytmusic.builders:
@@ -4672,12 +4729,18 @@ class CollectionBuilder:
                 cache_method = f"{self.library.type}:{method}"
             list_key = self.config.Cache.update_list_cache(cache_method, str(value), expired, self.details["cache_builders"])
             self.config.Cache.update_list_ids(list_key, ids)
+        if method in seerr.builders:
+            ids = self._filter_seerr_ids(ids)
         if getattr(self, "sync_to_mdb_list", None) and method in mdb_list_arr_types:
             if self.mdb_list_arr_ids is None:
                 self.mdb_list_arr_ids = []
             self.mdb_list_arr_ids.extend(ids)
             self.mdb_list_arr_removal_types.add(mdb_list_arr_types[method])
         return ids
+
+    def _is_music_only_builder(self):
+        libraries = self.libraries or ([self.library] if self.library else [])
+        return bool(libraries) and all(getattr(pl_library, "is_music", False) for pl_library in libraries)
 
     def _find_plex_keys(self, input_id):
         plex_id = str(input_id).lower()
@@ -4691,6 +4754,20 @@ class CollectionBuilder:
                         return pl_library.plex_map[plex_id]
                 if plex_id.startswith("plex://episode/") or self.builder_level == "episode" or self.playlist:
                     pl_library.ensure_plex_map("episode")
+                    if plex_id in pl_library.plex_map:
+                        return pl_library.plex_map[plex_id]
+            elif getattr(pl_library, "is_music", False):
+                music_level = None
+                if plex_id.startswith("plex://artist/"):
+                    music_level = "artist"
+                elif plex_id.startswith("plex://album/"):
+                    music_level = "album"
+                elif plex_id.startswith("plex://track/"):
+                    music_level = "track"
+                elif textfile.plex_id_pattern.match(plex_id) and self.builder_level in ("artist", "album", "track"):
+                    music_level = self.builder_level
+                if music_level:
+                    pl_library.ensure_plex_map(music_level)
                     if plex_id in pl_library.plex_map:
                         return pl_library.plex_map[plex_id]
         return None
@@ -4728,6 +4805,13 @@ class CollectionBuilder:
         total_ids = len(ids)
         items = []
         music_artist_matcher = None
+        music_matchers = {}
+
+        def get_music_matcher(level):
+            if level not in music_matchers:
+                music_matchers[level] = plex.MusicMatcher(self.libraries, level)
+            return music_matchers[level]
+
         if len(ids) > 0:
             logger.debug("")
             logger.debug(f"{total_ids} IDs Found")
@@ -4827,6 +4911,23 @@ class CollectionBuilder:
                                 self._record_missing_music("artist", {"name": artist_name, "mbid": input_id, "reason": reason})
                             continue
                         rating_keys = artist.ratingKey
+                    elif id_type == "music_mbid" and self._is_music_only_builder():
+                        music_level = self.builder_level if self.builder_level in ("artist", "album", "track") else "track"
+                        match, reason = get_music_matcher(music_level).match(mbid=input_id)
+                        if match is None:
+                            logger.warning(f"{self.Type} Warning: Music MBID: {input_id} skipped ({reason})")
+                            continue
+                        rating_keys = match.ratingKey
+                    elif id_type == "music_track" and self._is_music_only_builder():
+                        track_info = json.loads(input_id) if isinstance(input_id, str) else input_id
+                        artist_name = track_info["artist"]
+                        album_name = track_info["album"]
+                        track_name = track_info["title"]
+                        track, reason = get_music_matcher("track").match(artist=artist_name, album=album_name, track=track_name)
+                        if track is None:
+                            logger.warning(f"{self.Type} Warning: Music Track: {artist_name} - {album_name} - {track_name} skipped ({reason})")
+                            continue
+                        rating_keys = track.ratingKey
                     elif id_type == "tmdb" and not self.parts_collection:
                         if not isinstance(input_id, list):
                             input_id = [input_id]

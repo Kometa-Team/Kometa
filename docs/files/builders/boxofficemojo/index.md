@@ -15,6 +15,12 @@ sorting**; they do not support shows.
 | [`mojo_never`](#boxofficemojo-never-hit) | Grosses for movies that never reached a chart position |
 | [`mojo_record`](#boxofficemojo-other-records) | Opening, daily, weekend, and other records |
 
+## Caching and rate limits
+
+Kometa caches the IMDb ID of every release it looks up and does not look it up again, even after `cache_expiration`. The charts themselves are read on every run, so collections follow them.
+
+BoxOfficeMojo may refuse requests after a few hundred lookups in a row. Kometa then stops, leaves the collection unchanged, and finishes on a later run from where it stopped.
+
 ## Shared options and value types
 
 Each builder takes a **dictionary**: place its options beneath the builder name,
@@ -49,9 +55,9 @@ Domestic and International share these options:
 
 | `range` | `range_data` | Available for |
 |:--------|:-------------|:--------------|
-| `daily` | Date as `MM-DD-YYYY`, `current`, or `current-#` | Domestic |
+| `daily` | Date as `MM-DD-YYYY`, `MM/DD/YYYY`, or `YYYY-MM-DD`, `current`, or `current-#` | Domestic |
 | `weekend`, `weekly` | Week number `1`-`53`, `current`, or `current-#` | Both for `weekend`; Domestic for `weekly` |
-| `monthly` | Lowercase month name (`january` through `december`), `current`, or `current-#` | Both |
+| `monthly` | Month name (`january` through `december`), `current`, or `current-#` | Both |
 | `quarterly` | `q1`, `q2`, `q3`, `q4`, `current`, or `current-#` | Both |
 | `yearly` | Omit `range_data` | Both |
 | `season` | `winter`, `spring`, `summer`, `fall`, `holiday`, or `current` | Domestic |
@@ -86,7 +92,7 @@ Use a named month and explicit year when you want a specific historical month.
 === "Specific day"
 
     Selects up to 10 movies from the domestic chart for July 4, 2020.
-    Daily dates use `MM-DD-YYYY`; a separate `year` would be ignored.
+    The date uses `MM-DD-YYYY`; a separate `year` would be ignored.
 
     ```yaml
     collections:

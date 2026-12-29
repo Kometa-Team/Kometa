@@ -12,7 +12,7 @@ The `settings:` attribute and subsequent settings can be used to command various
 
 Examples of these settings include the ability to:
 
-* Cache each Plex GUID and IDs to increase performance.
+* Cache each media item's GUID and IDs to increase performance.
 * Create asset folders for collections so that custom posters can be stored for upload.
 * Use a custom repository as the base for all `git` Metadata files.
 
@@ -123,7 +123,7 @@ The available setting attributes which can be set at each level are outlined bel
 
     **Grouped configuration**
 
-    Use a mapping to share asset directories across libraries of the same type. The supported keys are `movies`, `shows`, `music`, and `collections` (lowercase). Kometa selects the item group from the Plex library type, independently of its Plex or Kometa config name. The `collections` group supplies collection artwork across all library types. Directory names have no special meaning.
+    Use a mapping to share asset directories across libraries of the same type. The supported keys are `movies`, `shows`, `music`, and `collections` (lowercase). Kometa selects the item group from the library type, independently of its media server or Kometa config name. The `collections` group supplies collection artwork across all library types. Directory names have no special meaning.
 
     ```yaml
     settings:
@@ -146,7 +146,7 @@ The available setting attributes which can be set at each level are outlined bel
 
     Library mappings inherit omitted or empty entries from global settings. A nonempty library string or list replaces both item and collection roots, so collections use that library’s item paths. The example overrides movie collection artwork while retaining the shared `movies` item paths. Without a `collections` entry, collections use their library's item paths.
 
-    Library-level settings can override the shared item paths for a specific library. Anime libraries use `movies` or `shows` according to their Plex type; use a library override to give them separate assets:
+    Library-level settings can override the shared item paths for a specific library. Anime libraries use `movies` or `shows` according to their type; use a library override to give them separate assets:
 
     ```yaml
     libraries:
@@ -471,7 +471,7 @@ The available setting attributes which can be set at each level are outlined bel
 
     **Accepted Values:** `true` or `false`.
 
-    **Default Value:** `true`
+    **Default Value:** `false`
 
     ???+ example "Example"
 
@@ -539,7 +539,7 @@ The available setting attributes which can be set at each level are outlined bel
 
     ???+ note
 
-        Useful if your Plex Media Server is having issues with high request levels.
+        Useful if your media server is having issues with high request levels.
 
     <hr style="margin: 0px;">
 
@@ -669,7 +669,7 @@ The available setting attributes which can be set at each level are outlined bel
 
     **Levels with this Attribute:** Global/Library
 
-    **Accepted Values:** Any Integer 1-100 [Values over 95 are not recommended and may result in excessive image size, perhaps too large to be uploaded to Plex.
+    **Accepted Values:** Any Integer 1-100 [Values over 95 are not recommended and may result in excessive image size, perhaps too large to be uploaded to the media server.
 
     **Default Value:** `None` [when no value is provided the standard 90 is used.]
 
@@ -1029,7 +1029,7 @@ The available setting attributes which can be set at each level are outlined bel
         ```
 
 
-??? blank "`show_options` - Used to show attribute options from plex.<a class="headerlink" href="#show-options" title="Permanent link">¶</a>"
+??? blank "`show_options` - Used to show attribute options from the media server.<a class="headerlink" href="#show-options" title="Permanent link">¶</a>"
 
     <div id="show-options" />While `show_options` is true the available options for an attribute when using `library_search`, `smart_filter` or `filters` will be shown.
 

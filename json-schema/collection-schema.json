@@ -669,6 +669,7 @@
                 "tracearr_watched_media": { "$ref": "#/definitions/tracearr-watched-media-builder-block" },
 
                 "radarr_all": { "type": "boolean", "description": "Get all movies in Radarr." },
+                "seerr_requests": { "type": "boolean", "description": "Movies or shows from Seerr requests that are already in this library." },
                 "radarr_taglist": {
                     "description": "Get Radarr movies by tag(s). Leave blank for untagged movies.",
                     "oneOf": [
@@ -1104,7 +1105,7 @@
                 },
 
                 "text_file": {
-                    "description": "Path(s) to a plain-text file containing one IMDb/TMDb/TVDb ID per line.",
+                    "description": "Path(s) to a plain-text file containing one IMDb/TMDb/TVDb ID per line. On Music libraries, lines can also be mbid:, plex://artist|album|track/..., Plex rating keys, or Artist - Album - Title track lines.",
                     "oneOf": [
                         { "type": "string", "minLength": 1 },
                         { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
@@ -1897,6 +1898,7 @@
                     "type": "string",
                     "enum": ["weekend", "monthly", "quarterly", "yearly"]
                 },
+                "chart": { "type": "string" },
                 "year": { "oneOf": [{ "type": "integer" }, { "type": "string" }] },
                 "range_data": { "oneOf": [{ "type": "integer" }, { "type": "string" }] },
                 "limit": { "type": "integer", "minimum": 1 }
