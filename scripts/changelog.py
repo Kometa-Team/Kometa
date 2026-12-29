@@ -370,20 +370,18 @@ def has_release_heading(lines: Sequence[str], tag: str) -> bool:
     return any(pattern.match(line) for line in lines)
 
 
-def stamp_release_text(changelog_text: str, tag: str, release_date: str) -> tuple[str, bool]:
+def stamp_release_text(changelog_text: str, tag: str, release_date: str) -> str:
     """Stamp ## [tag] - release_date and update compare links.
 
-    Returns (updated_text, empty_unreleased).
+    Raises ChangelogError if ## [Unreleased] is empty (refusing to stamp an empty release).
     """
     lines = changelog_text.replace("\r\n", "\n").replace("\r", "\n").splitlines()
     start, end = _find_unreleased_bounds(lines)
     unreleased_body = _trim_blank_edges(lines[start + 1 : end])
-    empty_unreleased = not unreleased_body
+    if not unreleased_body:
+        raise ChangelogError(f"## [Unreleased] has no entries for {tag} and CHANGELOG.md does not already contain ## [{tag}]; refusing to stamp an empty release section (check release_type against any manually prepared heading)")
 
-    replacement = ["## [Unreleased]", "", f"## [{tag}] - {release_date}"]
-    if unreleased_body:
-        replacement.append("")
-        replacement.extend(unreleased_body)
+    replacement = ["## [Unreleased]", "", f"## [{tag}] - {release_date}", "", *unreleased_body]
     if end < len(lines):
         replacement.append("")
 
@@ -410,7 +408,7 @@ def stamp_release_text(changelog_text: str, tag: str, release_date: str) -> tupl
     else:
         updated[link_index : link_index + 1] = [new_unreleased_link, new_release_link]
 
-    return "\n".join(updated) + "\n", empty_unreleased
+    return "\n".join(updated) + "\n"
 
 
 def _atomic_write_lf(path: Path, text: str) -> None:
@@ -532,13 +530,10 @@ def cmd_release(args: argparse.Namespace) -> int:
     try:
         if parsed:
             working_text = fold_text(working_text, [sections for _, sections in parsed])
-        updated_text, empty_unreleased = stamp_release_text(working_text, tag, release_date)
+        updated_text = stamp_release_text(working_text, tag, release_date)
     except ChangelogError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
-
-    if empty_unreleased:
-        print(f"Warning: ## [Unreleased] has no entries for {tag}; stamping empty release section.", file=sys.stderr)
 
     if args.dry_run:
         print(f"Would stamp {tag} ({release_date}) in {changelog_path} (stray fragments: {len(parsed)}).")

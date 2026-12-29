@@ -511,7 +511,33 @@ def test_release_refuses_when_version_exists_and_fragments_dir_non_empty(tmp_pat
     assert created.exists() or created.is_symlink()
 
 
-def test_release_warns_and_stamps_when_unreleased_is_empty(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_release_fails_when_unreleased_is_empty_and_version_missing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    empty_unreleased = """\
+# Changelog
+
+## [Unreleased]
+
+## [v2.6.0] - 2026-12-28
+
+### Fixed
+
+- Manually prepped release for a different version.
+
+[unreleased]: https://github.com/Kometa-Team/Kometa/compare/v2.6.0...HEAD
+[v2.6.0]: https://github.com/Kometa-Team/Kometa/compare/v2.5.5...v2.6.0
+"""
+    cl = _write_utf8(tmp_path / "CHANGELOG.md", empty_unreleased)
+    frag_dir = tmp_path / "changelog.d"
+    _write_utf8(frag_dir / "README.md", "# Docs\n")
+
+    rc = changelog.main(["release", "2.5.6", "--date", "2026-12-29", "--changelog", str(cl), "--fragments-dir", str(frag_dir)])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "refusing to stamp an empty release section" in err
+    assert cl.read_text(encoding="utf-8") == empty_unreleased
+
+
+def test_release_succeeds_when_unreleased_empty_but_stray_fragment_exists(tmp_path: Path) -> None:
     empty_unreleased = """\
 # Changelog
 
@@ -529,12 +555,13 @@ def test_release_warns_and_stamps_when_unreleased_is_empty(tmp_path: Path, capsy
     cl = _write_utf8(tmp_path / "CHANGELOG.md", empty_unreleased)
     frag_dir = tmp_path / "changelog.d"
     _write_utf8(frag_dir / "README.md", "# Docs\n")
+    stray = _write_utf8(frag_dir / "docs-update.md", "### Docs\n\n- Document new setting.\n")
 
     rc = changelog.main(["release", "2.5.6", "--date", "2026-12-29", "--changelog", str(cl), "--fragments-dir", str(frag_dir)])
     assert rc == 0
-    assert "Warning:" in capsys.readouterr().err
+    assert not stray.exists()
     text = cl.read_text(encoding="utf-8")
-    assert "## [Unreleased]\n\n## [v2.5.6] - 2026-12-29\n\n## [v2.5.5] - 2026-11-11\n" in text
+    assert "## [Unreleased]\n\n## [v2.5.6] - 2026-12-29\n\n### Docs\n\n- Document new setting.\n\n## [v2.5.5] - 2026-11-11\n" in text
     assert "[unreleased]: https://github.com/Kometa-Team/Kometa/compare/v2.5.6...HEAD" in text
     assert "[v2.5.6]: https://github.com/Kometa-Team/Kometa/compare/v2.5.5...v2.5.6" in text
 
@@ -565,44 +592,20 @@ def test_ci_workflow_validates_changelog_fragments() -> None:
     assert any("python scripts/changelog.py validate" in cmd for cmd in runs)
 
 
-def test_fold_workflow_contract() -> None:
-    workflow_path = REPO_ROOT / ".github" / "workflows" / "fold-changelog.yml"
-    wf = _load_yaml(workflow_path)
+def test_increment_build_workflow_folds_changelog_into_bump_commit() -> None:
+    assert not (REPO_ROOT / ".github" / "workflows" / "fold-changelog.yml").exists()
 
-    on_cfg = wf.get("on", wf.get(True))
-    assert on_cfg["push"]["branches"] == ["nightly"]
-    assert "changelog.d/**" in on_cfg["push"]["paths"]
-    assert "!changelog.d/README.md" in on_cfg["push"]["paths"]
-    assert "workflow_dispatch" in on_cfg
+    wf = _load_yaml(REPO_ROOT / ".github" / "workflows" / "increment-build.yml")
+    steps = wf["jobs"]["increment-build"]["steps"]
+    bump_step = next(step for step in steps if step.get("id") == "update-version")
+    script = bump_step["run"]
 
-    assert wf["permissions"] == {}
-    assert wf["concurrency"]["cancel-in-progress"] is False
-
-    job = wf["jobs"]["fold"]
-    assert job["timeout-minutes"] <= 15
-
-    checkout_step = next(step for step in job["steps"] if "actions/checkout@" in step.get("uses", ""))
-    assert checkout_step["with"]["ref"] == "nightly"
-    assert checkout_step["with"]["fetch-depth"] == 0
-
-    fold_step = next(step for step in job["steps"] if "python scripts/changelog.py fold" in step.get("run", ""))
-    script = fold_step["run"]
-    assert "git diff --quiet -- CHANGELOG.md" in script
-    assert "git status --porcelain -- changelog.d" in script
-    assert "--invert-grep --extended-regexp --grep='^(\\[[0-9]+\\] )?Fold changelog'" in script
-    assert '-m "[skip ci]"' in script
-    assert "git push origin HEAD:refs/heads/nightly" in script
-    assert "git fetch origin nightly" in script
-    assert "git reset --hard origin/nightly" in script
-
-    notify_step = next(step for step in job["steps"] if "Kometa-Team/discord-notifications@" in step.get("uses", ""))
-    assert notify_step["if"] == "failure()"
-    assert "vars.REPO_NAME" in notify_step["with"]["url"]
-
-
-def test_increment_build_skips_fold_commits() -> None:
-    wf_text = (REPO_ROOT / ".github" / "workflows" / "increment-build.yml").read_text(encoding="utf-8")
-    assert "--invert-grep --extended-regexp --grep='^(\\[[0-9]+\\] )?Fold changelog'" in wf_text
+    fold_pos = script.index("python scripts/changelog.py fold")
+    stage_cl_pos = script.index("git add CHANGELOG.md")
+    stage_dir_pos = script.index("git add -A -- changelog.d")
+    commit_pos = script.index('git commit -m "${new_msg}"')
+    push_pos = script.index('bash .github/scripts/push-bump.sh "${checkout_sha}"')
+    assert fold_pos < stage_cl_pos < stage_dir_pos < commit_pos < push_pos
 
 
 def test_release_master_workflow_runs_changelog_release() -> None:
@@ -662,25 +665,7 @@ def _git(cwd: Path, *args: str, env: dict[str, str], check: bool = True) -> subp
     )
 
 
-def _compute_non_fold_subject(repo: Path, env: dict[str, str]) -> str:
-    res = _git(
-        repo,
-        "log",
-        "-1",
-        "--invert-grep",
-        "--extended-regexp",
-        "--grep=^(\\[[0-9]+\\] )?Fold changelog",
-        "HEAD",
-        "--pretty=format:%s",
-        env=env,
-    )
-    subject = res.stdout.strip() or _git(repo, "log", "-1", "HEAD", "--pretty=format:%s", env=env).stdout.strip()
-    subject = re.sub(r"^\[[0-9]+\] ", "", subject)
-    subject = re.sub(r"^Fold changelog:\s*", "", subject)
-    return subject
-
-
-def test_local_git_remote_fold_retry_and_release_smoke(tmp_path: Path) -> None:
+def test_local_git_remote_bump_fold_rebase_and_release_smoke(tmp_path: Path) -> None:
     empty_gitconfig = _write_utf8(tmp_path / "empty.gitconfig", "")
     env = {
         **os.environ,
@@ -704,56 +689,39 @@ def test_local_git_remote_fold_retry_and_release_smoke(tmp_path: Path) -> None:
     _git(work_a, "commit", "-m", "Fix smoke issue (#9999)", env=env)
     _git(work_a, "push", "-u", "origin", "nightly", env=env)
 
-    # Clone B simulates increment-build pushing a VERSION bump concurrently before fold pushes.
+    # Clone B simulates a non-image docs PR with its own fragment landing on nightly while increment-build runs.
     work_b = tmp_path / "work_b"
     _git(tmp_path, "clone", "--branch", "nightly", str(remote), str(work_b), env=env)
-    _write_utf8(work_b / "VERSION", "2.5.5-build2\n")
-    _git(work_b, "add", "VERSION", env=env)
-    _git(work_b, "commit", "-m", "[2] Fix smoke issue (#9999)", env=env)
+    _write_utf8(work_b / "docs" / "note.md", "# Docs note\n")
+    _write_utf8(work_b / "changelog.d" / "docs-note.md", "### Docs\n\n- Document smoke note.\n")
+    _git(work_b, "add", "-A", env=env)
+    _git(work_b, "commit", "-m", "Add docs note", env=env)
     _git(work_b, "push", "origin", "HEAD:refs/heads/nightly", env=env)
 
-    # Work A runs fold against stale nightly, gets rejected, fetches/resets, retries, and succeeds.
-    pushed = False
-    for attempt in range(2):
-        subprocess.run(
-            [sys.executable, str(SCRIPT_PATH), "fold", "--changelog", str(work_a / "CHANGELOG.md"), "--fragments-dir", str(work_a / "changelog.d")],
-            check=True,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-        )
-        subject = _compute_non_fold_subject(work_a, env)
-        assert subject == "Fix smoke issue (#9999)"
-        _git(work_a, "add", "-A", "--", "CHANGELOG.md", "changelog.d", env=env)
-        _git(work_a, "commit", "-m", f"Fold changelog: {subject}", "-m", "[skip ci]", env=env)
-        push = _git(work_a, "push", "origin", "HEAD:refs/heads/nightly", env=env, check=False)
-        if push.returncode == 0:
-            pushed = True
-            assert attempt == 1
-            break
-        assert attempt == 0
-        _git(work_a, "fetch", "origin", "nightly", env=env)
-        _git(work_a, "reset", "--hard", "origin/nightly", env=env)
+    # Work A simulates increment-build: fold fragments into the VERSION bump commit, then rebase on non-image race.
+    subprocess.run(
+        [sys.executable, str(SCRIPT_PATH), "fold", "--changelog", str(work_a / "CHANGELOG.md"), "--fragments-dir", str(work_a / "changelog.d")],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    _write_utf8(work_a / "VERSION", "2.5.5-build2\n")
+    _git(work_a, "add", "VERSION", "CHANGELOG.md", env=env)
+    _git(work_a, "add", "-A", "--", "changelog.d", env=env)
+    _git(work_a, "commit", "-m", "[2] Fix smoke issue (#9999)", env=env)
 
-    assert pushed is True
+    first_push = _git(work_a, "push", "origin", "nightly", env=env, check=False)
+    assert first_push.returncode != 0
+    _git(work_a, "fetch", "origin", "nightly", env=env)
+    _git(work_a, "rebase", "origin/nightly", env=env)
+    _git(work_a, "push", "origin", "nightly", env=env)
+
     assert not (work_a / "changelog.d" / "fix-smoke.md").exists()
+    assert (work_a / "changelog.d" / "docs-note.md").exists()
     assert "- Smoke test fix. (#9999)" in (work_a / "CHANGELOG.md").read_text(encoding="utf-8")
 
-    # Verify subject has no [skip ci] and body carries [skip ci].
-    head_subject = _git(work_a, "log", "-1", "HEAD", "--pretty=format:%s", env=env).stdout.strip()
-    head_body = _git(work_a, "log", "-1", "HEAD", "--pretty=format:%b", env=env).stdout.strip()
-    assert head_subject == "Fold changelog: Fix smoke issue (#9999)"
-    assert "[skip ci]" not in head_subject
-    assert head_body == "[skip ci]"
-
-    # Verify --invert-grep skips both bare Fold changelog and [N] Fold changelog rollover commits.
-    assert _compute_non_fold_subject(work_a, env) == "Fix smoke issue (#9999)"
-    _write_utf8(work_a / "VERSION", "2.5.5-build3\n")
-    _git(work_a, "add", "VERSION", env=env)
-    _git(work_a, "commit", "-m", "[88] Fold changelog: Fix smoke issue (#9999)", env=env)
-    assert _compute_non_fold_subject(work_a, env) == "Fix smoke issue (#9999)"
-
-    # Verify release stamping on the repository works end-to-end.
+    # release folds the remaining docs fragment and stamps v2.6.0.
     subprocess.run(
         [
             sys.executable,
@@ -773,6 +741,48 @@ def test_local_git_remote_fold_retry_and_release_smoke(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     released = (work_a / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert not (work_a / "changelog.d" / "docs-note.md").exists()
     assert "## [Unreleased]\n\n## [v2.6.0] - 2026-12-29\n" in released
+    assert "- Document smoke note." in released
     assert "[unreleased]: https://github.com/Kometa-Team/Kometa/compare/v2.6.0...HEAD" in released
     assert "[v2.6.0]: https://github.com/Kometa-Team/Kometa/compare/v2.5.5...v2.6.0" in released
+
+    # Re-running release for the same prepped version is idempotent; a mismatched empty release fails.
+    idempotent = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "release",
+            "2.6.0",
+            "--date",
+            "2026-12-29",
+            "--changelog",
+            str(work_a / "CHANGELOG.md"),
+            "--fragments-dir",
+            str(work_a / "changelog.d"),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert idempotent.returncode == 0
+
+    mismatched = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "release",
+            "2.6.1",
+            "--date",
+            "2026-12-29",
+            "--changelog",
+            str(work_a / "CHANGELOG.md"),
+            "--fragments-dir",
+            str(work_a / "changelog.d"),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert mismatched.returncode == 1
+    assert (work_a / "CHANGELOG.md").read_text(encoding="utf-8") == released

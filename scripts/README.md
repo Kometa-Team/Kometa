@@ -160,7 +160,7 @@ Validates per-PR fragments under `changelog.d/<slug>.md`, folds them into `## [U
 # Validate every fragment under changelog.d/ (run by ci.yml on PRs)
 python scripts/changelog.py validate
 
-# Fold fragments into CHANGELOG.md and delete folded files (run by fold-changelog.yml on nightly)
+# Fold fragments into CHANGELOG.md and delete folded files (run by increment-build.yml on nightly)
 python scripts/changelog.py fold
 
 # Stamp a release heading and update compare links (run by release-master.yml)
