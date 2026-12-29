@@ -1,0 +1,31 @@
+/* Reusable media-server selector and its conditional page content. */
+.media-server-selector {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .4rem;
+  padding: 1rem;
+  margin: 1.5rem 0;
+  max-width: 38rem;
+}
+
+.media-server-selector p:first-child { margin-top: 0; }
+.media-server-selector label { display: block; margin: .8rem 0 .35rem; font-weight: 600; }
+.media-server-selector select {
+  display: block;
+  width: 100%;
+  padding: .6rem;
+  color: var(--md-default-fg-color);
+  background: var(--md-default-bg-color);
+  border: 1px solid var(--md-default-fg-color--light);
+  border-radius: .2rem;
+  font: inherit;
+}
+.media-server-selector button {
+  margin-top: 1rem;
+  padding: .4rem .7rem;
+  border: 1px solid var(--md-primary-fg-color);
+  border-radius: .2rem;
+  color: var(--md-default-fg-color);
+  cursor: pointer;
+}
+.media-server-selector :focus-visible { outline: 2px solid var(--md-accent-fg-color); outline-offset: 3px; }
+[data-media-server][hidden], .md-nav--secondary li[hidden] { display: none !important; }

@@ -2355,6 +2355,8 @@ class Plex(Library):
         elif not items:
             logger.info("No target item matches search criteria" if target_keys is not None else f"No items in scope for schedule mode {self.schedule_mode}")
             return []
+        if not is_playlist:
+            self.remember_unscheduled_items(items)
         return [(item.ratingKey, "ratingKey") for item in items]  # type: ignore[union-attr]
 
     def get_collection_items(self, collection, smart_label_collection):
@@ -2697,10 +2699,9 @@ class Plex(Library):
 
         if not item_asset_directory:
             if isinstance(item, (Movie, Artist, Album, Show, Episode, Season)) or getattr(item, "type", None) in ("movie", "show", "episode", "season"):
-                if isinstance(item, (Episode, Season)) or getattr(item, "type", None) in ("episode", "season"):
-                    starting = getattr(item, "show")()
-                elif isinstance(item, Album):
-                    starting = getattr(item, "artist")()
+                if isinstance(item, (Episode, Season, Album)) or getattr(item, "type", None) in ("episode", "season"):
+                    # Called on the class because Jellyfin, Emby and Silo libraries borrow this method without being Plex objects.
+                    starting = Plex.get_parent_item(self, item)
                 else:
                     starting = item
                 if not starting.locations:  # type: ignore[union-attr]
@@ -2848,7 +2849,7 @@ class Plex(Library):
         imdb_by_primary_id = {}
         seen_items = set()
         for item in items:
-            item_to_id = item.show() if isinstance(item, (Season, Episode)) else item
+            item_to_id = self.get_parent_item(item) if isinstance(item, (Season, Episode)) else item
             if item_to_id is None:
                 continue
             if item_to_id.ratingKey in seen_items:
@@ -2900,7 +2901,7 @@ class Plex(Library):
         seen_ids = set()
         seen_items = set()
         for item in items:
-            item_to_id = item.show() if isinstance(item, (Season, Episode)) else item
+            item_to_id = self.get_parent_item(item) if isinstance(item, (Season, Episode)) else item
             if item_to_id is None:
                 continue
             rating_key = getattr(item_to_id, "ratingKey", None)
@@ -3016,7 +3017,7 @@ class Plex(Library):
                 return None
             return float(value) * factor
 
-        item_to_id = item.show() if isinstance(item, (Season, Episode)) else item
+        item_to_id = self.get_parent_item(item) if isinstance(item, (Season, Episode)) else item
         tmdb_id, tvdb_id, imdb_id = self.get_ids(item_to_id)
         if variable_name == "tmdb_rating":
             _item = self.config.TMDb.get_item(item_to_id, tmdb_id, tvdb_id, imdb_id, is_movie=self.is_movie)
@@ -3318,19 +3319,30 @@ class Plex(Library):
 
         return map_key, attrs
 
+    def get_parent_item(self, item):
+        """Return the show or artist of an episode, season or album. An overlay run fetches each parent only once."""
+        fetch = getattr(item, "artist" if isinstance(item, Album) else "show")
+        # Not read with getattr, because PlexAPI reloads the item from the server when the key is missing.
+        parent_key = vars(item).get("grandparentRatingKey" if isinstance(item, Episode) else "parentRatingKey")
+        if parent_key is None or self.parent_items is None:
+            return fetch()
+        if parent_key not in self.parent_items:
+            self.parent_items[parent_key] = fetch()
+        return self.parent_items[parent_key]
+
     def get_item_display_title(self, item_to_sort, sort=False):
         # Only fetch the parent (show/artist) when sort needs its titleSort - previously fetched unconditionally and discarded on sort=False (2026-07-27 census: ~2,669 wasted GETs).
         if isinstance(item_to_sort, Album):
             if sort:
-                return f"{item_to_sort.artist().titleSort} Album {item_to_sort.titleSort}"  # type: ignore[union-attr]
+                return f"{self.get_parent_item(item_to_sort).titleSort} Album {item_to_sort.titleSort}"
             return f"{item_to_sort.parentTitle} Album {item_to_sort.title}"
         elif isinstance(item_to_sort, Season):
             if sort:
-                return f"{item_to_sort.show().titleSort} Season {item_to_sort.seasonNumber}"  # type: ignore[union-attr]
+                return f"{self.get_parent_item(item_to_sort).titleSort} Season {item_to_sort.seasonNumber}"
             return f"{item_to_sort.parentTitle} Season {item_to_sort.seasonNumber}"
         elif isinstance(item_to_sort, Episode):
             if sort:
-                return f"{item_to_sort.show().titleSort} {item_to_sort.seasonEpisode.upper()}"  # type: ignore[union-attr]
+                return f"{self.get_parent_item(item_to_sort).titleSort} {item_to_sort.seasonEpisode.upper()}"
             return f"{item_to_sort.grandparentTitle} {item_to_sort.seasonEpisode.upper()}"
         else:
             return item_to_sort.titleSort if sort else item_to_sort.title

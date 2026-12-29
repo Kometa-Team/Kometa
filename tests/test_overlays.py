@@ -11,6 +11,8 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from plexapi.exceptions import NotFound
+from plexapi.video import Episode, Season
 
 import modules.builder  # noqa: F401
 from modules.mdblist import MDBList
@@ -18,6 +20,7 @@ from modules.overlay import get_text_variables
 from modules.plex import Plex
 from modules.util import Failed
 from tests.conftest import FakeLogger
+from tests.factories import FakePlexMetadata, make_plex
 
 
 def make_overlays(**attrs):
@@ -688,3 +691,42 @@ def test_bitrate_loads_missing_native_sources():
     assert overlays._overlay_text(item, "Movie", text_overlay) == "12000"
     # The detail read may be served from the persistent native response cache.
     library._item_detail.assert_called_once_with("one", force=False)
+
+
+def test_overlay_runs_request_each_show_once_and_sort_by_its_current_title(tmp_path, monkeypatch):
+    monkeypatch.setattr("modules.overlays.logger", FakeLogger())
+    server = FakePlexMetadata({1: {"title": "One", "titleSort": "A", "locations": ["/tv/One"]}, 2: {"title": "Two", "titleSort": "B", "locations": ["/tv/Two"]}})
+    items = [server.item(Episode, key * 100 + number, key, parentIndex="1", index=str(number)) for number in (2, 1) for key in (2, 1)]
+    items += [server.item(Season, key * 10, key, index="1") for key in (2, 1)]
+    library = make_plex(is_movie=False, is_show=True, asset_directory=[], asset_folders=True, asset_depth=0, create_asset_folders=False, overlay_backup=str(tmp_path))
+    library.remove_overlays = library.reapply_overlays = library.assets_for_all = library.is_music = library.reset_overlays = False
+    library.plex_bulk_edit_batch_size = 0
+    library.Plex.listFilterChoices.return_value = []
+    library.search = MagicMock(return_value=[])
+    library.bulk_reload = MagicMock()
+    library.reload = MagicMock()
+    library.item_labels = MagicMock(return_value=[])
+    # Ends each item once its assets were looked up, before anything is rendered.
+    library.check_image_for_overlay = MagicMock(side_effect=Failed("no image"))
+    overlays = make_overlays(library=library, cache=None)
+    overlay = SimpleNamespace(name="blur(2)", mapping_name="Blur", variables=[], updated=False, queue_name=None, image=None, get_overlay_compare=lambda: "hash")
+    overlays.compile_overlays = lambda target_keys=None: ({item.ratingKey: (item, ["Blur"]) for item in items}, {"Blur": overlay})
+
+    def run():
+        server.requests.clear()
+        library.reload.reset_mock()
+        overlays.run_overlays()
+        assert library.parent_items is None
+        return [call.args[0].ratingKey for call in library.reload.call_args_list]
+
+    assert run() == [101, 102, 10, 201, 202, 20]
+    assert sorted(server.requests) == [1, 2]
+
+    server.parents[1]["titleSort"] = "C"
+    assert run() == [201, 202, 20, 101, 102, 10]
+    assert sorted(server.requests) == [1, 2]
+
+    del server.parents[1]
+    with pytest.raises(NotFound):
+        overlays.run_overlays()
+    assert library.parent_items is None

@@ -115,7 +115,7 @@ libraries:
 
 ## Overlay files
 
-The next most frequently used file type is the [Overlay File](../../files/overlays.md). Overlays are used to apply graphic overlays to your posters in Plex.
+The next most frequently used file type is the [Overlay File](../../files/overlays.md). Overlays are used to apply graphic overlays to your media items.
 
 A minimal Overlay File would look like this:
 
@@ -140,7 +140,7 @@ libraries:
 
 ## Metadata files
 
-Probably the most uncommon library-level file type is the [Metadata File](../../files/metadata.md). Metadata files are used to apply metadata changes to your items in Plex; 
+Probably the most uncommon library-level file type is the [Metadata File](../../files/metadata.md). Metadata files are used to apply metadata changes to your media items; 
 these are things like changing the year, the title, the artwork, the summary, etc.
 
 Metadata files don't use builders; they use a different format. A minimal Metadata File would look like this:
