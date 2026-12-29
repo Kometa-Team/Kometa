@@ -1054,26 +1054,37 @@ class TestAddAlbums:
 
     def test_cross_collection_timeout_skips_cache_and_retries_after_refresh_completes(self, logger):
         cache = FakeAddsCache()
-        discographies = [(ARTIST_A, "Artist A", [(ALBUM_A, "Album A"), (ALBUM_B, "Album B"), (OTHER_ALBUM, "Other Album")])]
+        discographies = [
+            (ARTIST_A, "Artist A", [(ALBUM_A, "Album A"), (ALBUM_B, "Album B"), (OTHER_ALBUM, "Other Album")]),
+            (ARTIST_B, "Artist B", [(ALBUM_C, "Album C")]),
+        ]
         server = FakeLidarrServer(discographies)
         lidarr, session = make_lidarr(server.routes(), cache=cache)
         lidarr._post_add_wait_timeout = 0
 
         assert lidarr.add_albums([ALBUM_A]) == [ALBUM_A]
         artist_id = server.artists[0]["id"]
-        assert lidarr.add_albums([ALBUM_B]) == []
-        assert len(logger.error_messages) == 1
-        assert "Lidarr Album Error" in logger.error_messages[0]
-        assert "post-add refresh is still pending" in logger.error_messages[0]
-        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY)]
+        assert lidarr.add_albums([ALBUM_B, OTHER_ALBUM, ALBUM_C]) == [ALBUM_C]
+        assert len(session.sent("GET", f"/artist/{artist_id}")) == 1
+        assert len(logger.error_messages) == 2
+        assert all("Lidarr Album Error" in message and "post-add refresh is still pending" in message for message in logger.error_messages)
+        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY), (f"album:{ALBUM_C}", LIBRARY)]
+
+        assert lidarr.add_albums([OTHER_ALBUM]) == []
+        assert len(session.sent("GET", f"/artist/{artist_id}")) == 1
 
         server.run_all_refreshes()
         assert server.monitored_by_mbid(ARTIST_A) == {ALBUM_A: True, ALBUM_B: False, OTHER_ALBUM: False}
 
-        assert lidarr.add_albums([ALBUM_B]) == [ALBUM_B]
+        assert lidarr.add_albums([ALBUM_B, OTHER_ALBUM]) == [ALBUM_B, OTHER_ALBUM]
         assert len(session.sent("GET", f"/artist/{artist_id}")) == 1
-        assert server.monitored_by_mbid(ARTIST_A) == {ALBUM_A: True, ALBUM_B: True, OTHER_ALBUM: False}
-        assert cache.updates == [(f"album:{ALBUM_A}", LIBRARY), (f"album:{ALBUM_B}", LIBRARY)]
+        assert server.monitored_by_mbid(ARTIST_A) == {ALBUM_A: True, ALBUM_B: True, OTHER_ALBUM: True}
+        assert cache.updates == [
+            (f"album:{ALBUM_A}", LIBRARY),
+            (f"album:{ALBUM_C}", LIBRARY),
+            (f"album:{ALBUM_B}", LIBRARY),
+            (f"album:{OTHER_ALBUM}", LIBRARY),
+        ]
 
     def test_existing_artist_with_external_pending_add_options_waits_for_clear(self, logger):
         cache = FakeAddsCache()

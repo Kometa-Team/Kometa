@@ -54,6 +54,7 @@ class Lidarr:
         self.ignore_cache = params["ignore_cache"]
         self._artist_names = None
         self._pending_new_artists: dict[int, set[str]] = {}
+        self._timed_out_post_add_artists: set[int] = set()
         self._post_add_wait_timeout = 60.0
         self._post_add_poll_interval = 1.0
 
@@ -267,15 +268,19 @@ class Lidarr:
         return albums
 
     def _wait_for_artist_post_add(self, artist_id: int, artist_name: str) -> JsonObject:
+        if artist_id in self._timed_out_post_add_artists:
+            raise Failed(f"Lidarr artist post-add refresh is still pending for {artist_name}; skipping album to retry on next run")
         deadline = time.monotonic() + self._post_add_wait_timeout
         while True:
             refreshed = self._get_object(f"/artist/{artist_id}")
             if self._pending_post_add_albums(refreshed) is None:
                 self._pending_new_artists.pop(artist_id, None)
+                self._timed_out_post_add_artists.discard(artist_id)
                 refreshed.pop("addOptions", None)
                 return refreshed
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                self._timed_out_post_add_artists.add(artist_id)
                 raise Failed(f"Lidarr artist post-add refresh is still pending for {artist_name}; skipping album to retry on next run")
             time.sleep(min(self._post_add_poll_interval, remaining))
 
@@ -394,6 +399,7 @@ class Lidarr:
                 pending_albums = None
         else:
             self._pending_new_artists.pop(artist_id, None)
+            self._timed_out_post_add_artists.discard(artist_id)
 
         artist_albums = self._get_list("/album", params={"artistId": artist_id})
         target_album = next((item for item in artist_albums if str(item.get("foreignAlbumId", "")).lower() == lookup_album_mbid), None)
