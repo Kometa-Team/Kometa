@@ -67,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When Box Office Mojo refuses requests, which can happen on a long first run of a large chart, the `mojo` builders now stop, log why, and leave the existing collection unchanged. Before, they kept requesting and could return a partial list. Titles already looked up are no longer looked up again when the cache expires.
 - The `mojo` builders find titles again. Box Office Mojo changed its release pages, so each lookup failed with `IMDb ID not found` and collections came back empty.
 - Fix `range_data` in `mojo_domestic` and `mojo_international`. A specific date with `range: daily` now selects that day's chart; before, Kometa logged a warning and used today's chart. `range: monthly` no longer fails with an `AttributeError`, and a quoted week number such as `"5"` now selects week 5 instead of week 50. Values such as `Current`, `Q1`, and a quoted `year` no longer fail or request a missing chart, and a fixed week with an explicit `year` keeps that year when Kometa runs around New Year.
 
