@@ -2372,6 +2372,253 @@ class TestGatherIds:
             )
 
 
+class TestGatherIdsCache:
+    """Real cache database and ID conversion; only the services and the library are stand-ins."""
+
+    @pytest.fixture
+    def config(self, tmp_path, monkeypatch):
+        from modules import cache as cache_module
+        from modules import convert as convert_module
+        from modules.cache import Cache
+        from modules.convert import Convert
+
+        for module in (builder_module, cache_module, convert_module):
+            monkeypatch.setattr(module, "logger", FakeLogger())
+        convert = Convert.__new__(Convert)
+        convert._anilist_to_anidb = {1: 10}
+        convert._mal_to_anidb = {2: 10}
+        convert._anidb_to_imdb = convert._anidb_to_tmdb_movie = {}
+        convert._anidb_to_tvdb = {10: 12345}
+        services = {name: MagicMock() for name in ("AniDB", "AniList", "MyAnimeList", "YamTrack", "Floppy", "TMDb")}
+        services["AniDB"].get_anidb_ids.return_value = [10]
+        services["AniList"].get_anilist_ids.return_value = [1]
+        services["MyAnimeList"].get_mal_ids.return_value = [2]
+        services["YamTrack"].get_tracked_ids.side_effect = lambda *args: ([], [2])
+        services["Floppy"].get_tracked_ids.side_effect = lambda *args, **kwargs: ([], [2])
+        services["TMDb"].get_tmdb_ids.return_value = [(550, "tmdb")]
+        return SimpleNamespace(Cache=Cache(str(tmp_path / "config.yml"), 60), Convert=convert, get_service_lock=lambda key: contextlib.nullcontext(), **services)
+
+    @staticmethod
+    def library(name, server="plex-server-1", kind="plex", section=None, anime_key=None, **attrs):
+        library = SimpleNamespace(
+            name=name,
+            original_mapping_name=name,
+            type="Show",
+            is_movie=False,
+            server=SimpleNamespace(type_name=kind, url=f"http://{server}", token="server-token"),
+            Plex=SimpleNamespace(key=section or f"section of {name}"),
+            anidb_map={10: anime_key} if anime_key else {},
+            mal_map={},
+            has_schedule_scope=False,
+        )
+        # Only Plex libraries have a PlexServer.
+        if kind == "plex":
+            library.PlexServer = SimpleNamespace(machineIdentifier=server)
+        for key, value in attrs.items():
+            setattr(library, key, value)
+        return library
+
+    @staticmethod
+    def gather(config, method, *libraries, value="value", playlist=False, target_keys=None):
+        builder = make_builder(config=config, library=libraries[0], libraries=list(libraries), playlist=playlist, tmdb_region=None, spotify_chart_order={}, details={"cache_builders": 1})
+        return builder.gather_ids(method, value, target_keys=target_keys)
+
+    @pytest.mark.parametrize("method", ["anidb_id", "anilist_popular", "mal_popular", "yamtrack_tracked", "floppy_tracked"])
+    @pytest.mark.parametrize(
+        "second",
+        [{"name": "Anime 2"}, {"name": "Anime", "server": "plex-server-2"}, {"name": "Anime 2", "server": "jellyfin", "kind": "jellyfin"}],
+        ids=["same server", "same name on another server", "jellyfin"],
+    )
+    def test_anime_list_matches_the_items_of_each_library(self, config, method, second):
+        first_library = self.library("Anime", anime_key="101")
+        second_library = self.library(**second, anime_key="202")
+        # The second round comes from the cache.
+        for _ in range(2):
+            assert self.gather(config, method, first_library) == [("101", "ratingKey")]
+            assert self.gather(config, method, second_library) == [("202", "ratingKey")]
+        # A library without its own match gets the ID it can look up, not the item of another library.
+        assert self.gather(config, method, self.library("Shows")) == [(12345, "tvdb")]
+
+    @pytest.mark.parametrize(
+        "method, connector, function",
+        [
+            ("library_all", None, "get_rating_keys"),
+            ("library_search", None, "get_rating_keys"),
+            ("tautulli_popular", "Tautulli", "get_rating_keys"),
+            ("tracearr_popular", "Tracearr", "get_rating_keys"),
+            ("radarr_all", "Radarr", "get_tmdb_ids"),
+            ("sonarr_all", "Sonarr", "get_tvdb_ids"),
+            ("lidarr_all", "Lidarr", "get_mbid_ids"),
+        ],
+    )
+    def test_library_connections_keep_their_own_results(self, config, method, connector, function):
+        libraries = []
+        for name, found in (("HD", "101"), ("4K", "202")):
+            get_ids = MagicMock(return_value=[(found, "found")])
+            libraries.append(self.library(name, **({connector: SimpleNamespace(**{function: get_ids})} if connector else {function: get_ids})))
+        for _ in range(2):
+            assert [self.gather(config, method, library) for library in libraries] == [[("101", "found")], [("202", "found")]]
+
+    @pytest.mark.parametrize("method", ["spotify_chart", "apple_chart", "itunes_chart"])
+    def test_charts_keep_the_items_of_each_library(self, config, method, monkeypatch):
+        chart = MagicMock(chart_order={})
+        chart.get_rating_keys.side_effect = lambda value, library: [(library.name, "ratingKey")]
+        monkeypatch.setattr(builder_module.spotify_chart, "SpotifyChart", lambda: chart)
+        monkeypatch.setattr(builder_module.apple_chart, "MusicChart", lambda method: chart)
+        for name in ("Music", "Live Music"):
+            assert self.gather(config, method, self.library(name)) == [(name, "ratingKey")]
+
+    @pytest.mark.parametrize("changed", ["section", "server", "library token", "service url", "service token"])
+    def test_result_is_loaded_again_when_its_source_changes(self, config, changed):
+        def gather(found, **attrs):
+            values = {"section": 1, "server": "plex-server-1", "library token": "a", "service url": "http://radarr", "service token": "b", **attrs}
+            radarr = SimpleNamespace(url=values["service url"], token=values["service token"], get_tmdb_ids=lambda *args: [(found, "tmdb")])
+            library = self.library("Movies", server=values["server"], section=values["section"], Radarr=radarr)
+            library.server.token = values["library token"]
+            return self.gather(config, "radarr_all", library)
+
+        assert gather("101") == [("101", "tmdb")]
+        assert gather("202") == [("101", "tmdb")]
+        assert gather("202", **{changed: "changed"}) == [("202", "tmdb")]
+
+    def test_renamed_library_keeps_its_result_and_no_credentials_are_stored(self, config, tmp_path):
+        radarr = SimpleNamespace(url="http://radarr.local", token="radarr-secret", get_tmdb_ids=MagicMock(return_value=[("101", "tmdb")]))
+        for name in ("Movies", "Films"):
+            self.gather(config, "radarr_all", self.library(name, section=1, Radarr=radarr))
+        radarr.get_tmdb_ids.assert_called_once()
+        stored = b"".join(path.read_bytes() for path in tmp_path.iterdir())
+        assert b"radarr_all" in stored
+        assert not [secret for secret in (b"radarr.local", b"radarr-secret", b"server-token", b"plex-server-1") if secret in stored]
+
+    def test_playlist_does_not_share_results_with_its_first_library(self, config):
+        def tracearr(url):
+            def get_rating_keys(value, is_playlist=False, libraries=()):
+                return [(library.name, "ratingKey") for library in libraries] or [("collection", "ratingKey")]
+
+            return SimpleNamespace(url=url, api=url, apikey="key", server_id="1", get_rating_keys=get_rating_keys)
+
+        movies, shows, sports = [self.library(name, Tracearr=tracearr("http://tracearr")) for name in ("Movies", "Shows", "Sports")]
+        for library in (movies, shows, sports):
+            library.Tracearr.library = library
+        assert self.gather(config, "tracearr_popular", movies) == [("collection", "ratingKey")]
+        assert self.gather(config, "tracearr_popular", movies, playlist=True) == [("Movies", "ratingKey")]
+        assert self.gather(config, "tracearr_popular", movies, shows, playlist=True) == [("Movies", "ratingKey"), ("Shows", "ratingKey")]
+        assert self.gather(config, "tracearr_popular", movies, sports, playlist=True) == [("Movies", "ratingKey"), ("Sports", "ratingKey")]
+        # A second Tracearr is refused, also when the result with one Tracearr is cached.
+        shows.Tracearr = tracearr("http://other-tracearr")
+        with pytest.raises(Failed, match="can only combine libraries from one Plex server"):
+            self.gather(config, "tracearr_popular", movies, shows, playlist=True)
+
+    def test_external_list_is_still_loaded_once_for_several_libraries(self, config):
+        # An overlay run limited to some items filters the whole list afterwards, so it can use the saved one.
+        for server, target_keys in (("plex-server-1", None), ("plex-server-2", None), ("plex-server-1", ["101"])):
+            assert [str(tmdb_id) for tmdb_id, _ in self.gather(config, "tmdb_list", self.library("Movies", server=server), value=1, target_keys=target_keys)] == ["550"]
+        config.TMDb.get_tmdb_ids.assert_called_once()
+
+    @pytest.mark.parametrize("method", ["lastfm_user_top_artists", "ytmusic_top_artists"])
+    def test_rows_from_older_versions_are_not_read(self, config, method):
+        old_key = config.Cache.update_list_cache(f"plex-server-1:Music:Artist:{method}", "value", None, 1)
+        config.Cache.update_list_ids(old_key, [("101", "ratingKey")])
+        everything = [("101", "ratingKey"), ("102", "ratingKey")]
+        config.LastFM = MagicMock(get_rating_keys=MagicMock(return_value=everything))
+        config.YouTubeMusic = MagicMock(get_top_artists=MagicMock(return_value=everything))
+        assert self.gather(config, method, self.library("Music", type="Artist")) == everything
+
+    def test_scoped_run_does_not_shorten_the_list_of_a_later_full_run(self, config):
+        everything = [("101", "ratingKey"), ("102", "ratingKey"), ("103", "ratingKey")]
+        library = self.library("Movies")
+        library.get_rating_keys = lambda *args, **kwargs: everything[:1] if library.has_schedule_scope else everything
+        library.has_schedule_scope = True
+        assert self.gather(config, "library_all", library) == everything[:1]
+        library.has_schedule_scope = False
+        assert self.gather(config, "library_all", library) == everything
+        # The full result stays cached: a scoped run neither replaces nor removes it.
+        library.has_schedule_scope = True
+        assert self.gather(config, "library_all", library) == everything
+
+    def test_target_keys_neither_read_nor_write_the_cache(self, config):
+        everything = [("101", "ratingKey"), ("102", "ratingKey")]
+        library = self.library("Movies")
+        library.get_rating_keys = lambda *args, target_keys=None: everything[:1] if target_keys else everything
+        assert self.gather(config, "library_all", library, target_keys=["101"]) == everything[:1]
+        assert self.gather(config, "library_all", library) == everything
+        assert self.gather(config, "library_all", library, target_keys=["101"]) == everything[:1]
+        assert self.gather(config, "library_all", library) == everything
+
+    @staticmethod
+    def scoped_library(monkeypatch):
+        """A real Plex library with two items that is limited to the first one; only its connection is a stand-in."""
+        from plexapi.video import Show
+
+        from modules import plex as plex_module
+
+        monkeypatch.setattr(plex_module, "logger", FakeLogger())
+        library = object.__new__(plex_module.Plex)
+        library.name = library.original_mapping_name = "Library"
+        library.is_music = library.is_show = True
+        library.is_movie = False
+        library.type = "Artist"
+        library._all_items = [SimpleNamespace(ratingKey=key, title=title, guids=[]) for key, title in ((101, "Alpha"), (102, "Beta"))]
+        library.schedule_mode = "diff"
+        library.scheduled_item_keys = {101}
+        library.server = SimpleNamespace(type_name="plex", token="token")
+        library.PlexServer = SimpleNamespace(machineIdentifier="plex-server-1")
+        library.Plex = MagicMock(key=1, TYPE="artist")
+        library.Plex._server.query.return_value.attrib = {"totalSize": "2"}
+        library.Plex.findItems.return_value = [SimpleNamespace(ratingKey=key, title="Album", parentTitle=title, guids=[]) for key, title in ((101, "Alpha"), (102, "Beta"))]
+        shows = {}
+        for item in library._all_items:
+            shows[item.title] = MagicMock(spec=Show)
+            shows[item.title].ratingKey = item.ratingKey
+        library.Plex.search.side_effect = lambda libtype=None, **terms: [shows[terms["title="]]]
+        return library
+
+    @pytest.mark.parametrize(
+        "method, value, complete",
+        [
+            ("lastfm_user_top_artists", {"username": "user", "period": "overall", "limit": 2}, False),
+            ("lastfm_chart_top_artists", {"limit": 2}, False),
+            ("lastfm_tag_charts", {"tag": "rock", "level": "artist", "limit": 2}, False),
+            ("ytmusic_top_artists", "US", False),
+            ("tracearr_popular", {"list_type": "popular", "list_days": 30, "list_size": 10, "list_minimum": 0}, False),
+            ("lastfm_user_top_albums", {"username": "user", "period": "overall", "limit": 2}, True),
+            ("lastfm_tag_charts", {"tag": "rock", "level": "album", "limit": 2}, True),
+        ],
+    )
+    def test_scoped_run_only_saves_complete_results(self, config, monkeypatch, method, value, complete):
+        from modules import lastfm, tracearr, ytmusic
+
+        for module in (lastfm, tracearr, ytmusic):
+            monkeypatch.setattr(module, "logger", FakeLogger())
+        network, client = MagicMock(), MagicMock()
+
+        def entries(album):
+            # Last.fm returns an artist, or an album of that artist.
+            return [SimpleNamespace(item=MagicMock(**{"get_name.return_value": "Album" if album else name, "get_artist.return_value.get_name.return_value": name, "get_mbid.return_value": None, "info": None})) for name in ("Alpha", "Beta")]
+
+        network.get_top_artists.side_effect = network.get_user.return_value.get_top_artists.side_effect = network.get_tag.return_value.get_top_artists.side_effect = lambda **kwargs: entries(False)
+        network.get_user.return_value.get_top_albums.side_effect = network.get_tag.return_value.get_top_albums.side_effect = lambda **kwargs: entries(True)
+        client.get_charts.return_value = {"artists": [{"title": name, "browseId": f"UC{name}"} for name in ("Alpha", "Beta")]}
+        config.LastFM = object.__new__(lastfm.LastFM)
+        config.LastFM.network = network
+        config.YouTubeMusic = object.__new__(ytmusic.YouTubeMusic)
+        config.YouTubeMusic.client = client
+        library = self.scoped_library(monkeypatch)
+        library.Tracearr = object.__new__(tracearr.Tracearr)
+        vars(library.Tracearr).update(library=library, url="http://tracearr", apikey="key", server_id="1", history_version=2)
+        library.Tracearr._fetch_history = lambda params: [{"media_type": "episode", "show_title": name, "user": {"id": name}} for name in ("Alpha", "Beta")]
+
+        def found():
+            return sorted(str(item_id) for item_id, id_type in self.gather(config, method, library, value=value) if id_type == "ratingKey")
+
+        assert found() == (["101", "102"] if complete else ["101"])
+        library.schedule_mode = "full"
+        requests = len(network.mock_calls)
+        assert found() == ["101", "102"]
+        if complete:
+            assert len(network.mock_calls) == requests
+
+
 class TestDolbyVisionNumberFilters:
     @pytest.mark.parametrize("attribute,valid_values", [("dovi_level", range(1, 14)), ("dovi_profile", [5, 7, 8, 9, 10, 20])])
     def test_accepts_current_dolby_values(self, attribute, valid_values):

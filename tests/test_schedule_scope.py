@@ -171,6 +171,7 @@ def scoped_plex(monkeypatch):
     logger = FakeLogger()
     monkeypatch.setattr(builder_module, "logger", logger)
     server = PlexServer.__new__(PlexServer)
+    server.machineIdentifier = "machine-1"
     server._server = server
     requests = []
 
@@ -199,6 +200,7 @@ def scoped_plex(monkeypatch):
     def build(top_level, scope, found=(), schedule_mode="added(1d)", **attrs):
         library = make_plex(PlexServer=server, schedule_mode=schedule_mode, scheduled_item_keys=scope, unscheduled_item_keys=set(), is_music=False, movie_map={}, show_map={}, imdb_map={}, **attrs)
         library.cached_items = {item.ratingKey: (item, False) for item in listed(top_level)}
+        library.Plex.key = "1"
         library.Plex.fetchItems = lambda uri: listed(found)
         library.get_all = lambda **kwargs: listed(found)
         library.requests = requests
@@ -235,8 +237,8 @@ def test_scoped_search_loads_only_children_in_scope(scoped_plex, method, level, 
     builder = _scoped_builder(library, level)
 
     ids = builder.gather_ids(method, (None, "Search", "?type=4") if method == "library_search" else level)
-    # A later full run can reuse the cached list, so it has to stay complete.
-    builder.config.Cache.update_list_ids.assert_called_once_with(7, [(key, "ratingKey") for key in found])
+    # A limited run saves nothing, so a later full run can't reuse a partial list.
+    builder.config.Cache.update_list_ids.assert_not_called()
     builder.filter_and_save_items(ids)
 
     assert _found(builder) == [in_scope]
