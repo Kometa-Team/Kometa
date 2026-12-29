@@ -42,6 +42,7 @@ class FakeRadarrAPI:
         self.tags = [tag(KOMETA, "kometa"), tag(UHD, "UHD")]
         self.profiles = [SimpleNamespace(id=1, name="Any"), SimpleNamespace(id=4, name="HD-1080p")]
         self.setup_error = None
+        self.load_error = None
         self.add_error = None
         self.add_outcome = None
         self.calls = []
@@ -74,6 +75,8 @@ class FakeRadarrAPI:
 
     def all_movies(self, *args, **kwargs):
         self._record("all_movies", *args, **kwargs)
+        if self.load_error:
+            raise self.load_error
         return list(self.movies)
 
     def all_tags(self, *args, **kwargs):
@@ -333,19 +336,46 @@ class TestAddTmdb:
         radarr, _ = adding(cache=None)
         assert radarr.add_tmdb([550]) == [fight_club]
 
-    def test_cached_adds_are_skipped_without_a_lookup(self, adding, logger):
+    @pytest.mark.parametrize("item", [550, (550, "/movies/Fight Club")])
+    def test_cached_adds_are_skipped_without_a_request(self, adding, logger, item):
         radarr, api = adding(cache=FakeAddsCache(cached=[550]))
-        assert radarr.add_tmdb([550]) == []
-        assert api.sent("get_movie") == []
-        assert api.sent("add_multiple_movies") == []
-        assert "Skipped In Cache: [550]" in logger.info_messages
+        assert radarr.add_tmdb([item]) == []
+        assert api.calls == []
+        assert f"Skipped In Cache: {[item]}" in logger.info_messages
         assert "1 Movie already exist in Radarr" in logger.info_messages
+
+    def test_one_new_movie_between_cached_ones_loads_the_library_once(self, adding, fight_club, logger):
+        cache = FakeAddsCache(cached=[603, 604])
+        radarr, api = adding(cache=cache)
+        api.movies = [movie(603, "The Matrix")]
+        assert radarr.add_tmdb([603, 550, 604]) == [fight_club]
+        assert len(api.sent("all_movies")) == 1
+        assert cache.updates == [(550, LIBRARY)]
+        assert "Skipped In Cache: [603, 604]" in logger.info_messages
+        assert "2 Movies already exist in Radarr" in logger.info_messages
+
+    def test_a_failed_library_load_stops_only_calls_with_new_movies(self, adding):
+        radarr, api = adding(cache=FakeAddsCache(cached=[603]))
+        api.load_error = ArrException("Radarr is down")
+        assert radarr.add_tmdb([603]) == []
+        with pytest.raises(ArrException, match="Radarr is down"):
+            radarr.add_tmdb([603, 550])
+
+    def test_every_call_with_a_new_movie_loads_the_current_library(self, adding):
+        radarr, api = adding(cache=FakeAddsCache())
+        api.movies = [movie(603, "The Matrix")]
+        assert radarr.add_tmdb([603]) == []
+        api.movies.append(movie(604, "The Matrix Reloaded"))
+        assert radarr.add_tmdb([604]) == []
+        assert len(api.sent("all_movies")) == 2
+        assert api.sent("add_multiple_movies") == []
 
     @pytest.mark.parametrize(("param", "option"), [(True, None), (False, True)])
     def test_ignore_cache_adds_cached_movies_again(self, adding, fight_club, param, option):
-        radarr, _ = adding(cache=FakeAddsCache(cached=[550]), ignore_cache=param)
+        radarr, api = adding(cache=FakeAddsCache(cached=[550]), ignore_cache=param)
         options = {} if option is None else {"ignore_cache": option}
         assert radarr.add_tmdb([550], **options) == [fight_club]
+        assert len(api.sent("all_movies")) == 1
 
     def test_ids_radarr_cannot_find_are_reported_as_invalid(self, adding, logger):
         radarr, api = adding()

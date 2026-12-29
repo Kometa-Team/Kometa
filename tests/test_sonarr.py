@@ -43,6 +43,7 @@ class FakeSonarrAPI:
         self.profiles = [SimpleNamespace(id=1, name="Any"), SimpleNamespace(id=4, name="HD-1080p")]
         self._raw = SimpleNamespace(v3=True)
         self.setup_error = None
+        self.load_error = None
         self.add_error = None
         self.add_outcome = None
         self.calls = []
@@ -75,6 +76,8 @@ class FakeSonarrAPI:
 
     def all_series(self, *args, **kwargs):
         self._record("all_series", *args, **kwargs)
+        if self.load_error:
+            raise self.load_error
         return list(self.series)
 
     def all_tags(self, *args, **kwargs):
@@ -349,19 +352,46 @@ class TestAddTvdb:
         sonarr, _ = adding(cache=None)
         assert sonarr.add_tvdb([101]) == [severance]
 
-    def test_cached_adds_are_skipped_without_a_lookup(self, adding, logger):
+    @pytest.mark.parametrize("item", [101, (101, "/tv/Severance")])
+    def test_cached_adds_are_skipped_without_a_request(self, adding, logger, item):
         sonarr, api = adding(cache=FakeAddsCache(cached=[101]))
-        assert sonarr.add_tvdb([101]) == []
-        assert api.sent("get_series") == []
-        assert api.sent("add_multiple_series") == []
-        assert "Skipped In Cache: [101]" in logger.info_messages
+        assert sonarr.add_tvdb([item]) == []
+        assert api.calls == []
+        assert f"Skipped In Cache: {[item]}" in logger.info_messages
         assert "1 Series already exist in Sonarr" in logger.info_messages
+
+    def test_one_new_series_between_cached_ones_loads_the_library_once(self, adding, severance, logger):
+        cache = FakeAddsCache(cached=[202, 303])
+        sonarr, api = adding(cache=cache)
+        api.series = [series(202, "Frieren")]
+        assert sonarr.add_tvdb([202, 101, 303]) == [severance]
+        assert len(api.sent("all_series")) == 1
+        assert cache.updates == [(101, LIBRARY)]
+        assert "Skipped In Cache: [202, 303]" in logger.info_messages
+        assert "2 Series already exist in Sonarr" in logger.info_messages
+
+    def test_a_failed_library_load_stops_only_calls_with_new_series(self, adding):
+        sonarr, api = adding(cache=FakeAddsCache(cached=[202]))
+        api.load_error = ArrException("Sonarr is down")
+        assert sonarr.add_tvdb([202]) == []
+        with pytest.raises(ArrException, match="Sonarr is down"):
+            sonarr.add_tvdb([202, 101])
+
+    def test_every_call_with_a_new_series_loads_the_current_library(self, adding):
+        sonarr, api = adding(cache=FakeAddsCache())
+        api.series = [series(202, "Frieren")]
+        assert sonarr.add_tvdb([202]) == []
+        api.series.append(series(303, "Dark"))
+        assert sonarr.add_tvdb([303]) == []
+        assert len(api.sent("all_series")) == 2
+        assert api.sent("add_multiple_series") == []
 
     @pytest.mark.parametrize(("param", "option"), [(True, None), (False, True)])
     def test_ignore_cache_adds_cached_series_again(self, adding, severance, param, option):
-        sonarr, _ = adding(cache=FakeAddsCache(cached=[101]), ignore_cache=param)
+        sonarr, api = adding(cache=FakeAddsCache(cached=[101]), ignore_cache=param)
         options = {} if option is None else {"ignore_cache": option}
         assert sonarr.add_tvdb([101], **options) == [severance]
+        assert len(api.sent("all_series")) == 1
 
     def test_ids_sonarr_cannot_find_are_reported_as_invalid(self, adding, logger):
         sonarr, api = adding()

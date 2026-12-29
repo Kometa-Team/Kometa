@@ -6,7 +6,7 @@ Files define the structure and format for creating Collections, Overlays, Playli
 Files are modular and when properly leveraged, they not only facilitate the management of your library's collections and 
 metadata but also serve as a crucial backup resource in case a restore is necessary.
 
-These are the File types that can be utilized against Plex servers:
+These are the File types that can be utilized against media servers:
 
 | File Type                                   | Description                                                                                                                              |   Parent Attribute   |
 |:--------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------|:--------------------:|

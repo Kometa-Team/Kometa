@@ -165,6 +165,27 @@ def test_native_child_artwork_uses_season_and_episode_filenames(tmp_path, monkey
 
 
 @pytest.mark.parametrize("kind", ["silo", "jellyfin", "emby"])
+@pytest.mark.parametrize("level", ["season", "episode"])
+def test_native_child_assets_use_the_folder_of_their_show(tmp_path, kind, level):
+    from modules.mediabrowser import MediaBrowser
+    from modules.silo import Silo
+
+    silo = kind == "silo"
+    raw = {"type": level, "series_id": "show-1", "season_number": 1, "episode_number": 2} if silo else {"Type": level.title(), "SeriesId": "show-1", "IndexNumber": 1, "ParentIndexNumber": 1}
+    library, item = native_item(kind, **raw)
+    library.asset_directory = library.collection_asset_directory = [str(tmp_path)]
+    library.asset_folders = True
+    library.asset_depth = 0
+    library.dimensional_asset_rename = False
+    library.asset_directories = lambda item: library.asset_directory
+    library.fetch_item = MagicMock(return_value=SimpleNamespace(type="show", title="Example", locations=["/tv/Example (2020)"]))
+    (tmp_path / "Example (2020)").mkdir()
+
+    assert (Silo if silo else MediaBrowser).find_item_assets(library, item)[4:] == (str(tmp_path / "Example (2020)"), "Example (2020)")
+    library.fetch_item.assert_called_once_with("show-1")
+
+
+@pytest.mark.parametrize("kind", ["silo", "jellyfin", "emby"])
 def test_native_backup_includes_children_without_title_collisions(kind):
     def record(identity, level):
         return native_item(kind, **({"content_id": identity, "type": level} if kind == "silo" else {"Id": identity, "Type": "Series" if level == "show" else level.title()}))[1]

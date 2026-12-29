@@ -256,11 +256,11 @@ library_operations = {
     "update_blank_track_titles": "bool",
     "remove_title_parentheses": "bool",
     "radarr_add_all_existing": "bool",
-    "radarr_remove_by_tag": "str",
+    "radarr_remove_by_tag": "remove_tags",
     "sonarr_add_all_existing": "bool",
-    "sonarr_remove_by_tag": "str",
+    "sonarr_remove_by_tag": "remove_tags",
     "lidarr_add_all_existing": "bool",
-    "lidarr_remove_by_tag": "str",
+    "lidarr_remove_by_tag": "remove_tags",
     "mass_content_rating_update": mass_content_options,
     "mass_collection_content_rating_update": "dict",
     "mass_genre_update": mass_genre_options,
@@ -288,6 +288,20 @@ library_operations = {
     "content_rating_mapper": "dict",
     "plex_bulk_edit_batch_size": "int",
 }
+
+
+def parse_remove_tags(operation, value):
+    """Return the tags an item needs to be removed. An unclear value raises Failed, since dropping one tag would match more items."""
+    if value is None or value is False or value == [] or (isinstance(value, str) and not value.strip()):
+        return []
+    tags = [tag.strip() for tag in value.split(",")] if isinstance(value, str) else value
+    if not isinstance(tags, list) or not all(isinstance(tag, str) and tag.strip() for tag in tags):
+        raise Failed(f"Config Error: {operation} skipped, nothing is removed. Every tag must be non-empty text. Put a number in quotes, write a tag like 'true' as a YAML list with that tag in quotes, and check for missing placeholders and extra commas")
+    # A placeholder set to "false" arrives as text, so these words only count as tags in a list.
+    unclear = [tag for tag in tags if tag.lower() in ("true", "false", "yes", "no", "on", "off", "none", "null")]
+    if isinstance(value, str) and unclear:
+        raise Failed(f"Config Error: {operation} skipped, nothing is removed. To use '{unclear[0]}' as a tag, write the tags as a YAML list with that tag in quotes")
+    return tags
 
 
 class ConfigFile:
@@ -2174,6 +2188,12 @@ class ConfigFile:
                                             save=False,
                                         ),
                                     }
+                            elif data_type == "remove_tags":
+                                try:
+                                    section_final[op] = parse_remove_tags(op, config_op[op])
+                                except Failed as e:
+                                    logger.error(e)
+                                    section_final[op] = []
                             else:
                                 section_final[op] = check_for_attribute(config_op, op, var_type=data_type, default=False, save=False)
 

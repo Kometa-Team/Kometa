@@ -38,12 +38,14 @@ def music_title_key(value):
 class MusicMatcher:
     """Resolve external music IDs and unique titles against Plex items."""
 
-    def __init__(self, libraries, level, load_dates=False):
+    def __init__(self, libraries, level, load_dates=False, track_artist_fallback=False):
         if level not in ("artist", "album", "track"):
             raise ValueError(f"Unsupported music level: {level}")
         self.by_mbid = {}
         self.by_title = {}
+        self.by_track_artist_title = {}
         self.tracks_by_artist_title = {}
+        self.tracks_by_track_artist_title = {}
         self.track_album_dates = {}
         for library in libraries:
             if not library.is_music:
@@ -66,11 +68,25 @@ class MusicMatcher:
                 elif level == "album":
                     title_key = (music_title_key(item.parentTitle), music_title_key(item.title))
                 else:
-                    title_key = (music_title_key(item.grandparentTitle), music_title_key(item.parentTitle), music_title_key(item.title))
-                    self.tracks_by_artist_title.setdefault((music_title_key(item.grandparentTitle), music_title_key(item.title)), []).append(item)
+                    album_artist_key = music_title_key(item.grandparentTitle)
+                    album_key = music_title_key(item.parentTitle)
+                    track_key = music_title_key(item.title)
+                    title_key = (album_artist_key, album_key, track_key)
+                    self.tracks_by_artist_title.setdefault((album_artist_key, track_key), []).append(item)
+                    if track_artist_fallback:
+                        track_artist = vars(item).get("originalTitle") if hasattr(item, "__dict__") else getattr(item, "originalTitle", None)
+                        if isinstance(track_artist, str):
+                            track_artist_key = music_title_key(track_artist.strip())
+                            if track_artist_key and track_artist_key != album_artist_key:
+                                self.by_track_artist_title.setdefault((track_artist_key, album_key, track_key), []).append(item)
+                                self.tracks_by_track_artist_title.setdefault((track_artist_key, track_key), []).append(item)
                     album_date = album_dates.get(getattr(item, "parentRatingKey", None))
                     self.track_album_dates[item.ratingKey] = album_date or getattr(item, "parentYear", None)
                 self.by_title.setdefault(title_key, []).append(item)
+
+    def _track_candidates(self, artist, track):
+        key = (music_title_key(artist), music_title_key(track))
+        return self.tracks_by_artist_title.get(key) or self.tracks_by_track_artist_title.get(key, [])
 
     def match(self, mbid=None, artist=None, album=None, track=None):
         valid_mbid = str(mbid).lower() if mbid and music_mbid_pattern.fullmatch(str(mbid)) else None
@@ -80,14 +96,25 @@ class MusicMatcher:
         id_ambiguous = len(candidates) > 1
         titles = tuple(music_title_key(value) for value in (artist, album, track) if value is not None)
         candidates = self.by_title.get(titles, []) if titles else []
+        if not candidates and titles:
+            candidates = self.by_track_artist_title.get(titles, [])
         if len(candidates) == 1:
             return candidates[0], None
         return None, "ambiguous" if candidates or id_ambiguous else "not found"
 
+    def match_track_artist_title(self, artist, track):
+        """Match a track when only one library item shares the artist and title."""
+        if not artist or not track:
+            return None, "not found"
+        candidates = self._track_candidates(artist, track)
+        if len(candidates) == 1:
+            return candidates[0], None
+        return None, "ambiguous" if len(candidates) > 1 else "not found"
+
     def match_track_duration(self, artist, track, duration_ms, tolerance_ms=2000):
         if not artist or not track or not duration_ms or duration_ms <= 0:
             return None, "not found"
-        candidates = self.tracks_by_artist_title.get((music_title_key(artist), music_title_key(track)), [])
+        candidates = self._track_candidates(artist, track)
         matches = [item for item in candidates if getattr(item, "duration", 0) and abs(item.duration - duration_ms) <= tolerance_ms]
         if len(matches) == 1:
             return matches[0], None
@@ -95,7 +122,7 @@ class MusicMatcher:
 
     def match_earliest_track(self, artist, track):
         """Choose the exact artist/title match whose album has the earliest known release date."""
-        candidates = self.tracks_by_artist_title.get((music_title_key(artist), music_title_key(track)), [])
+        candidates = self._track_candidates(artist, track)
         if not candidates:
             return None, "not found"
         if len(candidates) == 1:
@@ -2355,6 +2382,8 @@ class Plex(Library):
         elif not items:
             logger.info("No target item matches search criteria" if target_keys is not None else f"No items in scope for schedule mode {self.schedule_mode}")
             return []
+        if not is_playlist:
+            self.remember_unscheduled_items(items)
         return [(item.ratingKey, "ratingKey") for item in items]  # type: ignore[union-attr]
 
     def get_collection_items(self, collection, smart_label_collection):
@@ -2697,10 +2726,9 @@ class Plex(Library):
 
         if not item_asset_directory:
             if isinstance(item, (Movie, Artist, Album, Show, Episode, Season)) or getattr(item, "type", None) in ("movie", "show", "episode", "season"):
-                if isinstance(item, (Episode, Season)) or getattr(item, "type", None) in ("episode", "season"):
-                    starting = getattr(item, "show")()
-                elif isinstance(item, Album):
-                    starting = getattr(item, "artist")()
+                if isinstance(item, (Episode, Season, Album)) or getattr(item, "type", None) in ("episode", "season"):
+                    # Called on the class because Jellyfin, Emby and Silo libraries borrow this method without being Plex objects.
+                    starting = Plex.get_parent_item(self, item)
                 else:
                     starting = item
                 if not starting.locations:  # type: ignore[union-attr]
@@ -2848,7 +2876,7 @@ class Plex(Library):
         imdb_by_primary_id = {}
         seen_items = set()
         for item in items:
-            item_to_id = item.show() if isinstance(item, (Season, Episode)) else item
+            item_to_id = self.get_parent_item(item) if isinstance(item, (Season, Episode)) else item
             if item_to_id is None:
                 continue
             if item_to_id.ratingKey in seen_items:
@@ -2900,7 +2928,7 @@ class Plex(Library):
         seen_ids = set()
         seen_items = set()
         for item in items:
-            item_to_id = item.show() if isinstance(item, (Season, Episode)) else item
+            item_to_id = self.get_parent_item(item) if isinstance(item, (Season, Episode)) else item
             if item_to_id is None:
                 continue
             rating_key = getattr(item_to_id, "ratingKey", None)
@@ -3016,7 +3044,7 @@ class Plex(Library):
                 return None
             return float(value) * factor
 
-        item_to_id = item.show() if isinstance(item, (Season, Episode)) else item
+        item_to_id = self.get_parent_item(item) if isinstance(item, (Season, Episode)) else item
         tmdb_id, tvdb_id, imdb_id = self.get_ids(item_to_id)
         if variable_name == "tmdb_rating":
             _item = self.config.TMDb.get_item(item_to_id, tmdb_id, tvdb_id, imdb_id, is_movie=self.is_movie)
@@ -3318,19 +3346,30 @@ class Plex(Library):
 
         return map_key, attrs
 
+    def get_parent_item(self, item):
+        """Return the show or artist of an episode, season or album. An overlay run fetches each parent only once."""
+        fetch = getattr(item, "artist" if isinstance(item, Album) else "show")
+        # Not read with getattr, because PlexAPI reloads the item from the server when the key is missing.
+        parent_key = vars(item).get("grandparentRatingKey" if isinstance(item, Episode) else "parentRatingKey")
+        if parent_key is None or self.parent_items is None:
+            return fetch()
+        if parent_key not in self.parent_items:
+            self.parent_items[parent_key] = fetch()
+        return self.parent_items[parent_key]
+
     def get_item_display_title(self, item_to_sort, sort=False):
         # Only fetch the parent (show/artist) when sort needs its titleSort - previously fetched unconditionally and discarded on sort=False (2026-07-27 census: ~2,669 wasted GETs).
         if isinstance(item_to_sort, Album):
             if sort:
-                return f"{item_to_sort.artist().titleSort} Album {item_to_sort.titleSort}"  # type: ignore[union-attr]
+                return f"{self.get_parent_item(item_to_sort).titleSort} Album {item_to_sort.titleSort}"
             return f"{item_to_sort.parentTitle} Album {item_to_sort.title}"
         elif isinstance(item_to_sort, Season):
             if sort:
-                return f"{item_to_sort.show().titleSort} Season {item_to_sort.seasonNumber}"  # type: ignore[union-attr]
+                return f"{self.get_parent_item(item_to_sort).titleSort} Season {item_to_sort.seasonNumber}"
             return f"{item_to_sort.parentTitle} Season {item_to_sort.seasonNumber}"
         elif isinstance(item_to_sort, Episode):
             if sort:
-                return f"{item_to_sort.show().titleSort} {item_to_sort.seasonEpisode.upper()}"  # type: ignore[union-attr]
+                return f"{self.get_parent_item(item_to_sort).titleSort} {item_to_sort.seasonEpisode.upper()}"
             return f"{item_to_sort.grandparentTitle} {item_to_sort.seasonEpisode.upper()}"
         else:
             return item_to_sort.titleSort if sort else item_to_sort.title
