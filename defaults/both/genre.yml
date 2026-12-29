@@ -62,8 +62,10 @@ dynamic_collections:
         Brott: genre/Crime
         Børn: genre/Kids
         Bűnügyi: genre/Crime
+        Bélica: genre/War
         Ciencia Ficción: genre/Science%20Fiction
         Ciencia Ficción y Fantasía: genre/Sci-Fi%20%26%20Fantasy
+        Ciencia ficción: genre/Science%20Fiction
         Comedia: genre/Comedy
         Commedia: genre/Comedy
         Comédia: genre/Comedy
@@ -190,7 +192,9 @@ dynamic_collections:
         Szappanopera: genre/Soap
         Såpa: genre/Soap
         Sæbe: genre/Soap
+        Película de TV: genre/TV%20Movie
         Telefilme: genre/TV%20Movie
+        Terror: genre/Horror
         Telenovela: genre/Soap
         Tudományos-Fantasztikus: genre/Science%20Fiction
         TV Film: genre/TV%20Movie
