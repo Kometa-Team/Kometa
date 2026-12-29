@@ -439,7 +439,7 @@ The available attributes for each library are as follows:
 
     <div id="replace-overlaid-posters" />Used to choose where Kometa gets a replacement when an item's poster can't be used as the "base" image because it already has Kometa's overlays on it.
 
-    Without this setting, Kometa logs `This item's poster already has an Overlay` and skips the item. With it, Kometa downloads a poster from the source you choose, saves it as the item's Original Poster, and applies overlays to it. If the replacement also has overlays, or there isn't one, the item is still skipped with an error.
+    Without this setting, Kometa logs `This item's poster already has an Overlay` and skips the item. With it, Kometa applies overlays to the item's saved Original Poster if there is one, and never replaces that file. Otherwise, it downloads a poster from the source you choose, saves it as the Original Poster, and applies overlays to it. If the replacement also has overlays, or there isn't one, the item is still skipped with an error.
 
     `server` uses the first suitable poster offered by the library's own media server. `plex` is an alias of `server`. `tmdb` uses the TMDb poster.
 
@@ -453,7 +453,7 @@ The available attributes for each library are as follows:
 
     **Attribute:** `replace_overlaid_posters`
 
-    **Accepted Values:** `server`, `plex`, or `tmdb`.
+    **Accepted Values:** `server`, `plex`, or `tmdb`, or a list of them to try in order.
 
     **Default Value:** `None`
 
@@ -489,7 +489,7 @@ The available attributes for each library are as follows:
 
     **Attribute:** `reset_overlays`
 
-    **Accepted Values:** `server`, `plex`, or `tmdb`.
+    **Accepted Values:** `server`, `plex`, or `tmdb`, or a list of them to try in order.
 
     **Default Value:** `None`
 

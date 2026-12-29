@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add the `replace_overlaid_posters` library attribute (`server`, `plex` or `tmdb`). When an item's poster already has overlays, Kometa gets a replacement from that source instead of skipping the item with `This item's poster already has an Overlay`. It has no effect on Silo, where Kometa can't detect this.
+- Add the `replace_overlaid_posters` library attribute (`server`, `plex` or `tmdb`). When an item's poster already has overlays, Kometa uses the item's original-poster backup if it has one, or else a poster from that source, instead of skipping the item with `This item's poster already has an Overlay`. It has no effect on Silo, where Kometa can't detect this.
 - Accept `server` for `reset_overlays` on every media server, with `plex` kept as an alias, matching the image operations. The documentation now says that asset posters take priority over this setting, as they already did.
 - Add `watched_episode_count` to `library_search` and `smart_filter` on TV libraries. It compares how many episodes of a show have been watched with the same number modifiers as `plays`. `watched_episode_count.is: 0` keeps shows that were never started. `unplayed` and `unplayed_episodes` are unchanged.
 - Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
@@ -67,14 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- TMDb overlay poster restoration on Jellyfin and Emby now uses the episode's provider ID when available, with a season/episode-number fallback, so different episode ordering does not select another episode's still.
-- Overlay runs in the `added(...)`, `items(...)` and `index(...)` schedule modes no longer remove overlays from every item outside the scope on Jellyfin, Emby and Silo. The same happened in `diff` runs with more than 500 items in scope. Run once in `full` mode to restore overlays that were removed.
-- Limited schedule modes now work with show libraries on Jellyfin, Emby and Silo. Seasons and episodes of a show in scope were left out, shows with recently added episodes weren't selected by `added(...)`, `diff` failed or selected nothing because of the servers' text IDs, and season and episode overlays in `diff` runs now match only their own level.
 - When every poster uploaded to a Plex item already has overlays, Kometa no longer picks the last of them as the original. It now continues to TMDb, or reports that no poster was found.
-- `items(...)` now finds items by TMDb, TVDb or IMDb ID on Jellyfin, Emby and Silo. Before, it selected nothing on those servers.
-- `added(...)` no longer fails with an `Invalid structured filters` error on Silo show libraries, which skipped the whole library.
-- Silo items with a poster in the asset directory are no longer uploaded again on every overlay run, and their overlays can now be removed. Kometa keeps a copy of the asset as the item's original-poster backup, which is how it recognizes overlaid items on Silo.
-- `reset_overlays` on Jellyfin, Emby and Silo now uses a poster offered by the server (`server`, or its alias `plex`) or TMDb (`tmdb`). Before, it downloaded the item's current poster, which usually already had overlays, and on Silo drew them a second time. Removing overlays when the original-poster backup is missing uses the same sources.
 - `mdb_commonsense` no longer uses MDBList's estimated age for items read from the cache that have no real Common Sense rating. Cached and fresh MDBList data now give the same result, including for rows already cached. (#4047)
 
 - When neither Kometa Utilities nor the IMDb download can supply episode ratings, `mass_episode_*_rating_update` leaves those ratings unchanged. Before, sources listed after `imdb`, including `remove` and `reset`, could remove or replace them.
@@ -132,7 +125,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Skip the existing-collection lookup for overlay definitions, which never build a collection; a missed title search fell back to listing every collection in the library once per overlay.
 
 - Limit overlay gathering in `diff` schedule runs to the newly seen items (and, in show libraries, their seasons and episodes) instead of searching the whole library for every overlay, and skip overlays when nothing is new.
-- Limit overlay gathering on Plex libraries in the `added(...)`, `index(...)` and `items(tmdb|tvdb|imdb:...)` schedule modes the same way as `diff`, so a run with a few items in scope no longer reloads every matching item in the library, and skip overlays when nothing is in scope. #3889
+- Limit overlay gathering on Plex libraries in the `added(...)`, `index(...)` and `items(tmdb|tvdb|imdb:...)` schedule modes the same way as `diff`, so a run with a few items in scope no longer reloads every matching item in the library, and skip overlays when nothing is in scope. These modes and `diff` also work on Jellyfin, Emby and Silo, and leave the overlays on items outside the scope alone. #3889
 - An invalid schedule with the `.not` modifier, such as `weekly.not(mnday)`, no longer counts as scheduled. It logs the same error as before and does not run, like an invalid schedule without `.not`. A collection with such a schedule and `delete_not_scheduled: true` is now deleted, because it counts as not scheduled.
 
 - Recognize TVDb, TMDb and IMDb identifiers embedded in Plex NFO Series agent GUIDs when mapping TV and anime libraries. #3879

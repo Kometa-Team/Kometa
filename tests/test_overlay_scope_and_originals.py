@@ -370,16 +370,55 @@ def test_replace_overlaid_posters_gets_a_clean_original(tmp_path, logger, kind, 
         assert 0x04BC not in image.getexif()
 
 
-@pytest.mark.parametrize("sources, marked", [(None, {"current"}), (["plex"], {"current", "server"})])
-def test_overlaid_poster_without_a_replacement_is_an_error_and_keeps_the_backup(tmp_path, logger, sources, marked):
-    engine, library = _overlaid_library("plex", tmp_path, sources, marked)
+def test_overlaid_poster_without_a_clean_replacement_is_an_error(tmp_path, logger):
+    engine, library = _overlaid_library("plex", tmp_path, ["plex", "tmdb"], {"current", "server", "tmdb"})
+    with pytest.raises(PosterHasOverlay, match="found no poster without one"):
+        engine._save_original(SimpleNamespace(ratingKey="1"), "current")
+    assert library.item_posters.call_count == 2
+    assert os.listdir(tmp_path) == []
+
+
+def test_overlaid_poster_without_the_setting_is_an_error_and_keeps_the_backup(tmp_path, logger):
+    engine, library = _overlaid_library("plex", tmp_path, None, {"current"})
     Image.new("RGB", (10, 15), "green").save(tmp_path / "1.png")
     before = (tmp_path / "1.png").read_bytes()
     with pytest.raises(PosterHasOverlay, match="already has an Overlay"):
         engine._save_original(SimpleNamespace(ratingKey="1"), "current")
-    assert library.item_posters.call_count == len(sources or [])
+    library.item_posters.assert_not_called()
     assert (tmp_path / "1.png").read_bytes() == before
     assert os.listdir(tmp_path) == ["1.png"]
+
+
+@pytest.mark.parametrize("kind", ["plex", "jellyfin", "emby"])
+@pytest.mark.parametrize("sources", [["tmdb"], ["plex"], ["plex", "tmdb"]])
+@pytest.mark.parametrize("extension", ["png", "jpg", "webp"])
+def test_replace_overlaid_posters_uses_an_existing_backup_instead(tmp_path, logger, kind, sources, extension):
+    engine, library = _overlaid_library(kind, tmp_path, sources, {"current"})
+    backup = tmp_path / f"1.{extension}"
+    Image.new("RGB", (10, 15), "green").save(backup)
+    before = backup.read_bytes()
+    assert engine._save_original(SimpleNamespace(ratingKey="1"), "current") == str(backup)
+    library.item_posters.assert_not_called()
+    assert backup.read_bytes() == before
+    assert os.listdir(tmp_path) == [backup.name]
+
+
+def test_replace_overlaid_posters_replaces_a_backup_that_has_overlays(tmp_path, logger):
+    engine, _ = _overlaid_library("plex", tmp_path, ["tmdb"], {"current"})
+    exif = Image.Exif()
+    exif[0x04BC] = "overlay"
+    Image.new("RGB", (10, 15), "green").save(tmp_path / "1.jpg", exif=exif)
+    assert engine._save_original(SimpleNamespace(ratingKey="1"), "current") == str(tmp_path / "1.png")
+    assert os.listdir(tmp_path) == ["1.png"]
+
+
+def test_replace_overlaid_posters_keeps_a_backup_it_cannot_read(tmp_path, logger):
+    engine, library = _overlaid_library("plex", tmp_path, ["tmdb"], {"current"})
+    (tmp_path / "1.png").write_bytes(b"not an image")
+    with pytest.raises(Failed, match="Could not read the original-poster backup"):
+        engine._save_original(SimpleNamespace(ratingKey="1"), "current")
+    library.item_posters.assert_not_called()
+    assert (tmp_path / "1.png").read_bytes() == b"not an image"
 
 
 def test_replace_overlaid_posters_leaves_clean_posters_and_other_failures_alone(tmp_path, logger):

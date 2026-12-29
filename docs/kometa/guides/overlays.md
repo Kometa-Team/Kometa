@@ -164,8 +164,12 @@ flowchart TD
     backup -->|No| search["Look for a poster without overlays<br/>on Plex, then on TMDb"]
     current --> check{"Did Kometa already<br/>put overlays on it?"}
     search --> check
-    check -->|Yes| replace{"Does replace_overlaid_posters<br/>find a clean poster?"}
-    replace -->|"No, or not set"| error(["Log an error<br/>and skip the item"])
+    check -->|Yes| allowed{"Is replace_overlaid_posters<br/>set?"}
+    allowed -->|No| error(["Log an error<br/>and skip the item"])
+    allowed -->|Yes| kept{"Is there an<br/>original-poster backup?"}
+    kept -->|Yes| usebackup
+    kept -->|No| replace{"Does the source you set<br/>have a clean poster?"}
+    replace -->|No| error
     replace -->|Yes| save
     check -->|No| save["Save it as the backup"]
     save --> usebackup
@@ -189,8 +193,12 @@ flowchart TD
     changed -->|No| usebackup(["Use the backup"])
     changed -->|Yes| current
     current --> check{"Does the image carry<br/>Kometa's overlay marker?"}
-    check -->|"Yes (Jellyfin and Emby)"| replace{"Does replace_overlaid_posters<br/>find a clean poster?"}
-    replace -->|"No, or not set"| error(["Log an error<br/>and skip the item"])
+    check -->|"Yes (Jellyfin and Emby)"| allowed{"Is replace_overlaid_posters<br/>set?"}
+    allowed -->|No| error(["Log an error<br/>and skip the item"])
+    allowed -->|Yes| kept{"Is there an<br/>original-poster backup?"}
+    kept -->|Yes| usebackup
+    kept -->|No| replace{"Does the source you set<br/>have a clean poster?"}
+    replace -->|No| error
     replace -->|Yes| save
     check -->|No| save["Save it as the backup"]
     save --> usebackup
@@ -283,7 +291,7 @@ On Jellyfin, Emby, and Silo, the overlay may also depend on something that the s
 
 The poster Kometa downloaded as the clean one already has Kometa's overlays on it. On Plex, this is often a season with no poster of its own, because Plex supplies the show's poster instead.
 
-To have Kometa fix this itself, set [`replace_overlaid_posters`](../../config/libraries.md#replace-overlaid-posters) on the library. It gets a new poster from TMDb (`tmdb`) or your media server (`server`), only for items with this problem:
+To have Kometa fix this itself, set [`replace_overlaid_posters`](../../config/libraries.md#replace-overlaid-posters) on the library. For items with this problem, Kometa then uses the original-poster backup if it has one. Otherwise, it gets a new poster from TMDb (`tmdb`) or your media server (`server`):
 
 ```yaml
 libraries:
@@ -293,7 +301,7 @@ libraries:
 
 Or choose a poster without overlays for that item on your server, then run Kometa again.
 
-If the setting is on and you still see this error, the source had no poster without overlays for that item.
+If the setting is on and you still see this error, there was no backup, and the source had no poster without overlays for that item.
 
 ### No poster found
 

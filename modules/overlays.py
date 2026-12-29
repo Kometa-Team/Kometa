@@ -219,10 +219,27 @@ class Overlays:
             raise Failed(f"  Overlay Error: Could not back up the asset poster: {e}") from e
         self._overlay_backup_extensions[key] = {ext}
 
+    @staticmethod
+    def _clean_backup(path):
+        """Return the backup saved at ``path`` (without its extension), or None if there isn't one or it has overlays itself."""
+        for ext in (".png", ".jpg", ".webp"):
+            backup = f"{path}{ext}"
+            if os.path.isfile(backup):
+                try:
+                    with Image.open(backup) as image:
+                        overlaid = image.getexif().get(0x04BC) == "overlay"
+                except OSError as e:
+                    # It may still be the only copy of the original, so never replace it.
+                    raise Failed(f"Could not read the original-poster backup '{backup}': {e}") from e
+                if not overlaid:
+                    return backup
+        return None
+
     def _save_original(self, item, url):
         """Download an item's clean poster as its backup.
 
-        If the poster already has overlays, try the ``replace_overlaid_posters`` sources in order.
+        If the poster already has overlays and ``replace_overlaid_posters`` is set, use the item's existing backup.
+        Only an item without one gets a replacement from those sources, tried in order.
         """
         path = os.path.join(self.library.overlay_backup, f"{item.ratingKey}")
         try:
@@ -231,6 +248,10 @@ class Overlays:
             sources = getattr(self.library, "replace_overlaid_posters", None)
             if not sources:
                 raise
+        existing = self._clean_backup(path)
+        if existing:
+            logger.info("  Poster already had an Overlay; using the existing original-poster backup")
+            return existing
         for source in sources:
             name = "TMDb" if source == "tmdb" else getattr(getattr(self.library, "server", None), "type_label", "Plex")
             try:
