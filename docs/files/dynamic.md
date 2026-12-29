@@ -181,7 +181,7 @@ by this dynamic collection.
 
     <div id="addons" />Used to define how multiple `dynamic keys` can be combined under a parent key.
 
-    You can define custom parent keys under addons by just using the a key that doesnt exist; it will be considered a 
+    You can define custom parent keys under addons by just using a key that doesn't exist; it will be considered a 
     custom key combining all keys into one key.
 
     <hr style="margin: 0px;">
@@ -443,7 +443,7 @@ by this dynamic collection.
 ??? blank "`test` - Used to run all collections in this set as tests.<a class="headerlink" href="#test" title="Permanent link">¶</a>"
 
     <div id="test" />Used to run all collections in this set with `test: true` in each collection definition. 
-    **Defaults to `fales`**
+    **Defaults to `false`**
 
     <hr style="margin: 0px;">
 
@@ -462,7 +462,7 @@ by this dynamic collection.
 
 ??? blank "`sync` - Used to remove dynamic collections that are no longer in the creation list.<a class="headerlink" href="#sync" title="Permanent link">¶</a>"
 
-    <div id="sync" />Will remove dynamic collections that are no longer in the creation list. **Defaults to `fales`**
+    <div id="sync" />Will remove dynamic collections that are no longer in the creation list. **Defaults to `false`**
 
     ???+ warning
 

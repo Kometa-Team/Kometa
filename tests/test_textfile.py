@@ -399,3 +399,263 @@ def test_text_rejects_empty_or_comment_only_input(value):
 def test_text_error_identifies_list_item_and_line():
     with pytest.raises(Failed, match="Text Error: Line not supported in text item 2 line 2: invalid"):
         TextFile(FakeRequests({})).get_text_ids(["tt1234567", "# comment\ninvalid"], is_movie=True)
+
+
+def test_text_music_parses_supported_lines_and_skips_malformed(monkeypatch):
+    import modules.util as util_module
+    from tests.conftest import FakeLogger
+
+    logger = FakeLogger()
+    monkeypatch.setattr(util_module, "logger", logger)
+
+    value = _yaml_text("""text: |-
+  # comment
+  mbid:8F6BD1E4-FBE1-4F50-AA9B-94C450EC0F11
+  plex://artist/5d07bc8c403c6402904a1b2a
+  plex://album/5d07bc8c403c6402904a1b2b
+  plex://track/5d07bc8c403c6402904a1b2c
+  5d07bc8c403c6402904a1b2d
+  plex:5d07bc8c403c6402904a1b2e
+  12345 # local:// track rating key
+  Daft Punk - Discovery - Digital Love
+  Daft Punk - Digital Love
+  local://12345
+  plex://movie/5d07bc8c403c6402904a1b2f
+  mbid:not-a-uuid
+  Four - Too - Many - Parts
+  Air - Moon Safari - La Femme d'Argent
+""")
+
+    ids = TextFile(FakeRequests({})).get_text_ids(value, is_movie=None, is_music=True)
+
+    assert ids == [
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+        ("plex://artist/5d07bc8c403c6402904a1b2a", "plex"),
+        ("plex://album/5d07bc8c403c6402904a1b2b", "plex"),
+        ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+        ("5d07bc8c403c6402904a1b2d", "plex"),
+        ("5d07bc8c403c6402904a1b2e", "plex"),
+        (12345, "ratingKey"),
+        (json.dumps({"artist": "Daft Punk", "album": "Discovery", "title": "Digital Love"}), "music_track"),
+        (json.dumps({"artist": "Air", "album": "Moon Safari", "title": "La Femme d'Argent"}), "music_track"),
+    ]
+    assert len(logger.warning_messages) == 5
+    assert any("Daft Punk - Digital Love" in msg for msg in logger.warning_messages)
+    assert any("local://12345" in msg for msg in logger.warning_messages)
+    assert any("plex://movie/5d07bc8c403c6402904a1b2f" in msg for msg in logger.warning_messages)
+    assert any("mbid:not-a-uuid" in msg for msg in logger.warning_messages)
+    assert any("Four - Too - Many - Parts" in msg for msg in logger.warning_messages)
+
+
+def test_text_music_raises_no_ids_found_when_every_line_is_skipped(monkeypatch):
+    import modules.util as util_module
+    from tests.conftest import FakeLogger
+
+    logger = FakeLogger()
+    monkeypatch.setattr(util_module, "logger", logger)
+
+    with pytest.raises(Failed, match="Text Error: No IDs found."):
+        TextFile(FakeRequests({})).get_text_ids(["Artist - Title", "not a valid music line"], is_movie=None, is_music=True)
+    assert len(logger.warning_messages) == 2
+
+
+def test_text_file_music_supports_local_file_and_json_url(monkeypatch):
+    import modules.util as util_module
+    from tests.conftest import FakeLogger
+
+    logger = FakeLogger()
+    monkeypatch.setattr(util_module, "logger", logger)
+    path = _write_temp_file("Daft Punk - Discovery - Digital Love\nurl:https://example.com/music.json\n")
+    try:
+        text_builder = TextFile(
+            FakeRequests(
+                {
+                    "https://example.com/music.json": [
+                        {"mbid": "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11"},
+                        {"plex_guid": "plex://track/5d07bc8c403c6402904a1b2c"},
+                        {"rating_key": 777},
+                        {"artist": "Air", "album": "Moon Safari", "title": "Sexy Boy"},
+                        {"artist": "Air", "title": "Missing Album"},
+                    ]
+                }
+            )
+        )
+
+        ids = text_builder.get_ids(path, is_movie=None, is_music=True)
+
+        assert ids == [
+            (json.dumps({"artist": "Daft Punk", "album": "Discovery", "title": "Digital Love"}), "music_track"),
+            ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+            ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+            (777, "ratingKey"),
+            (json.dumps({"artist": "Air", "album": "Moon Safari", "title": "Sexy Boy"}), "music_track"),
+        ]
+        assert len(logger.warning_messages) == 1
+    finally:
+        os.unlink(path)
+
+
+def test_text_file_music_raises_no_ids_found_when_every_line_is_skipped(monkeypatch):
+    import modules.util as util_module
+    from tests.conftest import FakeLogger
+
+    logger = FakeLogger()
+    monkeypatch.setattr(util_module, "logger", logger)
+    path = _write_temp_file("Artist - Missing Album\n")
+    try:
+        with pytest.raises(Failed, match="Text File Error: No IDs found."):
+            TextFile(FakeRequests({})).get_ids(path, is_movie=None, is_music=True)
+        assert len(logger.warning_messages) == 1
+    finally:
+        os.unlink(path)
+
+
+def test_text_and_text_file_music_preserve_literal_hash_in_titles():
+    inline = _yaml_text("""text: |-
+  # ignored full-line heading
+    # indented ignored line
+  Bob Dylan - Highway 61 - Rainy Day Women #12 & 35
+  Nine Inch Nails - Ghosts - Track #3
+""")
+    expected = [
+        (json.dumps({"artist": "Bob Dylan", "album": "Highway 61", "title": "Rainy Day Women #12 & 35"}), "music_track"),
+        (json.dumps({"artist": "Nine Inch Nails", "album": "Ghosts", "title": "Track #3"}), "music_track"),
+    ]
+
+    text_builder = TextFile(FakeRequests({}))
+    assert text_builder.get_text_ids(inline, is_movie=None, is_music=True) == expected
+
+    path = _write_temp_file("# full-line ignored entry\n" "Bob Dylan - Highway 61 - Rainy Day Women #12 & 35\n" "Nine Inch Nails - Ghosts - Track #3\n")
+    try:
+        assert text_builder.get_ids(path, is_movie=None, is_music=True) == expected
+    finally:
+        os.unlink(path)
+
+
+def test_text_music_json_string_entries_preserve_literal_hash_in_titles():
+    text_builder = TextFile(
+        FakeRequests(
+            {
+                "https://example.com/hash-titles.json": [
+                    "# ignored full-line entry",
+                    "Bob Dylan - Highway 61 - Rainy Day Women #12 & 35",
+                    "Nine Inch Nails - Ghosts - Track #3",
+                    "mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # trailing note",
+                    "12345 # trailing rating key note",
+                ]
+            }
+        )
+    )
+
+    assert text_builder.get_text_ids("url:https://example.com/hash-titles.json", is_movie=None, is_music=True) == [
+        (json.dumps({"artist": "Bob Dylan", "album": "Highway 61", "title": "Rainy Day Women #12 & 35"}), "music_track"),
+        (json.dumps({"artist": "Nine Inch Nails", "album": "Ghosts", "title": "Track #3"}), "music_track"),
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+        (12345, "ratingKey"),
+    ]
+
+
+def test_text_music_id_and_url_lines_still_strip_trailing_notes():
+    value = _yaml_text("""text: |-
+  # ignored full-line entry
+  mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # mbid note
+  plex://track/5d07bc8c403c6402904a1b2c # plex guid note
+  plex:5d07bc8c403c6402904a1b2e # typed plex note
+  5d07bc8c403c6402904a1b2d # bare plex id note
+  12345 # numeric rating key note
+  url:https://example.com/music.json # url note
+  https://example.com/frag.json#part # fragment url note
+""")
+    text_builder = TextFile(
+        FakeRequests(
+            {
+                "https://example.com/music.json": ["Bob Dylan - Highway 61 - Rainy Day Women #12 & 35"],
+                "https://example.com/frag.json#part": ["Nine Inch Nails - Ghosts - Track #3"],
+            }
+        )
+    )
+
+    assert text_builder.get_text_ids(value, is_movie=None, is_music=True) == [
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+        ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+        ("5d07bc8c403c6402904a1b2e", "plex"),
+        ("5d07bc8c403c6402904a1b2d", "plex"),
+        (12345, "ratingKey"),
+        (json.dumps({"artist": "Bob Dylan", "album": "Highway 61", "title": "Rainy Day Women #12 & 35"}), "music_track"),
+        (json.dumps({"artist": "Nine Inch Nails", "album": "Ghosts", "title": "Track #3"}), "music_track"),
+    ]
+
+
+def test_text_movie_and_show_lines_keep_trailing_comment_stripping():
+    text_builder = TextFile(FakeRequests({}))
+    assert text_builder.get_text_ids("tt1234567 # movie note\n174 # tmdb note\n", is_movie=True) == [
+        ("tt1234567", "imdb"),
+        (174, "tmdb"),
+    ]
+    assert text_builder.get_text_ids("tvdb:361702 # show note\n12345 # tvdb note\n", is_movie=False) == [
+        (361702, "tvdb"),
+        (12345, "tvdb"),
+    ]
+
+
+def test_text_music_three_field_title_with_leading_digits_and_hash_is_not_rating_key():
+    value = _yaml_text("""text: |-
+  1999 #2 - Album - Title
+  12345 # local:// track
+  mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # Artist - Album - Title
+  plex://track/5d07bc8c403c6402904a1b2c # Artist - Album - Title
+  Artist #1 - Album #2 - Song #3
+  5d07bc8c403c6402904a1b2d # bare plex id note
+""")
+    text_builder = TextFile(
+        FakeRequests(
+            {
+                "https://example.com/numeric-artist.json": [
+                    "1999 #2 - Album - Title",
+                    "12345 # local:// track",
+                    "mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # Artist - Album - Title",
+                ]
+            }
+        )
+    )
+
+    assert text_builder.get_text_ids(value, is_movie=None, is_music=True) == [
+        (json.dumps({"artist": "1999 #2", "album": "Album", "title": "Title"}), "music_track"),
+        (12345, "ratingKey"),
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+        ("plex://track/5d07bc8c403c6402904a1b2c", "plex"),
+        (json.dumps({"artist": "Artist #1", "album": "Album #2", "title": "Song #3"}), "music_track"),
+        ("5d07bc8c403c6402904a1b2d", "plex"),
+    ]
+    assert text_builder.get_text_ids("url:https://example.com/numeric-artist.json", is_movie=None, is_music=True) == [
+        (json.dumps({"artist": "1999 #2", "album": "Album", "title": "Title"}), "music_track"),
+        (12345, "ratingKey"),
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+    ]
+
+
+def test_text_music_bare_id_spaced_hash_notes_and_colliding_three_field_titles():
+    lines = [
+        "12345 # Daft Punk - Discovery - Digital Love",
+        "5d07bc8c403c6402904a1b2d # Daft Punk - Discovery - Digital Love",
+        "12345 #",
+        "12345 #note",
+        "1999 #2 - Album - Title",
+        "1999 #2 - Album # 3 - Title",
+        "Artist - Album - Song # 1",
+        "mbid:8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11 # Artist - Album - Title",
+    ]
+    expected = [
+        (12345, "ratingKey"),
+        ("5d07bc8c403c6402904a1b2d", "plex"),
+        (12345, "ratingKey"),
+        (12345, "ratingKey"),
+        (json.dumps({"artist": "1999 #2", "album": "Album", "title": "Title"}), "music_track"),
+        (json.dumps({"artist": "1999 #2", "album": "Album # 3", "title": "Title"}), "music_track"),
+        (json.dumps({"artist": "Artist", "album": "Album", "title": "Song # 1"}), "music_track"),
+        ("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11", "music_mbid"),
+    ]
+    text_builder = TextFile(FakeRequests({"https://example.com/colliding-music.json": lines}))
+
+    assert text_builder.get_text_ids("\n".join(lines), is_movie=None, is_music=True) == expected
+    assert text_builder.get_text_ids("url:https://example.com/colliding-music.json", is_movie=None, is_music=True) == expected

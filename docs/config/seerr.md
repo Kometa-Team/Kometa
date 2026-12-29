@@ -6,7 +6,7 @@ hide:
 ---
 # Seerr
 
-Seerr can receive movie and show requests from Kometa collection builders and route them to its configured Radarr and Sonarr instances. Configure Seerr's regular and 4K servers in Seerr; Kometa selects the tier for each request.
+Seerr can receive movie and show requests from Kometa collection builders and route them to its configured Radarr and Sonarr instances. Configure Seerr's regular and 4K servers in Seerr; Kometa selects the tier for each request. See the [Seerr builder](../files/builders/seerr/index.md) for movie and show collections sourced from Seerr requests.
 
 ```yaml
 seerr:
@@ -14,7 +14,7 @@ seerr:
   apikey: your_seerr_api_key
 ```
 
-Enable requests for media missing from the Plex library with `seerr_add_missing`. Use `seerr_add_existing` to also request media already in that library, such as requesting a 4K version of an existing movie. Set `seerr_instance` to `standard`, `4k`, or `both`; the default is `standard`. `both` submits a separate request for each tier.
+Enable requests for media missing from the library with `seerr_add_missing`. Use `seerr_add_existing` to also request media already in that library, such as requesting a 4K version of an existing movie. Set `seerr_instance` to `standard`, `4k`, or `both`; the default is `standard`. `both` submits a separate request for each tier.
 
 ```yaml
 collections:

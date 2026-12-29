@@ -8,39 +8,65 @@ hide:
 .md-content h1, .md-content__button { display: none; }
 .kometa-home-brand { text-align: center; }
 .kometa-home-brand img { max-width: min(100%, 32rem); margin-bottom: 1rem; }
-.md-typeset .kometa-home-start {
-    grid-template-columns: minmax(0, 1fr);
+.kometa-home-tagline { margin: 0 auto 1.5rem; font-size: 1rem; }
+.kometa-server-support {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem 1.25rem;
+    margin: 1.5rem 0 2rem;
+    padding: .85rem 1rem;
+    border: 1px solid var(--md-default-fg-color--lightest);
+    border-radius: .4rem;
+    background: var(--md-code-bg-color);
 }
-.md-typeset .kometa-home-start.cards > ul > li {
-    width: 100%;
+.kometa-server-support small { display: block; color: var(--md-default-fg-color--light); }
+.kometa-server-logos {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(.5rem, 2cqi, 1.4rem);
+    width: min(100%, 26rem);
+    margin-inline-start: auto;
 }
-@media screen and (min-width: 40em) {
-    .md-typeset .kometa-home-start {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-@media screen and (min-width: 76.25em) {
-    .md-typeset .kometa-home-start {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
+.kometa-server-logos a { display: grid; place-items: center; border-radius: .25rem; }
+.kometa-server-logos a:hover { background: var(--md-accent-fg-color--transparent); }
+.kometa-server-logos a:focus-visible { outline: 2px solid var(--md-accent-fg-color); outline-offset: .2rem; }
+.md-typeset .kometa-server-logos img { width: 100%; height: 2.5rem; object-fit: contain; }
+@container (max-width: 46rem) {
+    .kometa-server-support { justify-content: center; text-align: center; }
+    .kometa-server-logos { margin-inline: auto; }
 }
 </style>
 
 # Kometa
 
 <div class="kometa-home-brand">
-  <img src="assets/images/icons/logo-full.png" alt="Kometa">
+  <img class="off-glb" src="assets/images/icons/logo-full.png" alt="Kometa">
+  <p class="kometa-home-tagline"><strong>Build a library that feels curated, not merely collected.</strong></p>
 </div>
 
-Organize and personalize your Plex libraries with automatic collections, poster overlays, playlists, and metadata updates. Use ready-made Defaults or write your own YAML definitions, drawing on services such as TMDb and IMDb.
+Kometa automates collections, artwork, overlays, playlists, and metadata across your media servers. Start with community-built Defaults or shape every detail in YAML.
+
+<div class="kometa-server-support">
+  <div>
+    <strong>One workflow, multiple media servers</strong>
+    <small>Connect one or manage several. <a href="config/media_servers.md">Compare compatibility &rarr;</a></small>
+  </div>
+  <div class="kometa-server-logos">
+    <a href="config/plex.md" aria-label="Plex setup"><img class="off-glb" src="assets/images/media-servers/plex.png" alt="Plex"></a>
+    <a href="config/jellyfin.md" aria-label="Jellyfin setup"><img class="off-glb" src="assets/images/media-servers/jellyfin.png" alt="Jellyfin"></a>
+    <a href="config/jellyfin.md" aria-label="Emby setup"><img class="off-glb" src="assets/images/media-servers/emby.png" alt="Emby"></a>
+    <a href="config/silo.md" aria-label="Silo setup"><img class="off-glb" src="assets/images/media-servers/silo-wordmark.png" alt="Silo"></a>
+  </div>
+</div>
 
 ## Where to start
 
-<div class="grid cards kometa-home-start" markdown>
+<div class="grid cards" markdown>
 
 -   :lucide-download: **Install Kometa**
 
-    Set up Kometa and make your first run, with walkthroughs for local and Docker installations.
+    Set up Kometa, connect a media server, and complete your first run.
 
     [Get started](kometa/install/index.md)
 
@@ -56,18 +82,18 @@ Organize and personalize your Plex libraries with automatic collections, poster 
 
     [Write collection files](files/collections.md)
 
--   :lucide-life-buoy: **Get help**
+-   :lucide-scan-search: **Get recommendations from your logs**
 
-    Understand your logs and find the information needed to troubleshoot a run.
+    Scan a Kometa log for tailored explanations, warnings, and recommended next steps.
 
-    [Read the logs guide](kometa/help.md) or [ask on Discord](https://kometa.wiki/en/latest/discord/).
+    [Open Logscan](https://logscan.kometa.team/)
 
 </div>
 
 ## Your first setup
 
 1. **[Install Kometa](kometa/install/index.md)** using the guide for your platform.
-2. **[Configure your connections](config/overview.md)** with the URLs and credentials Kometa needs for Plex, TMDb, and your other services.
+2. **[Connect a media server](config/media_servers.md)** and add your [TMDb API key](config/tmdb.md).
 3. **[Add Defaults](defaults/guide.md)** or your own collection files, then **[run Kometa](kometa/environmental.md#run)** to apply them.
 
 !!! tip "Using a NAS or Kubernetes?"
@@ -251,11 +277,31 @@ Add information such as ratings or resolution to your posters. Start with [Defau
 
 [Update titles, summaries, artwork, and more](files/updates.md) from files you can reapply or move between servers. Connect [Radarr](config/radarr.md) and [Sonarr](config/sonarr.md) to manage missing movies and shows, and explore [Community Configs](https://github.com/Kometa-Team/Community-Configs) for examples you can adapt.
 
-## Help shape Kometa
+## Built in the open
 
-Join the [Discord community](https://kometa.wiki/en/latest/discord/) for support and ideas, [request a feature](https://features.kometa.wiki/), or [contribute to Kometa](https://github.com/Kometa-Team/Kometa). Found a documentation issue? [Report it in the wiki repository](https://github.com/Kometa-Team/Kometa-Wiki/issues).
+Kometa is open source and shaped by the people who use it.
 
-Find [releases](https://github.com/Kometa-Team/Kometa/releases) and [Docker images](https://hub.docker.com/r/kometateam/kometa), join the [subreddit](https://www.reddit.com/r/kometa/), or [help with translations](https://translations.kometa.wiki/projects/kometa/#languages).
+<div class="grid cards" markdown>
+
+-   :fontawesome-brands-github: **Contribute**
+
+    Improve the code, [report documentation issues](https://github.com/Kometa-Team/Kometa-Wiki/issues), or [help with translations](https://translations.kometa.wiki/projects/kometa/#languages).
+
+    [View Kometa on GitHub](https://github.com/Kometa-Team/Kometa)
+
+-   :fontawesome-brands-discord: **Join the community**
+
+    Get support, share ideas on [Reddit](https://www.reddit.com/r/kometa/), or [request a feature](https://features.kometa.wiki/).
+
+    [Join Discord](https://kometa.wiki/en/latest/discord/)
+
+-   :lucide-package-open: **Get Kometa**
+
+    Download a release or pull the Docker image for your platform.
+
+    [Releases](https://github.com/Kometa-Team/Kometa/releases) · [Docker Hub](https://hub.docker.com/r/kometateam/kometa)
+
+</div>
 
 {%
     include-markdown "templates/project.md"

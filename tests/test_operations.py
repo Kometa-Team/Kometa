@@ -287,6 +287,30 @@ def test_configured_true_collection_not_in_names_not_deleted():
     assert result is False
 
 
+def test_configured_false_case_only_title_difference_not_deleted():
+    """Men in Black in the config and Men In Black on Plex are the same collection (#4052)."""
+    ops = make_ops(collections=[], collection_names=[])
+    col = make_col("Men In Black")
+    result = ops._should_be_deleted(col, ["Kometa"], configured_in=False, managed_in=None, less_in=None, configured_names={"Men in Black"})
+    assert result is False, "A title that differs only by letter case is configured and must not be deleted"
+
+
+def test_configured_true_case_only_title_difference_not_deleted():
+    """configured=True stays an exact match so a case-only Plex title difference is not deleted."""
+    ops = make_ops(collections=[], collection_names=["Men in Black"])
+    col = make_col("Men In Black")
+    result = ops._should_be_deleted(col, ["Kometa"], configured_in=True, managed_in=None, less_in=None)
+    assert result is False, "configured: true must keep exact-case matching and not delete case-only differences"
+
+
+def test_configured_false_title_differing_by_more_than_case_deleted():
+    """A different title is still unconfigured when configured=False."""
+    ops = make_ops(collections=[], collection_names=["Men in Black"])
+    col = make_col("Men in Black II")
+    result = ops._should_be_deleted(col, ["Kometa"], configured_in=False, managed_in=None, less_in=None)
+    assert result is True, "A title that differs by more than letter case is still deleted"
+
+
 # ---------------------------------------------------------------------------
 # managed flag
 # ---------------------------------------------------------------------------
@@ -500,6 +524,60 @@ def test_unconfigured_listing_skips_collections_holding_only_other_libraries_ite
     library.delete_collection.assert_not_called()
     assert "Biopic Movies" in logged
     assert "Reality" not in logged
+    assert "1 Unconfigured Collection" in logged
+
+
+def _case_title_library(collections, configured):
+    """Plex titles around ``Men in Black`` with ``delete_collections.configured`` set."""
+    library = _delete_collections_library(collections)
+    library.delete_collections = None if configured is None else {"managed": None, "configured": configured, "less": None, "ignore_empty_smart_collections": True}
+    library.collection_names = ["Men in Black"]
+    library.configured_collection_metadata_files = []
+    return library
+
+
+def test_unconfigured_listing_treats_case_only_titles_as_configured(monkeypatch):
+    """Men In Black is configured as Men in Black, so the report lists only a title that really differs (#4052)."""
+    logged = []
+    monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
+    library = _case_title_library([make_col("Men In Black"), make_col("Men in Black II")], configured=None)
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    library.delete_collection.assert_not_called()
+    assert "Men in Black II" in logged
+    assert "Men In Black" not in logged
+    assert "1 Unconfigured Collection" in logged
+
+
+def test_configured_false_deletes_only_titles_that_differ_by_more_than_case(monkeypatch):
+    """configured: false keeps Men In Black and still deletes Men in Black II."""
+    logged = []
+    monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
+    library = _case_title_library([make_col("Men In Black"), make_col("Men in Black II")], configured=False)
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    assert [call.args[0].title for call in library.delete_collection.call_args_list] == ["Men in Black II"]
+    assert "Men In Black Deleted" not in logged
+    assert "Men In Black" not in logged
+    assert "Men in Black II Deleted" in logged
+
+
+def test_configured_true_deletes_only_exact_title_and_lists_only_different_title(monkeypatch):
+    """configured: true deletes exact Men in Black, keeps case-only Men In Black, and reports only Men in Black II."""
+    logged = []
+    monkeypatch.setattr(ops_module, "logger", MagicMock(info=MagicMock(side_effect=lambda message="", *args, **kwargs: logged.append(str(message)))))
+    library = _case_title_library([make_col("Men in Black"), make_col("Men In Black"), make_col("Men in Black II")], configured=True)
+
+    Operations(config=MagicMock(), library=library).run_operations()
+
+    assert [call.args[0].title for call in library.delete_collection.call_args_list] == ["Men in Black"]
+    assert "Men in Black Deleted" in logged
+    assert "Men In Black Deleted" not in logged
+    assert "Men In Black" not in logged
+    assert "Men in Black II" in logged
+    assert "Men in Black II Deleted" not in logged
     assert "1 Unconfigured Collection" in logged
 
 
@@ -1734,6 +1812,33 @@ def test_server_image_source_preserves_fallback_order(server_image):
     Operations(config=config, library=library).run_operations()
     library.get_server_image.assert_called_once_with(item, image_type="poster")
     library.poster_update.assert_called_once_with(item, None, tmdb=("server", server_image) if server_image else ("tmdb", "https://tmdb.example/poster.png"))
+
+
+@pytest.mark.parametrize("sources", [["tmdb"], ["server", "tmdb"]])
+@pytest.mark.parametrize("artwork", ["poster", "background", "logo"])
+def test_image_language_applies_when_tmdb_is_a_fallback_source(artwork, sources):
+    item = make_item(1, "Example")
+    library = make_title_test_library([item])
+    library.remove_title_parentheses = False
+    library.server = SimpleNamespace(type_name="silo")
+    setattr(library, f"mass_{artwork}_update", {"source": sources[0], "sources": sources, "language": "de", "ignore_locked": False, "ignore_overlays": False, "seasons": False, "episodes": False})
+    library.find_item_assets.return_value = (None, None, None, None, None, None)
+    library.item_has_overlay.return_value = False
+    library.get_server_image.return_value = None
+    update = getattr(library, f"{artwork}_update")
+    update.return_value = None
+
+    def tmdb_movie(language):
+        logo = SimpleNamespace(iso_639_1=language, logo_url=f"https://tmdb.example/logo-{language}.png")
+        return SimpleNamespace(tmdb_id=603, poster_url=f"https://tmdb.example/poster-{language}.png", backdrop_url=f"https://tmdb.example/background-{language}.png", logos=[logo])
+
+    config = MagicMock()
+    config.TMDb.language = "en"
+    config.TMDb.get_item.return_value = tmdb_movie("en")
+    config.TMDb.get_movie.side_effect = lambda tmdb_id, ignore_cache: tmdb_movie(config.TMDb.language)
+    Operations(config=config, library=library).run_operations()
+    update.assert_called_once_with(item, None, tmdb=("tmdb", f"https://tmdb.example/{artwork}-de.png"))
+    assert config.TMDb.language == "en"
 
 
 def test_server_image_source_preserves_local_asset_priority():
