@@ -98,9 +98,13 @@ class Sonarr:
         logger.trace(f"Search: {search}")
         logger.trace(f"Cutoff Search: {cutoff_search}")
 
+        # Items in the cache are skipped below, so the library is only needed if at least one is not in there.
+        all_cached = tvdb_ids and self.cache and not ignore_cache
+        all_cached = all_cached and all(self.cache.query_sonarr_adds(item[0] if isinstance(item, tuple) else item, self.library.original_mapping_name) for item in tvdb_ids)
+
         arr_paths = {}
         arr_ids = {}
-        for series in self.api.all_series():
+        for series in [] if all_cached else self.api.all_series():
             if series.path:
                 arr_paths[series.path[:-1].lower() if series.path.endswith(("/", "\\")) else series.path.lower()] = series.tvdbId
             arr_ids[series.tvdbId] = series

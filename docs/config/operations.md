@@ -69,7 +69,7 @@ Several of these operations perform **mass** updates; these are just that, **mas
     | `added_at`             | Updates added at dates.                                                                                                        |
     | `background`           | Updates backgrounds.                                                                                                           |
     | `backup`               | Creates or maintains a metadata backup file.                                                                                   |
-    | `collections`          | Updates collection modes. Use `mode` to set the Plex collection mode.                                                           |
+    | `collections`          | Updates collection modes. Use `mode` to set the collection mode.                                                           |
     | `content_rating`       | Updates content ratings. Use `source` for update sources and `mappings` for content rating remapping.                          |
     | `genre`                | Updates genres. Use `source` for update sources and `mappings` for genre remapping.                                            |
     | `labels`               | Updates IMDb parental guide labels. Use `severity` to set the minimum IMDb parental guide severity.                             |
@@ -239,7 +239,7 @@ Several of these operations perform **mass** updates; these are just that, **mas
 
         ???+ tip "Tip"
 
-            If you point to an existing Metadata File then Kometa will sync the changes to the file, so you won't lose non-Plex changes in the file.
+            If you point to an existing Metadata File then Kometa will sync the changes to the file.
 
         ??? example "Example Backup Operation"
 
@@ -532,7 +532,7 @@ Several of these operations perform **mass** updates; these are just that, **mas
 
         Use `ratings.audience`, `ratings.critic`, and `ratings.user` for item ratings. Use `ratings.episode_audience`, `ratings.episode_critic`, and `ratings.episode_user` for episode ratings.
 
-        This does not affect the icons displayed in the Plex UI. This places the number of your choice in the relevant field in the Plex database. One primary use of this feature is to put ratings overlays on posters. More information on ratings can be found [here](../kometa/guides/ratings.md).
+        For Plex users, this does not affect the icons displayed in the Plex UI. This places the number of your choice in the relevant field in the Plex database. One primary use of this feature is to put ratings overlays on posters. More information on ratings can be found [here](../kometa/guides/ratings.md).
 
         ???+ tip "Note on `mdb` sources"
 
@@ -1002,8 +1002,7 @@ Several of these operations perform **mass** updates; these are just that, **mas
 
     ???+ warning
 
-        The existing paths in plex will be used as the root folder of each item, if the paths in Plex are not the same as your Radarr
-        paths you can use the `plex_path` and `radarr_path` [Radarr](radarr.md) details to convert the paths.
+        The existing paths in the media server will be used as the root folder of each item, if the paths in the media server are not the same as your Radarr paths you can use the `plex_path` and `radarr_path` [Radarr](radarr.md) details to convert the paths.
 
     **Attribute:** `radarr_add_all`
 
@@ -1021,11 +1020,18 @@ Several of these operations perform **mass** updates; these are just that, **mas
 ###### Radarr remove by tag
 
 ??? info "`radarr_remove_by_tag` - Removes every item from Radarr with the Tags given."
-    Removes every item from Radarr with the Tags given.
+    Removes every item from Radarr with the Tags given. If you give several tags, only items that have all of them are removed. Their files are kept.
+
+    ???+ warning
+
+        This checks everything in the connected Radarr, not only the items in this library.
 
     **Attribute:** `radarr_remove_by_tag`
 
     **Accepted Values:** List :material-information-outline:{ data-tooltip data-tooltip-id="tippy-yaml-lists" } or comma separated string of tags.
+
+    Set it to `false` or leave it empty to turn it off. If a tag is empty or not text, for example because of an extra comma or a missing placeholder next to other tags, Kometa logs an error and removes nothing.
+    Put a tag that is only a number in quotes. The words `true`, `false`, `yes`, `no`, `on`, `off`, `none` and `null` only work as tags in a list. Quote them there, such as `["off"]`, so that YAML reads them as text.
 
     ???+ example "Example"
 
@@ -1043,8 +1049,7 @@ Several of these operations perform **mass** updates; these are just that, **mas
 
     ???+ warning
 
-        The existing paths in plex will be used as the root folder of each item, if the paths in Plex are not the same as your Sonarr
-        paths you can use the `plex_path` and `sonarr_path` [Sonarr](sonarr.md) details to convert the paths.
+        The existing paths in the media server will be used as the root folder of each item, if the paths in the media server are not the same as your Sonarr paths you can use the `plex_path` and `sonarr_path` [Sonarr](sonarr.md) details to convert the paths.
 
     **Attribute:** `sonarr_add_all`
 
@@ -1062,11 +1067,18 @@ Several of these operations perform **mass** updates; these are just that, **mas
 ###### Sonarr remove by tag
 
 ??? info "`sonarr_remove_by_tag` - Removes every item from Sonarr with the Tags given."
-    Removes every item from Sonarr with the Tags given.
+    Removes every item from Sonarr with the Tags given. If you give several tags, only items that have all of them are removed. Their files are kept.
+
+    ???+ warning
+
+        This checks everything in the connected Sonarr, not only the items in this library.
 
     **Attribute:** `sonarr_remove_by_tag`
 
     **Accepted Values:** List :material-information-outline:{ data-tooltip data-tooltip-id="tippy-yaml-lists" } or comma separated string of tags.
+
+    Set it to `false` or leave it empty to turn it off. If a tag is empty or not text, for example because of an extra comma or a missing placeholder next to other tags, Kometa logs an error and removes nothing.
+    Put a tag that is only a number in quotes. The words `true`, `false`, `yes`, `no`, `on`, `off`, `none` and `null` only work as tags in a list. Quote them there, such as `["off"]`, so that YAML reads them as text.
 
     ???+ example "Example"
 

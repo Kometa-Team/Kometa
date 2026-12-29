@@ -9,7 +9,7 @@ colorama==0.4.6 ; sys_platform == 'win32'
 deepmerge==4.0.1
 jinja2==3.1.6
     # via zensical
-markdown==3.11.4
+markdown==3.11.5
     # via
     #   kometa-docs-include
     #   pymdown-extensions
@@ -20,7 +20,7 @@ pathspec==1.1.1
     # via zensical
 pygments==2.21.1
     # via zensical
-pymdown-extensions==14.0.1
+pymdown-extensions==14.1
     # via zensical
 pyyaml==6.0.5
     # via
@@ -30,7 +30,7 @@ tomli==2.5.0
     # via zensical
 wcmatch==13.0.2
     # via kometa-docs-include
-zensical==0.1.7
+zensical==0.1.8
     # via kometa-docs-include
-zensical-ui==0.0.46
+zensical-ui==0.0.47
     # via zensical

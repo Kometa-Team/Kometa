@@ -304,7 +304,7 @@ movie_only_builders = [
     "mojo_all_time",
     "mojo_never",
 ]
-music_only_builders = ["item_album_sorting", *lidarr.builders, *lastfm.builders, *ytmusic.builders, *spotify_chart.builders, *apple_chart.builders, *trackfile.builders]
+music_only_builders = ["item_album_sorting", *lidarr.builders, "lidarr_add_missing", *lastfm.builders, *ytmusic.builders, *spotify_chart.builders, *apple_chart.builders, *trackfile.builders]
 summary_details = [
     "summary",
     "tmdb_summary",
@@ -503,6 +503,7 @@ sonarr_details = [
     "sonarr_ignore_cache",
 ]
 seerr_details = ["seerr_add_missing", "seerr_add_existing", "seerr_instance", "seerr_overrides"]
+lidarr_details = ["lidarr_add_missing"]
 album_details = ["non_item_remove_label", "item_album_sorting"]
 sub_filters = [
     "filepath",
@@ -742,6 +743,7 @@ smart_url_invalid = (
     + radarr_details
     + sonarr_details
     + seerr_details
+    + lidarr_details
 )
 custom_sort_builders = [
     *lastfm.builders,
@@ -930,6 +932,7 @@ parts_collection_valid = (
     + logo_details
     + square_art_details
     + string_details
+    + lidarr_details
 )
 playlist_attributes = (
     [
@@ -997,6 +1000,7 @@ music_attributes = (
     + square_art_details
     + textfile.builders
     + lidarr.builders
+    + lidarr_details
     + lastfm.builders
     + ytmusic.builders
     + spotify_chart.builders
@@ -1601,6 +1605,7 @@ class CollectionBuilder:
         self.item_details = {}
         self.radarr_details = {}
         self.sonarr_details = {}
+        self.lidarr_details = {}
         self.seerr_details = {"add_missing": False, "add_existing": False, "instance": "standard", "overrides": {}}
         self.missing_movies = []
         self.missing_shows = []
@@ -2129,7 +2134,7 @@ class CollectionBuilder:
                     self._sonarr(method_name, method_data)
                 elif method_name in seerr_details or method_name in seerr.builders:
                     self._seerr(method_name, method_data)
-                elif method_name in lidarr.builders:
+                elif method_name in lidarr_details or method_name in lidarr.builders:
                     self._lidarr(method_name, method_data)
                 elif method_name in lastfm.builders:
                     self._lastfm(method_name, method_data)
@@ -2269,6 +2274,12 @@ class CollectionBuilder:
             self.sonarr_details["add_missing"] = False
             self.sonarr_details["add_existing"] = False
 
+        lidarr_conn = getattr(self.library, "Lidarr", None)
+        if "add_missing" not in self.lidarr_details:
+            self.lidarr_details["add_missing"] = lidarr_conn.add_missing if lidarr_conn else False
+        if self.smart_url or self.collectionless or self.playlist or not self.library.is_music or self.builder_level != "album":
+            self.lidarr_details["add_missing"] = False
+
         if (self.radarr_details["add_existing"] or self.sonarr_details["add_existing"]) and not self.parts_collection:
             self.item_details["add_existing"] = True
         if (self.radarr_details["upgrade_existing"] or self.sonarr_details["upgrade_existing"]) and not self.parts_collection:
@@ -2287,7 +2298,12 @@ class CollectionBuilder:
 
         self.do_report = not self.config.no_report and (self.details["save_report"])
         self.do_missing = not self.config.no_missing and (
-            self.details["show_missing"] or self.do_report or (self.library.Radarr and self.radarr_details["add_missing"]) or (self.library.Sonarr and self.sonarr_details["add_missing"]) or self.seerr_details["add_missing"]
+            self.details["show_missing"]
+            or self.do_report
+            or (self.library.Radarr and self.radarr_details["add_missing"])
+            or (self.library.Sonarr and self.sonarr_details["add_missing"])
+            or self.seerr_details["add_missing"]
+            or bool(lidarr_conn and self.lidarr_details["add_missing"])
         )
         if self.build_collection or self.music_playlist_smart:
             if self.obj is not None and ((self.smart and not self.obj.smart) or (not self.smart and self.obj.smart)):
@@ -2749,7 +2765,9 @@ class CollectionBuilder:
     def _lidarr(self, method_name, method_data):
         if not self.library.Lidarr:
             raise BuilderValidationError(f"{self.Type} Error: Lidarr must be configured to use {method_name}")
-        if method_name == "lidarr_taglist":
+        if method_name == "lidarr_add_missing":
+            self.lidarr_details["add_missing"] = util.parse(self.Type, method_name, method_data, datatype="bool")
+        elif method_name == "lidarr_taglist":
             self.builders.append((method_name, util.get_list(method_data, lower=True, return_none=False)))
         elif method_name == "lidarr_all":
             self.builders.append((method_name, True))
@@ -3771,7 +3789,7 @@ class CollectionBuilder:
                     methods=dict_methods,
                     parent=method_name,
                     options=mojo.dome_range_options if dome else mojo.intl_range_options,
-                )
+                ).lower()
                 if not dome:
                     final["chart"] = util.parse(
                         self.Type,
@@ -3783,6 +3801,7 @@ class CollectionBuilder:
                         options=self.config.BoxOfficeMojo.intl_options,
                     )
                 chart_date = self.current_time
+                year_is_current = False
                 if final["range"] != "daily":
                     _m = "range_data" if final["range"] == "yearly" and "year" not in dict_methods and "range_data" in dict_methods else "year"
                     if _m not in dict_methods:
@@ -3790,29 +3809,34 @@ class CollectionBuilder:
                     og_year = dict_data[dict_methods[_m]]
                     if not og_year:
                         raise BuilderValidationError(f"{self.Type} Error: {method_name} {_m} attribute is blank")
-                    if str(og_year).startswith("current-"):
+                    year_text = str(og_year).strip().lower()
+                    if year_text.startswith("current-"):
                         try:
-                            chart_date = self.current_time - relativedelta(years=int(og_year.split("-")[1]))
-                        except ValueError:
+                            chart_date = self.current_time - relativedelta(years=int(year_text.split("-")[1]))
+                        except (ValueError, OverflowError):
                             raise BuilderValidationError(f"{self.Type} Error: {method_name} {_m} attribute invalid: {og_year}")
                     else:
-                        _y = util.parse(
-                            self.Type,
-                            _m,
-                            dict_data,
-                            methods=dict_methods,
-                            parent=method_name,
-                            default="current",
-                            options=mojo.year_options,
-                        )
-                        if _y != "current":
-                            chart_date = self.current_time - relativedelta(years=self.current_time.year - _y)
+                        _y = str(
+                            util.parse(
+                                self.Type,
+                                _m,
+                                dict_data,
+                                methods=dict_methods,
+                                parent=method_name,
+                                default="current",
+                                options=mojo.year_options,
+                            )
+                        ).lower()
+                        year_is_current = _y == "current"
+                        if not year_is_current:
+                            chart_date = self.current_time - relativedelta(years=self.current_time.year - int(_y))
                 if final["range"] != "yearly":
                     if "range_data" not in dict_methods:
                         raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute not found")
                     og_data = dict_data[dict_methods["range_data"]]
                     if not og_data:
                         raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute is blank")
+                    period = str(og_data).strip().lower()
 
                     if final["range"] == "holiday":
                         final["range_data"] = util.parse(
@@ -3822,98 +3846,105 @@ class CollectionBuilder:
                             methods=dict_methods,
                             parent=method_name,
                             options=mojo.holiday_options,
-                        )
+                        ).lower()
                     elif final["range"] == "daily":
-                        if og_data == "current":
-                            final["range_data"] = datetime.strftime(self.current_time, "%Y-%m-%d")  # noqa
-                        elif str(og_data).startswith("current-"):
+                        if period.startswith(("current", "today")):
+                            offset = re.fullmatch(r"(?:current|today)(?:\s*-\s*([0-9]+))?", period)
                             try:
-                                final["range_data"] = datetime.strftime(self.current_time - timedelta(days=int(og_data.split("-")[1])), "%Y-%m-%d")  # noqa
-                            except ValueError:
+                                if offset is None:
+                                    raise ValueError
+                                final["range_data"] = datetime.strftime(self.current_time - timedelta(days=int(offset.group(1) or 0)), "%Y-%m-%d")  # noqa
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            final["range_data"] = util.parse(
-                                self.Type,
-                                "range_data",
-                                dict_data,
-                                methods=dict_methods,
-                                parent=method_name,
-                                default="current",
-                                datatype="date",
-                                date_return="%Y-%m-%d",
-                            )
-                            if final["range_data"] == "current":
-                                final["range_data"] = datetime.strftime(self.current_time, "%Y-%m-%d")  # noqa
-                    elif final["range"] in ["weekend", "weekly"]:
-                        if str(og_data).startswith("current-"):
                             try:
-                                final_date = chart_date - timedelta(weeks=int(og_data.split("-")[1]))
+                                final["range_data"] = util.validate_date(re.sub(r"^(\d{1,2})-(\d{1,2})-(\d{4})$", r"\1/\2/\3", period), return_as="%Y-%m-%d")
+                            except Failed:
+                                final["range_data"] = datetime.strftime(self.current_time, "%Y-%m-%d")  # noqa
+                                logger.warning(f"{self.Type} Warning: {method_name} range_data attribute {og_data} must match pattern MM-DD-YYYY, MM/DD/YYYY, or YYYY-MM-DD (e.g. 12-25-2020) using {final['range_data']} as default")
+                    elif final["range"] in ["weekend", "weekly"]:
+                        if period.startswith("current-"):
+                            try:
+                                final_date = chart_date - timedelta(weeks=int(period.split("-")[1]))
                                 final_iso = final_date.isocalendar()
                                 final["range_data"] = final_iso.week
                                 final["year"] = final_iso.year
-                            except ValueError:
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            _v = util.parse(
-                                self.Type,
-                                "range_data",
-                                dict_data,
-                                methods=dict_methods,
-                                parent=method_name,
-                                default="current",
-                                options=["current"] + [str(i) for i in range(1, 54)],
-                            )
+                            _v = str(
+                                util.parse(
+                                    self.Type,
+                                    "range_data",
+                                    dict_data,
+                                    methods=dict_methods,
+                                    parent=method_name,
+                                    default="current",
+                                    options=["current"] + [str(i) for i in range(1, 54)],
+                                )
+                            ).lower()
                             current_iso = chart_date.isocalendar()
-                            final["range_data"] = current_iso.week if _v == "current" else _v
-                            final["year"] = current_iso.year
+                            if _v == "current":
+                                final["range_data"] = current_iso.week
+                                final["year"] = current_iso.year
+                            else:
+                                final["range_data"] = int(_v)
+                                # In early January the ISO year can still be last year, and the new year has no charts yet
+                                final["year"] = min(chart_date.year, current_iso.year) if year_is_current else chart_date.year
                     elif final["range"] == "monthly":
-                        if str(og_data).startswith("current-"):
+                        if period.startswith("current-"):
                             try:
-                                final_date = chart_date - relativedelta(months=int(og_data.split("-")[1]))
-                                final["range_data"] = final_date.month
+                                final_date = chart_date - relativedelta(months=int(period.split("-")[1]))
+                                final["range_data"] = util.pretty_months[final_date.month].lower()
                                 final["year"] = final_date.year
-                            except ValueError:
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            _v = util.parse(
-                                self.Type,
-                                "range_data",
-                                dict_data,
-                                methods=dict_methods,
-                                parent=method_name,
-                                default="current",
-                                options=["current"] + [k for k in util.lower_months],
-                            )
-                            final["range_data"] = chart_date.month if _v == "current" else util.lower_months[_v]
+                            _v = str(
+                                util.parse(
+                                    self.Type,
+                                    "range_data",
+                                    dict_data,
+                                    methods=dict_methods,
+                                    parent=method_name,
+                                    default="current",
+                                    options=["current"] + [k for k in util.lower_months],
+                                )
+                            ).lower()
+                            final["range_data"] = util.pretty_months[chart_date.month].lower() if _v == "current" else _v
                     elif final["range"] == "quarterly":
-                        if str(og_data).startswith("current-"):
+                        if period.startswith("current-"):
                             try:
-                                final_date = chart_date - relativedelta(months=int(og_data.split("-")[1]) * 3)
+                                final_date = chart_date - relativedelta(months=int(period.split("-")[1]) * 3)
                                 final["range_data"] = mojo.quarters[final_date.month]
                                 final["year"] = final_date.year
-                            except ValueError:
+                            except (ValueError, OverflowError):
                                 raise BuilderValidationError(f"{self.Type} Error: {method_name} range_data attribute invalid: {og_data}")
                         else:
-                            _v = util.parse(
+                            _v = str(
+                                util.parse(
+                                    self.Type,
+                                    "range_data",
+                                    dict_data,
+                                    methods=dict_methods,
+                                    parent=method_name,
+                                    default="current",
+                                    options=mojo.quarter_options,
+                                )
+                            ).lower()
+                            final["range_data"] = mojo.quarters[chart_date.month] if _v == "current" else _v
+                    elif final["range"] == "season":
+                        _v = str(
+                            util.parse(
                                 self.Type,
                                 "range_data",
                                 dict_data,
                                 methods=dict_methods,
                                 parent=method_name,
                                 default="current",
-                                options=mojo.quarter_options,
+                                options=mojo.season_options,
                             )
-                            final["range_data"] = mojo.quarters[chart_date.month] if _v == "current" else _v
-                    elif final["range"] == "season":
-                        _v = util.parse(
-                            self.Type,
-                            "range_data",
-                            dict_data,
-                            methods=dict_methods,
-                            parent=method_name,
-                            default="current",
-                            options=mojo.season_options,
-                        )
+                        ).lower()
                         final["range_data"] = mojo.seasons[chart_date.month] if _v == "current" else _v
                 else:
                     final["range_data"] = chart_date.year
@@ -4804,10 +4835,20 @@ class CollectionBuilder:
                     return True
         return False
 
+    def _fetch_scheduled_item(self, rating_key):
+        """Load an item, except when it is already known to be out of the schedule scope: then return it as cached, or None if only its key is known."""
+        cached_item = self.library.cached_items.get(rating_key)
+        if cached_item and not self.library.is_scheduled_item(cached_item[0]):
+            return cached_item[0]
+        if not cached_item and rating_key in getattr(self.library, "unscheduled_item_keys", ()):
+            return None
+        return self.library.fetch_item(rating_key)
+
     @timings.timed("filter_and_save_items")
     def filter_and_save_items(self, ids):
         total_ids = len(ids)
         items = []
+        scoped = not self.playlist and getattr(getattr(self, "library", None), "has_schedule_scope", False) is True
         music_artist_matcher = None
         music_matchers = {}
 
@@ -5054,12 +5095,16 @@ class CollectionBuilder:
                                     for rk in found_keys:
                                         try:
                                             item = self.library.fetch_item(rk)
+                                            subitems = []
                                             if self.builder_level == "episode" and _is_media_item(item, Show):
                                                 if tvdb_season is not None:
                                                     item = item.season(season=tvdb_season)
-                                                rating_keys.extend([k.ratingKey for k in self.library.cached_item_subitems(item, "episodes")])
+                                                subitems = self.library.cached_item_subitems(item, "episodes")
                                             elif self.builder_level == "season" and _is_media_item(item, Show):
-                                                rating_keys.extend([k.ratingKey for k in self.library.cached_item_subitems(item, "seasons")])
+                                                subitems = self.library.cached_item_subitems(item, "seasons")
+                                            if scoped:
+                                                self.library.remember_unscheduled_items(subitems)
+                                            rating_keys.extend([k.ratingKey for k in subitems])
                                         except Failed as e:
                                             logger.error(e)
                                 else:
@@ -5072,8 +5117,11 @@ class CollectionBuilder:
                         if self._rating_key_is_ignored(rk):
                             continue
                         try:
-                            item = self.library.fetch_item(rk)
-                            if self.playlist and _is_media_item(item, (Show, Season)):
+                            item = self._fetch_scheduled_item(rk) if scoped else self.library.fetch_item(rk)
+                            if scoped and item is None:
+                                # Keeps the item counts below the same as if it had been loaded and dropped.
+                                items.append(None)
+                            elif self.playlist and _is_media_item(item, (Show, Season)):
                                 items.extend(self.library.cached_item_subitems(item, "episodes"))
                             elif self.builder_level == "movie" and not _is_media_item(item, Movie):
                                 logger.info(f"Item: {item} is not an Movie")
@@ -5121,6 +5169,8 @@ class CollectionBuilder:
             for i, item in enumerate(items, 1):
                 if not _is_media_item(item, (Movie, Show, Season, Episode, Artist, Album, Track)) or item.key in found_item_keys or item.ratingKey in self.filtered_keys:
                     continue
+                if scoped and not self.library.is_scheduled_item(item):
+                    continue
                 passed = self.check_filters(item, f"{(' ' * (max_length - len(str(i))))}{i}/{total}")
                 standard_filter_results[item.ratingKey] = passed
                 if passed:
@@ -5130,10 +5180,12 @@ class CollectionBuilder:
             if imdb_value_filters:
                 self._prefetch_imdb_value_filters(value_filter_items)
         for i, item in enumerate(items, 1):
+            if scoped and item is None:
+                continue
             if not _is_media_item(item, (Movie, Show, Season, Episode, Artist, Album, Track)):
                 logger.error(f"{self.Type} Error: Item: {item} is an invalid type")
                 continue
-            if not self.playlist and getattr(getattr(self, "library", None), "has_schedule_scope", False) is True and not self.library.is_scheduled_item(item):
+            if scoped and not self.library.is_scheduled_item(item):
                 continue
             if item.key not in found_item_keys:
                 if item.ratingKey in self.filtered_keys:
@@ -6063,6 +6115,26 @@ class CollectionBuilder:
             if self.do_report:
                 self.library.add_missing(self.name, report_items, False, is_music=True if level == "artist" else level)
 
+    def _add_missing_music_to_lidarr(self):
+        lidarr_conn = getattr(self.library, "Lidarr", None)
+        lidarr_details = getattr(self, "lidarr_details", None)
+        add_missing = lidarr_details.get("add_missing", False) if lidarr_details is not None else getattr(lidarr_conn, "add_missing", False)
+        if not lidarr_conn or not add_missing:
+            return
+        if getattr(self, "smart_url", None) or getattr(self, "collectionless", False) or getattr(self, "playlist", False):
+            return
+        albums = []
+        for item in getattr(self, "missing_albums", []):
+            if item.get("reason") == "ambiguous":
+                continue
+            label = " - ".join(str(item[key]) for key in ("artist", "name") if item.get(key))
+            albums.append((item.get("mbid") or None, label or None))
+        if albums:
+            try:
+                lidarr_conn.add_albums(albums)
+            except Failed as e:
+                logger.error(e)
+
     def run_missing(self):
         added_to_radarr = 0
         added_to_sonarr = 0
@@ -6211,6 +6283,7 @@ class CollectionBuilder:
                 self.library.add_missing(self.name, self.missing_parts, False)
         if self.library.is_music:
             self._report_missing_music()
+            self._add_missing_music_to_lidarr()
         if getattr(self, "seerr_details", {}).get("add_existing", False):
             existing_movies = []
             existing_shows = []
