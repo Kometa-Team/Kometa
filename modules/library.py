@@ -77,6 +77,8 @@ class Library(ABC):
         self.cached_items = {}
         self.scheduled_cached_keys = set()
         self.scheduled_item_keys = set()
+        # Seasons, episodes, albums and tracks a search returned from outside the schedule scope.
+        self.unscheduled_item_keys = set()
         self.schedule_mode = params.get("schedule_mode", "full")
         # Per-run memo for check_filter's plain item attribute reads, keyed by (ratingKey, attr) - cleared per-item in reload() whenever a real reload happens, so it never outlives cached_items' own freshness guarantee.
         self.filter_attr_cache = {}
@@ -987,6 +989,19 @@ class Library(ABC):
         """Return whether an item belongs to the scheduled top-level library scope."""
         return any(key in self.scheduled_item_keys for key in (getattr(item, "ratingKey", None), getattr(item, "parentRatingKey", None), getattr(item, "grandparentRatingKey", None)))
 
+    def remember_unscheduled_items(self, items):
+        """Remember which children in search results are out of scope, so builders can drop them without loading them."""
+        if not getattr(self, "has_schedule_scope", False):
+            return
+        for item in items:
+            # Not read with getattr, because PlexAPI reloads an item from the server when a key is missing. Episodes keep the key of their season in _parentRatingKey.
+            parent_keys = [value for name, value in vars(item).items() if name in ("grandparentRatingKey", "parentRatingKey", "_parentRatingKey")]
+            if not parent_keys or None in parent_keys or not self.scheduled_item_keys.isdisjoint([item.ratingKey, *parent_keys]):
+                # In scope, or only the loaded item can tell. This also corrects what an earlier list said.
+                self.unscheduled_item_keys.discard(item.ratingKey)
+            else:
+                self.unscheduled_item_keys.add(item.ratingKey)
+
     def refresh_item_cache_and_mappings(self):
         """Reload library items and rebuild every rating-key-based lookup.
 
@@ -1007,6 +1022,7 @@ class Library(ABC):
         self.plex_map = {}
         self.plex_map_levels = set()
         self.cached_items = {}
+        self.unscheduled_item_keys = set()
         self.filter_attr_cache = {}
 
         items = self.get_all(load=True, ignore_schedule_scope=True)

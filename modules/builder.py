@@ -4818,10 +4818,20 @@ class CollectionBuilder:
                     return True
         return False
 
+    def _fetch_scheduled_item(self, rating_key):
+        """Load an item, except when it is already known to be out of the schedule scope: then return it as cached, or None if only its key is known."""
+        cached_item = self.library.cached_items.get(rating_key)
+        if cached_item and not self.library.is_scheduled_item(cached_item[0]):
+            return cached_item[0]
+        if not cached_item and rating_key in getattr(self.library, "unscheduled_item_keys", ()):
+            return None
+        return self.library.fetch_item(rating_key)
+
     @timings.timed("filter_and_save_items")
     def filter_and_save_items(self, ids):
         total_ids = len(ids)
         items = []
+        scoped = not self.playlist and getattr(getattr(self, "library", None), "has_schedule_scope", False) is True
         music_artist_matcher = None
         music_matchers = {}
 
@@ -5068,12 +5078,16 @@ class CollectionBuilder:
                                     for rk in found_keys:
                                         try:
                                             item = self.library.fetch_item(rk)
+                                            subitems = []
                                             if self.builder_level == "episode" and _is_media_item(item, Show):
                                                 if tvdb_season is not None:
                                                     item = item.season(season=tvdb_season)
-                                                rating_keys.extend([k.ratingKey for k in self.library.cached_item_subitems(item, "episodes")])
+                                                subitems = self.library.cached_item_subitems(item, "episodes")
                                             elif self.builder_level == "season" and _is_media_item(item, Show):
-                                                rating_keys.extend([k.ratingKey for k in self.library.cached_item_subitems(item, "seasons")])
+                                                subitems = self.library.cached_item_subitems(item, "seasons")
+                                            if scoped:
+                                                self.library.remember_unscheduled_items(subitems)
+                                            rating_keys.extend([k.ratingKey for k in subitems])
                                         except Failed as e:
                                             logger.error(e)
                                 else:
@@ -5086,8 +5100,11 @@ class CollectionBuilder:
                         if self._rating_key_is_ignored(rk):
                             continue
                         try:
-                            item = self.library.fetch_item(rk)
-                            if self.playlist and _is_media_item(item, (Show, Season)):
+                            item = self._fetch_scheduled_item(rk) if scoped else self.library.fetch_item(rk)
+                            if scoped and item is None:
+                                # Keeps the item counts below the same as if it had been loaded and dropped.
+                                items.append(None)
+                            elif self.playlist and _is_media_item(item, (Show, Season)):
                                 items.extend(self.library.cached_item_subitems(item, "episodes"))
                             elif self.builder_level == "movie" and not _is_media_item(item, Movie):
                                 logger.info(f"Item: {item} is not an Movie")
@@ -5135,6 +5152,8 @@ class CollectionBuilder:
             for i, item in enumerate(items, 1):
                 if not _is_media_item(item, (Movie, Show, Season, Episode, Artist, Album, Track)) or item.key in found_item_keys or item.ratingKey in self.filtered_keys:
                     continue
+                if scoped and not self.library.is_scheduled_item(item):
+                    continue
                 passed = self.check_filters(item, f"{(' ' * (max_length - len(str(i))))}{i}/{total}")
                 standard_filter_results[item.ratingKey] = passed
                 if passed:
@@ -5144,10 +5163,12 @@ class CollectionBuilder:
             if imdb_value_filters:
                 self._prefetch_imdb_value_filters(value_filter_items)
         for i, item in enumerate(items, 1):
+            if scoped and item is None:
+                continue
             if not _is_media_item(item, (Movie, Show, Season, Episode, Artist, Album, Track)):
                 logger.error(f"{self.Type} Error: Item: {item} is an invalid type")
                 continue
-            if not self.playlist and getattr(getattr(self, "library", None), "has_schedule_scope", False) is True and not self.library.is_scheduled_item(item):
+            if scoped and not self.library.is_scheduled_item(item):
                 continue
             if item.key not in found_item_keys:
                 if item.ratingKey in self.filtered_keys:
