@@ -181,6 +181,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A library running in a schedule mode with no items in scope, such as `diff` when nothing is new, no longer reports `Plex Error: No Items found in Plex` as a warning or error for builders like `plex_all`. Kometa logs `No items in scope for schedule mode diff` instead. An empty library on a full run still reports the error. #3982
 - Stop Kometa from waiting out MDBList's daily API limit. Once the limit is used up, MDBList sends a Retry-After of many hours, and Kometa slept through it in the middle of a run. It now stops the MDBList lookups for the rest of the run instead, as it already did for the other limit messages.
 - A `date(...)` schedule that is not a valid `MM/DD/YYYY` date, such as `date(25/12/2026)` or `date(12/2026)`, now logs a schedule error and does not run, like the other schedule types. Before, it raised a `KeyError` or `IndexError`, which stopped the whole run when it was on a library. The same applies to a negative day, such as `yearly(12/-5)`, which raised a `TypeError`.
+- Accept a single tag or a comma-separated string, such as `mytag1, mytag2`, in `radarr_remove_by_tag`, `sonarr_remove_by_tag` and `lidarr_remove_by_tag`, as documented. Before, only a YAML list worked, because each character of a string was treated as a separate tag. **If you use a string, the next run in which the operation is due removes every movie, show or artist that has all of its tags from the whole connected Radarr, Sonarr or Lidarr, not only those in the library. Check the tags before you update.** Files are kept. An empty tag, a number or `true` without quotes, or a missing placeholder next to other tags now logs an error and removes nothing. #4104
 
 ### Security
 
@@ -188,8 +189,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 
+- Overlay runs on Plex TV and music libraries now fetch each show or artist once when they sort items and look up assets and ratings. Before, they fetched it again for every episode, season and album. #4095
 - When Kometa Utilities cannot supply IMDb genres, Kometa reads the title.basics download directly instead of unpacking the whole catalog into memory. TV episodes are skipped. A library operations pass keeps only that library's titles and releases them when the pass finishes. (#4059)
 - When Kometa Utilities cannot supply IMDb episode ratings, Kometa reads the title.episode download directly and keeps only the library's shows, instead of loading every IMDb episode into memory. On the full dataset this lowers peak memory from about 3 GB to about 130 MB for a library of 5,000 shows. A show missing from the library's IMDb ids causes one read that keeps every rated episode, about 310 MB.
+- Kometa now skips loading the whole Radarr or Sonarr library when its cache shows that every item to add was already added. With `ignore_cache` or without a cache, it still loads the library every time. #4097
 
 ### Docs
 

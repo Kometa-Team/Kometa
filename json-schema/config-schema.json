@@ -5433,6 +5433,24 @@
         ]
       }
     },
+    "remove-by-tag": {
+      "description": "One tag, a comma-separated string of tags or a list of tags. Only items that have all of them are removed. false or null turns it off.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "enum": [false, null]
+        }
+      ]
+    },
     "operations": {
       "oneOf": [
         {
@@ -6953,25 +6971,16 @@
               ]
             },
             "radarr_remove_by_tag": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
+              "$ref": "#/definitions/remove-by-tag"
             },
             "sonarr_remove_by_tag": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
+              "$ref": "#/definitions/remove-by-tag"
             },
             "lidarr_add_all_existing": {
               "type": "boolean"
             },
             "lidarr_remove_by_tag": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
+              "$ref": "#/definitions/remove-by-tag"
             },
             "delete_collections": {
               "type": "object",
@@ -7073,7 +7082,18 @@
         {
           "type": "array",
           "items": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "radarr_remove_by_tag": {
+                "$ref": "#/definitions/remove-by-tag"
+              },
+              "sonarr_remove_by_tag": {
+                "$ref": "#/definitions/remove-by-tag"
+              },
+              "lidarr_remove_by_tag": {
+                "$ref": "#/definitions/remove-by-tag"
+              }
+            }
           }
         }
       ]

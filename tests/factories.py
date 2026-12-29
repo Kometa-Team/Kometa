@@ -9,6 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import MagicMock
+from xml.etree.ElementTree import Element, SubElement  # nosec B405
+
+from plexapi.exceptions import NotFound
 
 from modules.builder import CollectionBuilder
 from modules.imdb import IMDb
@@ -135,6 +138,41 @@ def make_plex_item(
     for key, value in extras.items():
         setattr(item, key, value)
     return item
+
+
+class FakePlexMetadata:
+    """Serves show and artist metadata to real PlexAPI items and records the rating key of every request."""
+
+    _baseurl = "http://localhost:32400"
+    _token = None
+
+    def __init__(self, parents):
+        self.parents = parents
+        self.requests = []
+
+    def url(self, key, includeToken=None):
+        return f"{self._baseurl}{key}"
+
+    def query(self, key, **kwargs):
+        rating_key = int(key.split("?")[0].rsplit("/", 1)[1])
+        self.requests.append(rating_key)
+        if rating_key not in self.parents:
+            raise NotFound(f"(404) not_found; {key}")
+        attributes = dict(self.parents[rating_key])
+        locations = attributes.pop("locations", [])
+        container = Element("MediaContainer")
+        parent = SubElement(container, "Directory", {"ratingKey": str(rating_key), "key": f"/library/metadata/{rating_key}/children", "type": "show", **attributes})
+        for location in locations:
+            SubElement(parent, "Location", path=location)
+        return container
+
+    def item(self, item_class, rating_key, parent_key, **attributes):
+        """Build an episode, season or album as a library listing returns it."""
+        level = "grandparent" if item_class.TYPE == "episode" else "parent"
+        data = {"ratingKey": str(rating_key), "key": f"/library/metadata/{rating_key}", "type": item_class.TYPE, "title": "Child", f"{level}Key": f"/library/metadata/{parent_key}", f"{level}RatingKey": str(parent_key), f"{level}Title": "Parent"}
+        item = item_class(self, Element(item_class.TAG, {**data, **attributes}))
+        item._autoReload = False
+        return item
 
 
 class FakeImageResponse:
