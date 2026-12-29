@@ -29,6 +29,9 @@ logger = util.logger
 
 
 class Library(ABC):
+    # Shows and artists fetched through their episodes, seasons and albums, by rating key. Only a dict during an overlay run, so nothing else works with an old title or path.
+    parent_items: dict | None = None
+
     def __init__(self, config, params):
         self.server = params.get("server") if isinstance(params, dict) else None
         self.clean_bundles = False

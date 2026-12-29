@@ -23,7 +23,7 @@ import modules.builder  # noqa: F401 — pre-import to break circular deps
 from modules.plex import MusicMatcher, Plex, TracedPlexServer
 from modules.util import Failed
 from tests.conftest import FakeLogger
-from tests.factories import make_plex, make_plex_item
+from tests.factories import FakePlexMetadata, make_plex, make_plex_item
 
 # ═══════════════════════════════════════════════════════════════════════
 # Helpers
@@ -2552,3 +2552,89 @@ def test_server_source_warns_and_fails_when_plex_image_type_is_unavailable():
     item = SimpleNamespace(title="Unsupported")
     assert plex.image_update(item, None, tmdb=("server", None), image_type="logo") == ("Reset", "Plex", "Failed")
     assert "Logo | Plex Image Type Not Supported" in plex_module.logger.warning_messages
+
+
+class TestParentItems:
+    """Sorting overlays, finding assets and reading ratings share one request per show or artist."""
+
+    @staticmethod
+    def _library(tmp_path, folders=(), **attrs):
+        for folder in folders:
+            (tmp_path / folder).mkdir()
+        return make_plex(is_movie=False, is_show=True, asset_directory=[str(tmp_path)], asset_folders=True, imdb_map={}, asset_depth=0, create_asset_folders=False, dimensional_asset_rename=False, parent_items={}, **attrs)
+
+    def test_each_show_is_requested_once_for_all_its_seasons_and_episodes(self, tmp_path):
+        imdb = MagicMock(get_rating=lambda imdb_id: {"tt1": 8.0, "tt2": 5.0}[imdb_id], get_episode_rating=lambda imdb_id, season, episode, show_ids=None: {"tt1": 8.0, "tt2": 5.0}[imdb_id] + episode / 10)
+        config = SimpleNamespace(Cache=None, MDBList=MagicMock(limit=False), IMDb=imdb)
+        plex = self._library(tmp_path, ["Example (1990)", "Example (2020)"], config=config)
+        plex.get_ids = lambda show: (None, None, f"tt{show.ratingKey}")
+        # Equal titles: only the rating key tells these two shows apart.
+        server = FakePlexMetadata(
+            {
+                1: {"title": "Example", "titleSort": "Example 2", "locations": ["/tv/Example (2020)"]},
+                2: {"title": "Example", "titleSort": "Example 1", "locations": ["/tv/Example (1990)"]},
+            }
+        )
+        items = [server.item(Episode, key * 100 + number, key, parentIndex="1", index=str(number), grandparentTitle="Example") for number in (1, 2, 3) for key in (1, 2)]
+        items += [server.item(Season, key * 10, key, index="1", parentTitle="Example") for key in (1, 2)]
+
+        titles = [plex.get_item_display_title(item, sort=True) for item in items]
+        folders = [plex.find_item_assets(item)[5] for item in items]
+        plex.prefetch_mdblist(items)
+        plex.prefetch_imdb(items, ratings=True)
+        ratings = [plex.fetch_overlay_value(item, "imdb_rating") for item in items]
+
+        assert titles == ["Example 2 S01E01", "Example 1 S01E01", "Example 2 S01E02", "Example 1 S01E02", "Example 2 S01E03", "Example 1 S01E03", "Example 2 Season 1", "Example 1 Season 1"]
+        assert folders == ["Example (2020)", "Example (1990)"] * 4
+        assert ratings == [8.1, 5.1, 8.2, 5.2, 8.3, 5.3, 8.0, 5.0]
+        assert server.requests == [1, 2]
+
+    def test_outside_an_overlay_run_every_item_requests_its_parent(self, tmp_path):
+        plex = self._library(tmp_path, ["Old", "New"])
+        plex.parent_items = None
+        server = FakePlexMetadata({1: {"title": "Example", "locations": ["/tv/Old"]}})
+        season = server.item(Season, 10, 1, index="1")
+
+        assert plex.find_item_assets(season)[5] == "Old"
+        server.parents[1]["locations"] = ["/tv/New"]
+        assert plex.find_item_assets(season)[5] == "New"
+        assert server.requests == [1, 1]
+
+    def test_each_artist_is_requested_once_for_all_its_albums(self, tmp_path):
+        plex = self._library(tmp_path, ["The Band"])
+        server = FakePlexMetadata({1: {"type": "artist", "title": "The Band", "titleSort": "Band", "locations": ["/music/The Band"]}})
+        albums = [server.item(Album, 10 + number, 1, title=f"Album {number}") for number in (1, 2, 3)]
+
+        assert [plex.get_item_display_title(album, sort=True) for album in albums] == ["Band Album Album 1", "Band Album Album 2", "Band Album Album 3"]
+        assert {plex.find_item_assets(album)[5] for album in albums} == {"The Band"}
+        assert server.requests == [1]
+
+    def test_items_without_a_parent_rating_key_request_their_own_parent(self, tmp_path):
+        plex = self._library(tmp_path)
+        server = FakePlexMetadata({1: {"title": "First"}, 2: {"title": "Second"}})
+        episodes = [server.item(Episode, key * 10, key, parentIndex="1", index="1", grandparentRatingKey=None) for key in (1, 2)]
+        for episode in episodes:
+            # PlexAPI reloads such an item as soon as the missing key is read. The server does not know these episodes, so that would fail.
+            episode._autoReload = True
+
+        assert [plex.get_item_display_title(episode, sort=True) for episode in episodes] == ["First S01E01", "Second S01E01"]
+        assert server.requests == [1, 2]
+
+    def test_failed_parent_request_is_raised_and_tried_again(self, tmp_path):
+        plex = self._library(tmp_path)
+        server = FakePlexMetadata({})
+        episode = server.item(Episode, 10, 1, parentIndex="1", index="1")
+
+        with pytest.raises(NotFound):
+            plex.find_item_assets(episode)
+        server.parents[1] = {"title": "Example"}
+
+        assert plex.get_item_display_title(episode, sort=True) == "Example S01E01"
+        assert server.requests == [1, 1]
+
+    def test_every_episode_of_a_show_without_locations_fails(self, tmp_path):
+        plex = self._library(tmp_path)
+        server = FakePlexMetadata({1: {"title": "Example"}})
+        for number in (1, 2):
+            with pytest.raises(Failed, match=f"No video filepath found for Episode {number}"):
+                plex.find_item_assets(server.item(Episode, number + 10, 1, title=f"Episode {number}", parentIndex="1", index=str(number)))

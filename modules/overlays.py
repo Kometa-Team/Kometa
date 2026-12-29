@@ -229,6 +229,13 @@ class Overlays:
             self.library.prefetch_imdb(items, ratings=True)
 
     def run_overlays(self, target_keys=None):
+        self.library.parent_items = {}
+        try:
+            return self._run_overlays(target_keys=target_keys)
+        finally:
+            self.library.parent_items = None
+
+    def _run_overlays(self, target_keys=None):
         self.library._overlay_value_misses = set()
         overlay_start = datetime.now()
         logger.info("")
