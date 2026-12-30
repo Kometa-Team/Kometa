@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import copy
 import json
+import os
 from collections.abc import Sequence
 from types import SimpleNamespace
 from typing import Any
@@ -310,3 +311,20 @@ def make_mock_response(payload: Any = None, status_code: int = 200) -> MagicMock
     resp.text = str(payload) if payload is not None else ""
     resp.json.return_value = payload
     return resp
+
+
+@pytest.fixture
+def folder_listings(monkeypatch):
+    """Record every folder that is listed, whichever function lists it."""
+    listed = []
+
+    def record(function):
+        def wrapper(path=".", *args, **kwargs):
+            listed.append(os.path.normpath(path))
+            return function(path, *args, **kwargs)
+
+        return wrapper
+
+    monkeypatch.setattr(os, "scandir", record(os.scandir))
+    monkeypatch.setattr(os, "listdir", record(os.listdir))
+    return listed

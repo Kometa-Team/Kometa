@@ -2363,6 +2363,185 @@ def test_collection_assets_are_separate_from_item_assets(tmp_path, asset_folders
     assert plex.find_item_assets(collection)[0].location == item_poster.location
 
 
+def make_asset_library(root, **attrs):
+    options = {"asset_folders": True, "asset_depth": 0, "create_asset_folders": False, "dimensional_asset_rename": False, "show_missing_assets": False, "show_missing_season_assets": False, "show_missing_episode_assets": False}
+    return make_plex(asset_directory=[str(root)], query=lambda method: method(), upload_images=MagicMock(), item_has_overlay=lambda item: False, **{**options, **attrs})
+
+
+def make_asset_show(name="Example"):
+    show = MagicMock(spec=Show, title=name, locations=[f"/media/{name}"])
+    seasons = [MagicMock(spec=Season, title=f"Season {n}", seasonNumber=n, parentTitle=name) for n in (1, 2)]
+    for season in seasons:
+        season.episodes.return_value = [MagicMock(spec=Episode, title=f"s{season.seasonNumber:02}e{n:02}", seasonEpisode=f"s{season.seasonNumber:02}e{n:02}", grandparentTitle=name) for n in (1, 2)]
+        for child in [season, *season.episodes.return_value]:
+            child.show.return_value = show
+    show.seasons.return_value = seasons
+    return show
+
+
+def uploaded_assets(library):
+    return {(call.args[0].title, kind): os.path.basename(image.location) for call in library.upload_images.call_args_list for kind, image in call.kwargs.items() if image}
+
+
+@pytest.mark.parametrize("name", ["Example", "Example [tmdb-1]"])
+@pytest.mark.parametrize("asset_folders", [True, False])
+def test_asset_lookup_lists_the_folder_once(tmp_path, folder_listings, asset_folders, name):
+    folder = tmp_path / name if asset_folders else tmp_path
+    folder.mkdir(exist_ok=True)
+    prefix = "" if asset_folders else f"{name}_"
+    for file_name in ["poster.jpg" if asset_folders else f"{name}.jpg", f"{prefix}background.jpg", f"{prefix}logo.png"]:
+        (folder / file_name).write_bytes(b"image")
+    movie = MagicMock(spec=Movie, title=name, locations=[f"/media/{name}/movie.mkv"])
+    poster, background, logo, square_art, _, _ = make_asset_library(tmp_path, asset_folders=asset_folders).find_item_assets(movie)
+    assert (bool(poster), bool(background), bool(logo), bool(square_art)) == (True, True, True, False)
+    assert folder_listings == [str(folder)]
+
+
+@pytest.mark.parametrize("asset_folders,show_poster", [(True, True), (False, True), (False, False)])
+def test_seasons_and_episodes_share_one_asset_folder_listing(tmp_path, folder_listings, asset_folders, show_poster):
+    folder = tmp_path / "Example" if asset_folders else tmp_path
+    folder.mkdir(exist_ok=True)
+    prefix = "" if asset_folders else "Example_"
+    children = {f"{prefix}Season01.jpg", f"{prefix}Season02.jpg", f"{prefix}S01E02.jpg", f"{prefix}S02E01.png"}
+    for file_name in children | ({"poster.jpg" if asset_folders else "Example.jpg"} if show_poster else set()):
+        (folder / file_name).write_bytes(b"image")
+    library = make_asset_library(tmp_path, asset_folders=asset_folders)
+    library.find_and_upload_assets(make_asset_show(), [])
+    assert {file_name for (title, _), file_name in uploaded_assets(library).items() if title != "Example"} == children
+    # Once for the show and once for all of its seasons and episodes.
+    assert folder_listings == [str(folder)] * 2
+
+
+def test_albums_share_one_asset_folder_listing(tmp_path, folder_listings):
+    folder = tmp_path / "Artist"
+    folder.mkdir()
+    artist = MagicMock(spec=Artist, title="Artist", locations=["/media/Artist"])
+    artist.albums.return_value = [MagicMock(spec=Album, title=title, parentTitle="Artist") for title in ("First", "Second", "Third")]
+    for name in ("First.jpg", "Third-1.jpg"):
+        (folder / name).write_bytes(b"image")
+    library = make_asset_library(tmp_path)
+    library.find_and_upload_assets(artist, [])
+    assert uploaded_assets(library) == {("First", "poster"): "First.jpg", ("Third", "poster"): "Third-1.jpg"}
+    assert folder_listings == [str(folder)] * 2
+
+
+@pytest.mark.parametrize(
+    "file_name,files,expected",
+    [
+        ("poster", ["poster-1.jpg", "poster.png", "posterx.jpg"], "poster.png"),
+        ("poster", ["poster.txt", "poster-2.jpg"], "poster-2.jpg"),
+        ("poster", ["posterx.jpg", "poster-x.jpg", "poster-1-2.jpg", ".poster.jpg", "poster.gif"], None),
+        ("poster", ["poster.TBN"], "poster.TBN"),
+        ("Album [x]", ["Album x.jpg", "Album [x]-1.jpg"], "Album [x]-1.jpg"),
+        (".5 Album", [".5 Album.jpg", "5 Album.jpg"], ".5 Album.jpg"),
+        pytest.param("poster", ["Poster.jpg"], None, marks=pytest.mark.skipif(os.path.normcase("A") == "a", reason="file names ignore case")),
+        pytest.param("Al*m?", ["Album1.jpg", "Al*m?.jpg"], "Al*m?.jpg", marks=pytest.mark.skipif(os.name == "nt", reason="not allowed in Windows file names")),
+    ],
+)
+def test_asset_file_names(tmp_path, file_name, files, expected):
+    for name in files:
+        (tmp_path / name).write_bytes(b"image")
+    item = "Example" if file_name == "poster" else MagicMock(spec=Album, title=file_name, parentTitle="Artist")
+    poster = make_asset_library(tmp_path).find_item_assets(item, item_asset_directory=str(tmp_path), folder_name="Example")[0]
+    assert (os.path.basename(poster.location) if poster else None) == expected
+
+
+def test_unusable_entries_are_not_assets(tmp_path):
+    (tmp_path / "poster.jpg").mkdir()
+    if os.name != "nt":  # creating links needs extra rights on Windows
+        (tmp_path / "background.jpg").symlink_to(tmp_path / "gone.jpg")
+    (tmp_path / "background-1.jpg").write_bytes(b"image")
+    library = make_asset_library(tmp_path)
+    poster, background, *_ = library.find_item_assets("Example", item_asset_directory=str(tmp_path), folder_name="Example")
+    assert poster is None
+    assert os.path.basename(background.location) == "background-1.jpg"
+    assert library.find_item_assets("Example", item_asset_directory=str(tmp_path / "gone"), folder_name="Example")[:4] == (None, None, None, None)
+
+
+def test_asset_file_deleted_or_replaced_while_its_show_is_processed(tmp_path):
+    folder = tmp_path / "Example"
+    folder.mkdir()
+    for name in ["S01E01.jpg", "S01E02.jpg", "S02E01.jpg", "S02E01-1.jpg", "S02E02.jpg"]:
+        (folder / name).write_bytes(b"image")
+    library = make_asset_library(tmp_path)
+
+    def change_files(item, **kwargs):
+        if item.title == "s01e01":
+            (folder / "S01E02.jpg").unlink()
+            (folder / "S02E01.jpg").unlink()
+            (folder / "S02E02.jpg").write_bytes(b"new image")
+
+    library.upload_images.side_effect = change_files
+    library.find_and_upload_assets(make_asset_show(), [])
+    assert uploaded_assets(library) == {("s01e01", "poster"): "S01E01.jpg", ("s02e01", "poster"): "S02E01-1.jpg", ("s02e02", "poster"): "S02E02.jpg"}
+    assert f":{len(b'new image')}:" in library.upload_images.call_args.kwargs["poster"].compare
+
+
+def test_children_see_files_renamed_for_their_show(tmp_path):
+    from PIL import Image
+
+    folder = tmp_path / "Example"
+    folder.mkdir()
+    Image.new("RGB", (2, 3)).save(folder / "tall.png")
+    Image.new("RGB", (3, 2)).save(folder / "wide.png")
+    (folder / "S01E01.jpg").write_bytes(b"image")
+    library = make_asset_library(tmp_path, dimensional_asset_rename=True)
+    library.find_and_upload_assets(make_asset_show(), [])
+    assert uploaded_assets(library) == {("Example", "poster"): "poster.png", ("Example", "background"): "background.png", ("s01e01", "poster"): "S01E01.jpg"}
+    assert sorted(os.listdir(folder)) == ["S01E01.jpg", "background.png", "poster.png"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="not allowed in Windows file names")
+def test_renaming_by_dimensions_leaves_similar_folders_alone(tmp_path):
+    from PIL import Image
+
+    for folder, name, size in [("Ex*mple", "tall.png", (2, 3)), ("Example", "poster.jpg", (3, 2)), ("Example", "background.jpg", (2, 3))]:
+        (tmp_path / folder).mkdir(exist_ok=True)
+        Image.new("RGB", size).save(tmp_path / folder / name)
+    library = make_asset_library(tmp_path, dimensional_asset_rename=True)
+    poster, background, *_ = library.find_item_assets("Ex*mple", item_asset_directory=str(tmp_path / "Ex*mple"), folder_name="Ex*mple")
+    assert (poster.location, background) == (str(tmp_path / "Ex*mple" / "poster.png"), None)
+    assert sorted(os.listdir(tmp_path / "Example")) == ["background.jpg", "poster.jpg"]
+
+
+def test_folder_is_read_again_after_a_failed_read(tmp_path, monkeypatch):
+    (tmp_path / "cover.jpg").write_bytes(b"image")
+    failures = [OSError(5, "Input/output error")]
+
+    def fail_once(function):
+        def wrapper(*args, **kwargs):
+            if failures:
+                raise failures.pop()
+            return function(*args, **kwargs)
+
+        return wrapper
+
+    for name in ("listdir", "scandir"):
+        monkeypatch.setattr(os, name, fail_once(getattr(os, name)))
+    poster = make_asset_library(tmp_path).find_item_assets("Example", item_asset_directory=str(tmp_path), folder_name="Example")[0]
+    assert not failures
+    assert os.path.basename(poster.location) == "cover.jpg"
+
+
+def test_artwork_saved_into_the_asset_folder_is_found_by_the_next_lookup(tmp_path, monkeypatch):
+    monkeypatch.setattr("modules.library.logger", FakeLogger())
+    folder = tmp_path / "Example"
+    folder.mkdir()
+    show = make_asset_show()
+    season = show.seasons()[0]
+
+    def download(title, url, directory, session=None, image_type="poster", filename=None):
+        path = os.path.join(directory, f"{filename}.jpg")
+        with open(path, "wb") as file:
+            file.write(b"image")
+        return SimpleNamespace(location=path)
+
+    library = make_asset_library(tmp_path, prioritize_assets=False, download_url_assets=True, config=SimpleNamespace(Requests=SimpleNamespace(download_image=download)))
+    library.upload_images = MagicMock(return_value=(True, False, False, False))
+    library.item_images(season, {"url_poster": "https://example.com/poster.jpg"}, {"url_poster": "url_poster"}, asset_location=str(folder), image_name="Season01", folder_name="Example")
+    assert os.path.basename(library.find_item_assets(season, item_asset_directory=str(folder), folder_name="Example")[0].location) == "Season01.jpg"
+
+
 @pytest.mark.parametrize("override", [None, ["collection-art"]])
 def test_collection_file_asset_override_reaches_metadata_scan(monkeypatch, override):
     import modules.library as library_module
