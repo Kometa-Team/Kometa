@@ -86,6 +86,7 @@ dynamic_collections:
         Dokumentär: genre/Documentary
         Dramatiques: genre/Drama
         Drame: genre/Drama
+        Dramma: genre/Drama
         Drammatico: genre/Drama
         Dráma: genre/Drama
         Eventyr: genre/Adventure
@@ -194,6 +195,7 @@ dynamic_collections:
         Sæbe: genre/Soap
         Película de TV: genre/TV%20Movie
         Telefilme: genre/TV%20Movie
+        televisione film: genre/TV%20Movie
         Terror: genre/Horror
         Telenovela: genre/Soap
         Tudományos-Fantasztikus: genre/Science%20Fiction
