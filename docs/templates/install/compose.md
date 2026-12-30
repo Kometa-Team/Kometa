@@ -1,6 +1,6 @@
 ## Install with Docker Compose {#compose-setup}
 
-Install Docker with the Compose plugin, then verify it:
+[Install Docker with the Compose plugin](https://docs.docker.com/compose/install/), then verify it:
 
 ```shell
 docker run --rm hello-world
