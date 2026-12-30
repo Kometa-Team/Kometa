@@ -148,6 +148,8 @@ jobs:
             echo "commit-hash=${checkout_sha}" >> $GITHUB_OUTPUT
             echo "commit-short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
 
+            python scripts/changelog.py fold || echo "::warning::changelog fragments not folded"
+
             echo "$new_value" > "VERSION"
             # Defensive reset -- scrubs any PART value a PR might still carry from the old commit-based flow.
             echo "" > "PART"
@@ -156,6 +158,10 @@ jobs:
             git add README.md docs/templates/project.md
             git add VERSION
             git add PART
+            git add CHANGELOG.md
+            if [[ -d changelog.d ]]; then
+                git add -A -- changelog.d
+            fi
             git add requirements.txt
             git add docs/requirements.txt
             git add docker/uv-bootstrap.txt

@@ -93,6 +93,7 @@ def test_scoped_loading_preserves_playlist_members_and_missing_detection(mode, s
     assert library.scheduled_item_keys == scope
     assert library.movie_map == {101: [1], 102: [2]}
     assert library.imdb_map == {"tt1": [1], "tt2": [2]}
+    assert set(library.cached_items) == {1, 2}
     if mode == "items(plex:1)":
         assert library.get_all.call_args_list[0].kwargs == {"ignore_schedule_scope": True, "target_keys": {1}}
     assert library.get_all.call_args_list[-1].kwargs == {"ignore_schedule_scope": True, "target_keys": None}

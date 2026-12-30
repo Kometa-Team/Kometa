@@ -523,3 +523,10 @@ def test_mojo_international_accepts_a_country_chart(collection_schema):
 def test_mojo_international_rejects_unknown_attributes(collection_schema):
     with pytest.raises(ValidationError):
         validate(_collection_with_builder("mojo_international", {"range": "yearly", "year": 2020, "country": "germany"}), collection_schema)
+
+
+def test_lidarr_add_missing_in_collection_schema(collection_schema):
+    validate({"collections": {"Albums": {"builder_level": "album", "library_all": True, "lidarr_add_missing": True}}}, collection_schema)
+    validate({"collections": {"Albums": {"builder_level": "album", "library_all": True, "lidarr_add_missing": False}}}, collection_schema)
+    with pytest.raises(ValidationError):
+        validate({"collections": {"Albums": {"builder_level": "album", "library_all": True, "lidarr_add_missing": "yes"}}}, collection_schema)

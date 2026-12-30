@@ -41,7 +41,7 @@ def person_key(name):
 
 def git_blob_sha(content):
     """Return the SHA-1 Git stores for a blob, which is the SHA in a repository tree listing."""
-    return hashlib.sha1(f"blob {len(content)}\0".encode("ascii") + content).hexdigest()
+    return hashlib.sha1(f"blob {len(content)}\0".encode("ascii") + content, usedforsecurity=False).hexdigest()
 
 
 def parse_spec(data, source="People Poster"):

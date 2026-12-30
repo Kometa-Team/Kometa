@@ -783,6 +783,7 @@ def start(attrs):
 
 def run_config(config, stats):
     library_status, collections_ran = run_libraries(config)
+    config.forget_lists()
 
     playlist_status = {}
     playlist_stats = {}
@@ -1061,7 +1062,11 @@ def run_libraries(config) -> tuple[LibraryRunStatus, bool]:
                 # Playlists resolve provider IDs through these shared maps and are
                 # not scoped. Keep processing scoped via temp_items, but map the
                 # full snapshot, including after an items(plex:...) direct fetch.
-                library.map_guids(library.get_cached_items())
+                snapshot = library.get_cached_items()
+                library.map_guids(snapshot)
+                # items(plex:...) only caches its targets. Builders also need the other items to tell that they are out of scope.
+                for item in snapshot:
+                    library.cached_items.setdefault(item.ratingKey, (item, False))
             library_status[library.original_mapping_name]["Library Loading and Mapping"] = str(datetime.now() - time_start).split(".")[0]
             config.run_libraries.append(library)
 

@@ -104,7 +104,7 @@ or `false`; names, IDs, and paths use the value forms indicated.
 | `run_definition` | Boolean, library type, or list | - | Run conditions; one false or mismatched type prevents a run. See [run conditions](#scheduling-and-run-conditions). |
 | `only_run_on_create` | Boolean | `false` | Run only if the collection does not already exist. |
 | `run_again` | Boolean | `false` | Try adding missing items again after the daily run. |
-| `cache_builders` | Number, 0 or greater | `0` | Cache builder results for this many days. `1` is useful across libraries/servers in the same run. |
+| `cache_builders` | Number, 0 or greater | `0` | Cache builder results for this many days. `1` is useful across libraries/servers in the same run. Results that depend on the library, such as `library_search`, AniList or Radarr, are cached for each library. |
 | `test` | Boolean | `false` | Select this definition for `--run-tests` test mode. |
 | `tmdb_birthday` | Date-condition dictionary | - | Run relative to the TMDb person birthday. |
 | `tmdb_deathday` | Date-condition dictionary | - | Run relative to the TMDb person deathday. |

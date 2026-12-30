@@ -8,7 +8,7 @@ logger = util.logger
 builders = ["simkl_trending", "simkl_dvd"]
 
 base_url = "https://utilities.kometa.wiki/simkl-service"
-oauth_token_url = "https://api.simkl.com/oauth2/token"
+oauth_token_url = "https://api.simkl.com/oauth2/token"  # nosec B105  # token endpoint URL
 client_id = "efb8c6a84fb66c4932967c0c327b97d4675e96ca3889b66c3f8c8d3596475a73"
 user_agent = "Kometa Official V3"
 refresh_token_lifetime = 180 * 24 * 60 * 60

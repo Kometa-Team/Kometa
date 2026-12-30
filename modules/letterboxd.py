@@ -730,7 +730,7 @@ class Letterboxd:
                 text = " ".join(t.strip() for t in element.xpath(".//text()") if t.strip() and len(t.strip()) > 1)
                 if text and len(text) > 50:  # Only return if we have substantial content
                     return text
-        except Exception:
+        except Exception:  # nosec B110  # optional lookup, falls through
             pass
         return None
 

@@ -1,5 +1,6 @@
 """Native metadata contracts, without using Plex batch edit endpoints."""
 
+import os
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -562,3 +563,43 @@ def test_silo_backup_omits_read_only_ratings_so_restore_does_not_warn():
     logger = MagicMock()
     restore_native_metadata(library, item, dict(record), logger)
     logger.warning.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["silo", "jellyfin", "emby"])
+def test_native_show_lists_its_asset_folder_once_for_all_children(tmp_path, monkeypatch, folder_listings, kind):
+    from modules import plex as plex_module
+    from modules.mediabrowser import MediaBrowser
+    from modules.silo import Silo
+
+    def record(level, number, **attrs):
+        raw = {"content_id": f"{level}{number}", "type": level, "season_number": 1, "episode_number": number} if kind == "silo" else {"Id": f"{level}{number}", "Type": level.title(), "IndexNumber": number, "ParentIndexNumber": 1}
+        item = native_item(kind, **raw)[1]
+        vars(item).update(attrs)
+        return item
+
+    episodes = [record("episode", number) for number in (1, 2)]
+    season = record("season", 1, episodes=lambda: episodes)
+    show = record("series", 1, type="show", title="Example", locations=["/media/Example"], seasons=lambda: [season])
+    folder = tmp_path / "Example"
+    folder.mkdir()
+    for name in ("poster.jpg", "Season01.jpg", "S01E01.jpg", "S01E02.jpg"):
+        (folder / name).write_bytes(b"image")
+    library = object.__new__(Silo if kind == "silo" else MediaBrowser)
+    vars(library).update(
+        asset_directory=[str(tmp_path)],
+        collection_asset_directory=[],
+        asset_folders=True,
+        asset_depth=0,
+        create_asset_folders=False,
+        dimensional_asset_rename=False,
+        show_missing_assets=False,
+        show_missing_season_assets=False,
+        show_missing_episode_assets=False,
+        query=lambda method: method(),
+        item_has_overlay=lambda item: False,
+        upload_images=MagicMock(),
+    )
+    monkeypatch.setattr(plex_module, "logger", MagicMock())
+    library.find_and_upload_assets(show, [])
+    assert [os.path.basename(call.kwargs["poster"].location) for call in library.upload_images.call_args_list] == ["poster.jpg", "Season01.jpg", "S01E01.jpg", "S01E02.jpg"]
+    assert folder_listings == [str(folder)] * 2
