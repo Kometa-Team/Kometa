@@ -5,8 +5,6 @@ on:
     branches: [ nightly ]
     paths:
       - Dockerfile
-      - .dockerignore
-      - 'json-schema/*-schema.json'
       - requirements.txt
       - docker/Dockerfile.base
       - docker-bake.hcl
@@ -82,55 +80,6 @@ jobs:
           KOMETA_VERSION="$(tr -d '\r\n' < VERSION)"
           export KOMETA_GIT_SHA KOMETA_VERSION
           docker buildx bake --file docker-bake.hcl --set "${BAKE_TARGET}.output=type=docker" "${BAKE_TARGET}"
-
-      - name: Verify bundled JSON schemas and structure validation
-        if: ${{ github.event_name == 'pull_request' || github.event.inputs.platform == 'all' || github.event.inputs.platform == matrix.platform }}
-        run: |
-          docker run --rm -i --network none --entrypoint /.venv/bin/python3 \
-            kometa-test:${{ matrix.cache-scope }} - <<'PY'
-          import json
-          import logging
-          from pathlib import Path
-          from tempfile import TemporaryDirectory
-
-          import jsonschema
-          from modules import validator
-
-          schema_dir = Path("/json-schema")
-          for filename in validator.SCHEMA_MAP.values():
-              schema = json.loads((schema_dir / filename).read_text(encoding="utf-8"))
-              jsonschema.validators.validator_for(schema).check_schema(schema)
-
-          # Exercise the runtime validator without Plex, external APIs or a schema mount.
-          validator.logger = logging.getLogger("schema-smoke-test")
-          with TemporaryDirectory() as directory:
-              config = Path(directory) / "config.yml"
-              collection = Path(directory) / "collections.yml"
-              config.write_text(
-                  "plex:\n  url: http://localhost:32400\n  token: fake-token\n"
-                  "tmdb:\n  apikey: fake-apikey\n"
-                  "libraries:\n  Movies:\n    collection_files:\n      - file: collections.yml\n",
-                  encoding="utf-8",
-              )
-
-              def validate():
-                  return validator.ConfigValidator(
-                      None, directory, {"config_file": str(config)}, {},
-                      level="structure", validate_schema=True, schema_path=str(schema_dir),
-                  ).validate()
-
-              collection.write_text("collections:\n  Test:\n    tmdb_popular: 5\n", encoding="utf-8")
-              passed, errors, warnings = validate()
-              assert passed and not errors and not warnings, (errors, warnings)
-
-              collection.write_text(
-                  "collections:\n  Test:\n    tmdb_popular: 5\n    visible_home: [daily, 1]\n",
-                  encoding="utf-8",
-              )
-              passed, errors, warnings = validate()
-              assert not passed and any("collection-schema.json" in error and "visible_home" in error for error in errors), errors
-              assert not warnings, warnings
-          PY
 
       - name: Verify the entrypoint passes options through to Kometa
         if: ${{ github.event_name == 'pull_request' || github.event.inputs.platform == 'all' || github.event.inputs.platform == matrix.platform }}

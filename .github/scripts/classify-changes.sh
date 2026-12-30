@@ -14,7 +14,7 @@ while IFS= read -r file; do
       echo "$file will trigger base image build" >&2
       base=true
       ;;
-    defaults/* | fonts/* | modules/* | json-schema/*-schema.json | kometa.py | Dockerfile | .dockerignore)
+    defaults/* | fonts/* | modules/* | kometa.py | Dockerfile | .dockerignore)
       echo "$file will trigger docker build" >&2
       build=true
       ;;
