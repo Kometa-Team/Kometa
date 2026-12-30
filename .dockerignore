@@ -13,7 +13,6 @@
 config
 config/**/*
 docs
-json-schema
 json-schema/MODULE.md
 venv
 .venv
