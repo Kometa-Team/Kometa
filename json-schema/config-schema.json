@@ -4208,6 +4208,7 @@
           "type": "string",
           "enum": [
             "tmdb",
+            "server",
             "plex"
           ]
         },
@@ -4284,6 +4285,7 @@
           "type": "string",
           "enum": [
             "tmdb",
+            "server",
             "plex"
           ]
         },
@@ -5073,10 +5075,52 @@
             },
             "reset_overlays": {
               "description": "Used to reset overlays from this library only. This will reset overlays to every item in your library to your source choice. This will use the reset image when overlaying items in your library.\nThis will reset all posters to the desired source on each run and will reapply all overlays on each run, which will result in image bloat.",
-              "type": "string",
-              "enum": [
-                "tmdb",
-                "plex"
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "tmdb",
+                    "server",
+                    "plex"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "tmdb",
+                      "server",
+                      "plex"
+                    ]
+                  }
+                }
+              ]
+            },
+            "replace_overlaid_posters": {
+              "description": "Where to get a replacement when the poster Kometa is about to use as an item's original already has Kometa's overlays on it. Only those items are affected, and an existing original-poster backup is always used first. Without this, Kometa logs an error and skips the item.\nHas no effect on Silo, which removes the marker that Kometa looks for.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "tmdb",
+                    "server",
+                    "plex"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "tmdb",
+                      "server",
+                      "plex"
+                    ]
+                  }
+                }
               ]
             },
             "run_order": {
@@ -16734,6 +16778,7 @@
           "type": "string",
           "enum": [
             "tmdb",
+            "server",
             "plex"
           ]
         },

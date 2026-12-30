@@ -968,9 +968,18 @@ class MediaBrowser(Library):
                 if previous and previous != identity:
                     return poster
             return None
-        poster = self.find_poster_url(item)
+        poster = self._original_poster_url(item, providers)
+        if not poster and (providers is None or "plex" in providers):
+            # The current poster is only an original if it doesn't carry Kometa's overlay marker.
+            current = self.find_poster_url(item)
+            if current:
+                try:
+                    self.check_image_for_overlay(current, os.path.join(self.overlay_backup, "temp"), remove=True)
+                    poster = current
+                except Failed as e:
+                    logger.trace(e)
         if not poster:
-            raise Failed(f"{self.server.type_label} Error: No poster found to restore")
+            raise Failed(f"{self.server.type_label} Error: No poster without overlays found on {self.server.type_label} or TMDb")
         return poster
 
     def overlay_bitrates(self, item):
@@ -1689,7 +1698,8 @@ class MediaBrowser(Library):
             if data not in ("movie", "show", "item", "season", "episode") or data in ("season", "episode") and not self.is_show:
                 raise Failed(f"{self.server.type_label} Error: Local builder library_all level {data} is not supported for this library")
             if target_keys is not None:
-                items = self.get_all(builder_level=data if data in ("season", "episode") else None, target_keys=target_keys)
+                # Target keys can mix shows, seasons and episodes, and get_all() fetches them regardless of level.
+                items = [item for item in self.get_all(target_keys=target_keys) if data == "item" or item.type == data]
             else:
                 items = self.get_all(builder_level=data) if data in ("season", "episode") else self.get_all()
         elif method == "library_pilots":

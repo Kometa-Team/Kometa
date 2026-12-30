@@ -14,6 +14,7 @@ import re
 import time
 from collections.abc import Iterable
 from copy import deepcopy
+from datetime import timedelta
 from threading import Lock
 from types import SimpleNamespace
 from typing import TypeVar, cast
@@ -783,6 +784,21 @@ class Silo(Library):
         choices = self.client._items("GET", f"/admin/items/{_path_id(item.content_id)}/images")
         return next((entry for entry in choices if entry.get("type") == kind and entry.get("original_url") and not entry["original_url"].startswith("upload://")), None)
 
+    def _server_image_url(self, choice):
+        """Turn Silo's image reference into a full-size address; ``url`` is only a small preview for remote images."""
+        if not choice:
+            return None
+        original = choice["original_url"]
+        scheme, _, path = original.partition("://")
+        if scheme in ("http", "https"):
+            return original
+        if scheme == "tmdb" and "/" in path:
+            return f"https://image.tmdb.org/t/p/original/{path.split('/', 1)[1]}"
+        if scheme == "tvdb":
+            return f"https://artworks.thetvdb.com/{path}"
+        preview = choice.get("url")
+        return urljoin(f"{self.client.server.url.rstrip('/')}/", preview) if preview else None
+
     def image_update(self, item, image, tmdb=None, title=None, poster=True, image_type=None):
         image_type = image_type or ("poster" if poster else "background")
         display_type = {"poster": "Poster", "background": "Background", "backdrop": "Background", "logo": "Logo"}.get(image_type, image_type.replace("_", " ").title())
@@ -1186,9 +1202,10 @@ class Silo(Library):
                 cache.update_overlay_poster(item.ratingKey, f"{table}_overlays", identity, compare)
                 return None
             return poster if previous != identity else None
-        poster = self.find_poster_url(item)
+        # Silo strips the marker that would show whether the current poster has overlays, so never offer that poster.
+        poster = self._original_poster_url(item, providers)
         if not poster:
-            raise Failed("Silo Error: No poster found to restore")
+            raise Failed("Silo Error: No poster without overlays found on Silo or TMDb")
         return poster
 
     def bulk_reload(self, items, force=False):
@@ -1308,8 +1325,10 @@ class Silo(Library):
 
     def get_items_added_since(self, builder_level, cutoff):
         self.require(Capability.SEARCH_ADDED)
-        groups = [{"match": "all", "rules": [{"field": "added_at", "op": "gte", "value": cutoff.isoformat()}]}]
-        cards = self.client.query(self.library_id, {"groups": groups})
+        # Silo has no gte for dates, and searches only shows in a show library unless a type is given.
+        after = (cutoff - timedelta(microseconds=1)).isoformat()
+        groups = [{"match": "all", "rules": [{"field": "added_at", "op": "gt", "value": after}]}]
+        cards = self.client.query(self.library_id, {"groups": groups, "media_scope": _media_type(self, builder_level)})
         return [SiloItem(card, self) for card in cards]
 
     def cached_item_subitems(self, item, method_name):
@@ -1778,7 +1797,8 @@ class Silo(Library):
             if data not in ("movie", "show", "item", "season", "episode") or data in ("season", "episode") and not self.is_show:
                 raise BuilderValidationError(f"Silo Error: Local builder library_all level {data} is not supported for this library")
             if target_keys is not None:
-                items = self.get_all(builder_level=data if data in ("season", "episode") else None, target_keys=target_keys)
+                # Target keys can mix shows, seasons and episodes, and get_all() fetches them regardless of level.
+                items = [item for item in self.get_all(target_keys=target_keys) if data == "item" or item.type == data]
             else:
                 items = self.get_all(builder_level=data) if data in ("season", "episode") else self.get_all()
         elif method == "library_pilots":

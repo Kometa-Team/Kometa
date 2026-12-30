@@ -435,6 +435,38 @@ The available attributes for each library are as follows:
                   - file: config/Overlays.yml
         ```
 
+??? blank "`replace_overlaid_posters` - Used to replace posters that already have overlays.<a class="headerlink" href="#replace-overlaid-posters" title="Permanent link">¶</a>"
+
+    <div id="replace-overlaid-posters" />Used to choose where Kometa gets a replacement when an item's poster can't be used as the "base" image because it already has Kometa's overlays on it.
+
+    Without this setting, Kometa logs `This item's poster already has an Overlay` and skips the item. With it, Kometa applies overlays to the item's saved Original Poster if there is one, and never replaces that file. Otherwise, it downloads a poster from the source you choose, saves it as the Original Poster, and applies overlays to it. If the replacement also has overlays, or there isn't one, the item is still skipped with an error.
+
+    `server` uses the first suitable poster offered by the library's own media server. `plex` is an alias of `server`. `tmdb` uses the TMDb poster.
+
+    Unlike [`reset_overlays`](#reset-overlays), this only affects items with this problem, so you can leave it on.
+
+    ???+ note "No effect on Silo"
+
+        Silo removes the marker that tells Kometa a poster has overlays, so Kometa can't detect the problem there. Use [`reset_overlays`](#reset-overlays) for one run instead.
+
+    <hr style="margin: 0px;">
+
+    **Attribute:** `replace_overlaid_posters`
+
+    **Accepted Values:** `server`, `plex`, or `tmdb`, or a list of them to try in order.
+
+    **Default Value:** `None`
+
+    ???+ example "Example"
+
+        ```yaml
+            libraries:
+              TV Shows:
+                replace_overlaid_posters: tmdb
+                overlay_files:
+                  - file: config/Overlays.yml
+        ```
+
 ??? blank "`reset_overlays` - Used to reset overlays.<a class="headerlink" href="#reset-overlays" title="Permanent link">¶</a>"
 
     <div id="reset-overlays" />Used to reset the base image used for overlays from this library only.
@@ -443,18 +475,21 @@ The available attributes for each library are as follows:
 
     The result of setting `reset_overlays` is that your media library will have Overlays applied based upon the new images taken from the source specified.
 
+    `server` uses the first poster offered by the library's own media server, whether that is Plex, Jellyfin, Emby, or Silo. `plex` is an alias of `server` and does the same thing on every server.
+
+    Only items that already have overlays are reset. An item getting overlays for the first time uses its current poster.
+
     ???+ warning "Proceed with Caution"
 
         This will reset all posters to the desired source on each run and will reapply all overlays on each run, which will result in [image bloat](../kometa/scripts/imagemaid.md).
 
-        Additionally, any image obtained from this setting will take priority over any image you set using an Asset Directory. If you use Asset Directories,
-        you shouldn't really be using this setting as the Asset Directory should be the single source of truth for what the "base" image is.
+        Items with a poster in an [Asset Directory](../kometa/guides/assets.md) are not reset. The asset is always used as the "base" image.
 
     <hr style="margin: 0px;">
 
     **Attribute:** `reset_overlays`
 
-    **Accepted Values:** `plex` or `tmdb`.
+    **Accepted Values:** `server`, `plex`, or `tmdb`, or a list of them to try in order.
 
     **Default Value:** `None`
 

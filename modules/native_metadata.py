@@ -338,6 +338,17 @@ class NativeItemMetadata:
     def editOriginalTitle(self, value):
         return apply_edit(self.library, self, {"originalTitle": value})
 
+    @property
+    def parentRatingKey(self):
+        """The show of a season or the season of an episode, when the server reports it."""
+        if self.type == "season":
+            return self.data.get("series_id") or self.data.get("SeriesId")
+        return self.data.get("SeasonId") if self.type == "episode" else None
+
+    @property
+    def grandparentRatingKey(self):
+        return (self.data.get("series_id") or self.data.get("SeriesId")) if self.type == "episode" else None
+
     def show(self):
         identity = self.data.get("series_id") or self.data.get("SeriesId")
         if not identity:

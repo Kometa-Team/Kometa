@@ -1,5 +1,7 @@
+import filecmp
 import os
 import re
+import shutil
 from datetime import datetime
 
 from num2words import num2words
@@ -9,7 +11,7 @@ from plexapi.video import Episode, Season
 
 from modules import overlay, plex, timings, util
 from modules.builder import CollectionBuilder, prefetch_gather_ids
-from modules.util import Failed, FilterFailed, NoItemsFound, NotScheduled, OverlayError
+from modules.util import Failed, FilterFailed, NoItemsFound, NotScheduled, OverlayError, PosterHasOverlay
 
 logger = util.logger
 
@@ -195,6 +197,72 @@ class Overlays:
                 extensions_by_ratingkey.setdefault(stem, set()).add(ext)
         return extensions_by_ratingkey
 
+    def _back_up_asset(self, item, location):
+        """Keep a copy of an asset poster as the item's original-poster backup.
+
+        On a server without labels the backup is the only thing that marks an item as having overlays.
+        """
+        key = str(item.ratingKey)
+        # The backup scan only recognizes these three extensions; Pillow reads the image by content.
+        ext = os.path.splitext(location)[1].lower()
+        ext = ext if ext in (".png", ".webp") else ".jpg"
+        target = os.path.join(self.library.overlay_backup, f"{key}{ext}")
+        existing = self._overlay_backup_extensions.get(key, set())
+        try:
+            if ext not in existing or not filecmp.cmp(location, target, shallow=False):
+                temporary = f"{target}.refresh"
+                shutil.copyfile(location, temporary)
+                os.replace(temporary, target)
+            for old_ext in existing - {ext}:
+                os.remove(os.path.join(self.library.overlay_backup, f"{key}{old_ext}"))
+        except OSError as e:
+            raise Failed(f"  Overlay Error: Could not back up the asset poster: {e}") from e
+        self._overlay_backup_extensions[key] = {ext}
+
+    @staticmethod
+    def _clean_backup(path):
+        """Return the backup saved at ``path`` (without its extension), or None if there isn't one or it has overlays itself."""
+        for ext in (".png", ".jpg", ".webp"):
+            backup = f"{path}{ext}"
+            if os.path.isfile(backup):
+                try:
+                    with Image.open(backup) as image:
+                        overlaid = image.getexif().get(0x04BC) == "overlay"
+                except OSError as e:
+                    # It may still be the only copy of the original, so never replace it.
+                    raise Failed(f"Could not read the original-poster backup '{backup}': {e}") from e
+                if not overlaid:
+                    return backup
+        return None
+
+    def _save_original(self, item, url):
+        """Download an item's clean poster as its backup.
+
+        If the poster already has overlays and ``replace_overlaid_posters`` is set, use the item's existing backup.
+        Only an item without one gets a replacement from those sources, tried in order.
+        """
+        path = os.path.join(self.library.overlay_backup, f"{item.ratingKey}")
+        try:
+            return self.library.check_image_for_overlay(url, path)
+        except PosterHasOverlay:
+            sources = getattr(self.library, "replace_overlaid_posters", None)
+            if not sources:
+                raise
+        existing = self._clean_backup(path)
+        if existing:
+            logger.info("  Poster already had an Overlay; using the existing original-poster backup")
+            return existing
+        for source in sources:
+            name = "TMDb" if source == "tmdb" else getattr(getattr(self.library, "server", None), "type_label", "Plex")
+            try:
+                original = self.library.check_image_for_overlay(self.library.item_posters(item, providers=[source]), path)
+            except Failed as e:
+                logger.debug(f"  No replacement poster from {name}: {e}")
+                continue
+            logger.info(f"  Poster already had an Overlay; replaced with a poster from {name}")
+            return original
+        raise PosterHasOverlay("This item's poster already has an Overlay, and 'replace_overlaid_posters' found no poster without one. Choose a poster without overlays for it.")
+
     def _prefetch_mdblist(self, key_to_overlays, properties):
         items = []
         for item, over_names in key_to_overlays.values():
@@ -378,8 +446,11 @@ class Overlays:
                     if poster:
                         if image_compare and str(poster.compare) != str(image_compare):
                             changed_image = True
-                        for ext in self._overlay_backup_extensions.pop(str(item.ratingKey), set()):
-                            os.remove(os.path.join(self.library.overlay_backup, f"{item.ratingKey}{ext}"))
+                        if uses_labels:
+                            for ext in self._overlay_backup_extensions.pop(str(item.ratingKey), set()):
+                                os.remove(os.path.join(self.library.overlay_backup, f"{item.ratingKey}{ext}"))
+                        else:
+                            self._back_up_asset(item, poster.location)
                     elif has_overlay:
                         existing_exts = self._overlay_backup_extensions.get(str(item.ratingKey), set())
                         if ".png" in existing_exts:
@@ -424,7 +495,7 @@ class Overlays:
                     if new_backup:
                         try:
                             with timings.track("overlay_fetch", library=self.library.name):
-                                has_original = self.library.check_image_for_overlay(new_backup, os.path.join(self.library.overlay_backup, f"{item.ratingKey}"))
+                                has_original = self._save_original(item, new_backup)
                         except Failed as e:
                             raise Failed(f"  Overlay Error: {e}")
                     poster_compare = None
@@ -630,6 +701,7 @@ class Overlays:
         logger.debug(f"Remove Overlays: {self.library.remove_overlays}")
         logger.debug(f"Reapply Overlays: {self.library.reapply_overlays}")
         logger.debug(f"Reset Overlays: {self.library.reset_overlays}")
+        logger.debug(f"Replace Overlaid Posters: {getattr(self.library, 'replace_overlaid_posters', None)}")
         logger.debug("")
         logger.separator("Number of Items Per Overlay", space=False, border=False)
         logger.info("")
@@ -710,6 +782,9 @@ class Overlays:
             items = [item for item in self.library.get_all(builder_level=libtype) if any(str(tag.tag).casefold() == str(label).casefold() for tag in self.library.item_labels(item)) or str(item.ratingKey) in backups]
         else:
             items = self.library.search(label=label, libtype=libtype)
+        # get_all() returns the whole library, so without this a scoped run would strip overlays from every item outside its scope.
+        if getattr(self.library, "has_schedule_scope", False) is True:
+            items = [item for item in items if self.library.is_scheduled_item(item)]
         if ignore:
             items = [item for item in items if item.ratingKey not in ignore]
         return [item for item in items if item.ratingKey in target_keys] if target_keys else items

@@ -1476,7 +1476,11 @@ def test_get_all_loads_provider_ids_and_keeps_string_rating_keys():
     cutoff = datetime(2026, 10, 1, tzinfo=timezone.utc)
     found = added.get_items_added_since(None, cutoff)
     assert found[0].ratingKey == "movie:new"
-    assert added.client.session.calls[0]["json"]["groups"][0]["rules"][0]["value"] == cutoff.isoformat()
+    added.client.session.responses[:] = [FakeResponse({"items": [{"content_id": "episode:new", "type": "episode", "series_id": "series:old"}], "page": {}})]
+    assert added.get_items_added_since("episode", cutoff)[0].grandparentRatingKey == "series:old"
+    # A live Silo server rejects gte for dates, and returns shows unless the type is given.
+    assert [call["json"]["type"] for call in added.client.session.calls] == ["movie", "episode"]
+    assert added.client.session.calls[0]["json"]["groups"][0]["rules"][0] == {"field": "added_at", "op": "gt", "value": "2026-09-30T23:59:59.999999+00:00"}
 
 
 def test_collection_skips_unsupported_artwork_before_publishing(tmp_path, monkeypatch):
@@ -1580,8 +1584,11 @@ def test_silo_poster_selection_preserves_existing_backup():
     library = _library(SiloClient(_server(), session=FakeSession([])))
     item = SiloItem({"content_id": "movie-tmdb-152", "title": "Example", "poster_url": "https://example.com/poster.jpg"}, library)
     assert item.posterUrl == item.thumb == "https://example.com/poster.jpg"
-    assert library.item_posters(item) == item.posterUrl
     assert library.item_posters(item, providers=[]) is None
+    # The current poster may have overlays, so it's never offered as an original.
+    library.get_server_image = lambda _: None
+    with pytest.raises(Failed, match="No poster without overlays"):
+        library.item_posters(item)
 
 
 @pytest.mark.parametrize("missing_rating", [False, True])

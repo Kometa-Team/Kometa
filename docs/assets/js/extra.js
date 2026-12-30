@@ -216,7 +216,7 @@ document$.subscribe(function() {
   kometaCodeObservers.forEach(function(observer) { observer.disconnect(); });
   kometaCodeObservers = [];
 
-  document.querySelectorAll('.md-typeset pre > code').forEach(function(code) {
+  document.querySelectorAll('.md-typeset pre:not(.mermaid) > code').forEach(function(code) {
     const pre = code.parentElement;
     let panel = pre.closest('.highlight');
     if (!panel) {
