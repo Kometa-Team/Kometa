@@ -1,0 +1,65 @@
+name: Develop Summary
+
+on:
+  workflow_dispatch:
+  # GitHub runs schedules from the default branch only, so this starts once the file is on master.
+  schedule:
+    - cron: "0 20 * * *"
+      timezone: "Europe/London"
+
+concurrency:
+  group: develop-summary
+  cancel-in-progress: false
+
+jobs:
+  develop-summary:
+    if: github.repository == 'Kometa-Team/Kometa'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+
+      - name: Create App Token
+        # The app token can point the marker ref at commits that change workflow files.
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app-token
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_TOKEN }}
+
+      - name: Check Out Repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Post Develop Summary
+        env:
+          DEVELOP_WEBHOOK: ${{ secrets.DEVELOP_WEBHOOK }}
+          DEVELOP_ROLE: ${{ vars.DEVELOP_ROLE }}
+          NAME: ${{ vars.NAME }}
+          REPO_NAME: ${{ vars.REPO_NAME }}
+          BOT_NAME: ${{ vars.BOT_NAME }}
+          BOT_IMAGE: ${{ vars.BOT_IMAGE }}
+          RELEASE_IMAGE: ${{ vars.RELEASE_IMAGE }}
+          COLOR_SUCCESS: ${{ vars.COLOR_SUCCESS }}
+        run: python .github/scripts/develop_summary.py
+
+      - name: Discord Failure Notification
+        uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
+        if: failure()
+        with:
+          webhook_id_token: ${{ secrets.BUILD_WEBHOOK }}
+          message: ${{ vars.BUILD_FAILURE_ROLE }}
+          title: "${{ vars.NAME }} develop summary: ${{ vars.TEXT_FAILURE }}"
+          url: https://github.com/Kometa-Team/${{ vars.REPO_NAME }}/actions/runs/${{ github.run_id }}
+          color: ${{ vars.COLOR_FAILURE }}
+          username: ${{ vars.BOT_NAME }}
+          avatar_url: ${{ vars.BOT_IMAGE }}
+          author: ${{ vars.GIT_NAME }}
+          author_icon_url: ${{ vars.GIT_IMAGE }}
