@@ -20,6 +20,7 @@ venv
 .gitignore
 .readthedocs.yml
 CHANGELOG.md
+changelog.d
 Dockerfile
 docker-bake.hcl
 LICENSE

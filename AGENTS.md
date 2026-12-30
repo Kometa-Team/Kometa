@@ -68,6 +68,7 @@ The `dev` dependency group in `pyproject.toml` (locked in `uv.lock`, install wit
 ├── VERSION                   # SemVer string (e.g., "2.4.0-build1") — drives nightly build numbering
 ├── PART                      # Build-part counter used by CI
 ├── CHANGELOG.md              # Release notes in keepachangelog format
+├── changelog.d/              # Per-PR changelog fragments folded into CHANGELOG.md on nightly merge
 ├── requirements.txt          # Runtime dependencies (pinned)
 ├── pyproject.toml            # Project metadata, dependency groups (runtime, dev, docs) and tool configuration
 ├── uv.lock                   # Locked dependency versions; requirements.txt and docs/requirements.txt are exported from it
@@ -254,7 +255,7 @@ python -m zensical build --clean
 See `.github/CONTRIBUTING.md` for the full guide. Key points for agents:
 
 1. All PRs target `nightly`.
-2. Update `CHANGELOG.md` under `## [Unreleased]` and docs where needed.
+2. Add a changelog fragment under `changelog.d/<slug>.md` (validated with `python scripts/changelog.py validate`) and update docs where needed.
 3. Add tests in `tests/` where feasible.
 4. Run `prek run --all-files --show-diff-on-failure` locally before committing.
 5. Keep PRs focused — one logical change per PR.

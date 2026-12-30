@@ -9,7 +9,7 @@
     - ✅ Test your changes locally to prove they work prior to submitting PRs.
     - 👷‍♀️ Create small PRs. In most cases this will be possible.
     - 📝 Use descriptive commit messages.
-    - 📗 Update the CHANGELOG.md and Documentation where necessary.
+    - 📗 Add a changelog fragment under changelog.d/<slug>.md and update Documentation where necessary.
 -->
 
 ## What type of PR is this?
@@ -66,11 +66,12 @@ _Please replace this line with a meaningful description of your PR. What does it
 - [ ] No
 - [ ] Not Applicable
 
-## Have you updated the CHANGELOG.md?
+## Have you added a changelog fragment under `changelog.d/`?
 
 <!--
-    Any PR that goes beyond a minor tweak (i.e. replacing a value, fixing a typo) should have a CHANGELOG.md entry.
-    We may ask you to update the CHANGELOG.md if you haven't done so.
+    Any PR that goes beyond a minor tweak (i.e. replacing a value, fixing a typo) should have a fragment under
+    changelog.d/<slug>.md (see changelog.d/README.md), or edit CHANGELOG.md directly when changing or removing an
+    existing unreleased entry. We may ask you to add one if you haven't done so.
     Type X in the brackets of any relevant option, for example:
     - [X] Yes
 -->

@@ -31,7 +31,13 @@ jobs:
           ref: nightly
           fetch-depth: 0
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
       - name: Create Release Commit and Synchronize Branches
+        id: release
         run: |
             value=$(cat VERSION)
             version="${value%-build*}"
@@ -49,10 +55,11 @@ jobs:
             echo "NEW_VERSION='${NEW_VERSION}'"
             echo "new_ver=$NEW_VERSION" >> $GITHUB_OUTPUT
             echo "$NEW_VERSION" > "VERSION"
+            python scripts/changelog.py release "${NEW_VERSION}"
           
             git config --local user.email "action@github.com"
             git config --local user.name "GitHub Action"
-            git add VERSION
+            git add -A VERSION CHANGELOG.md changelog.d
             git commit -m "${{ vars.NAME }} Release ${NEW_VERSION}"
             git push origin nightly
             git push origin refs/heads/nightly:refs/heads/develop
