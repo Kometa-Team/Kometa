@@ -80,9 +80,13 @@ class Radarr:
         logger.trace(f"Search: {search}")
         logger.trace("")
 
+        # Items in the cache are skipped below, so the library is only needed if at least one is not in there.
+        all_cached = tmdb_ids and self.cache and not ignore_cache
+        all_cached = all_cached and all(self.cache.query_radarr_adds(item[0] if isinstance(item, tuple) else item, self.library.original_mapping_name) for item in tmdb_ids)
+
         arr_paths = {}
         arr_ids = {}
-        for movie in self.api.all_movies():
+        for movie in [] if all_cached else self.api.all_movies():
             if movie.path:
                 arr_paths[movie.path[:-1].lower() if movie.path.endswith(("/", "\\")) else movie.path.lower()] = movie.tmdbId
             arr_ids[movie.tmdbId] = movie

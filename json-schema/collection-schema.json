@@ -1111,6 +1111,13 @@
                         { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
                     ]
                 },
+                "track_file": {
+                    "description": "Local path(s) to a CSV, M3U, or M3U8 track list for Music collections and music_playlists.",
+                    "oneOf": [
+                        { "type": "string", "minLength": 1 },
+                        { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+                    ]
+                },
                 "text": {
                     "description": "Inline IDs using the same one-entry-per-line syntax as text_file.",
                     "oneOf": [
@@ -1324,6 +1331,7 @@
                 "seerr_add_existing": { "type": "boolean", "description": "Submit movies or shows already in the Plex library to Seerr." },
                 "seerr_instance": { "type": "string", "enum": ["standard", "4k", "both"], "description": "Seerr request tier(s) to use; both submits a separate request to each tier." },
                 "seerr_overrides": { "$ref": "#/definitions/seerr-overrides", "description": "Optional per-tier Seerr server, quality profile, and root folder overrides." },
+                "lidarr_add_missing": { "type": "boolean", "description": "Add missing albums from album-level Music collections to Lidarr." },
 
                 "filters": {
                     "description": "Filters applied to items found by builders.",

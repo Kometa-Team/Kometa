@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from lxml import html
 
 import modules.builder
 import modules.mojo as mojo
@@ -154,3 +155,31 @@ def test_out_of_range_offset_is_an_error(chart_url, range_type):
 def test_out_of_range_year_offset_is_an_error(chart_url):
     with pytest.raises(util.BuilderValidationError, match="year attribute invalid"):
         chart_url("quarterly", "q1", "current-9999999999999")
+
+
+def test_imdb_id_comes_from_the_release_title_tab():
+    page = '<a href="/title/tt0000001/">Related</a><a class="mojo-navigation-tab mojo-navigation-tab-active" href="/title/tt13433802/?ref_=bo_rl_tab">Title</a>'
+    client = mojo.BoxOfficeMojo.__new__(mojo.BoxOfficeMojo)
+    client._request = MagicMock(return_value=html.fromstring(page))
+    assert client._imdb("/release/rl1/") == "tt13433802"
+
+
+def test_cached_imdb_id_is_reused_after_expiry(monkeypatch):
+    monkeypatch.setattr(mojo, "logger", MagicMock())
+    client = mojo.BoxOfficeMojo.__new__(mojo.BoxOfficeMojo)
+    client.cache = MagicMock(query_mojo_map=MagicMock(return_value=("tt13433802", True)))
+    client._parse_list = MagicMock(return_value=["/release/rl1/"])
+    client._imdb = MagicMock()
+    assert client.get_imdb_ids("mojo_world", {"year": 2024, "limit": 1}) == [("tt13433802", "imdb")]
+    client._imdb.assert_not_called()
+
+
+def test_refused_request_stops_the_lookups(monkeypatch):
+    monkeypatch.setattr(mojo, "logger", MagicMock())
+    client = mojo.BoxOfficeMojo.__new__(mojo.BoxOfficeMojo)
+    client.cache = None
+    client.requests = MagicMock(get=MagicMock(return_value=SimpleNamespace(status_code=503, content=b"")))
+    client._parse_list = MagicMock(return_value=["/release/rl1/", "/release/rl2/"])
+    with pytest.raises(util.ServiceError, match="503"):
+        client.get_imdb_ids("mojo_world", {"year": 2024, "limit": 2})
+    client.requests.get.assert_called_once()

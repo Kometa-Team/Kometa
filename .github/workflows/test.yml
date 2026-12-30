@@ -55,7 +55,6 @@ jobs:
 
       - name: bandit
         run: bandit -r modules/ -c pyproject.toml
-        continue-on-error: true
 
   # ── 2. Full Test Suite ──────────────────────────────────────────────────────
   # Matrix: ubuntu + windows on the minimum Python (3.12) and the Docker image's (3.13).

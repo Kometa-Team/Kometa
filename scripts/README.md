@@ -151,3 +151,20 @@ Runs fixture-driven offline parser and isolation checks, prepares private live c
 Explicit `operations` and `operations-selected` cases export local metadata backups. Explicit `overlays` and `overlays-selected` cases change posters in dedicated test libraries and retain original artwork backups. The default collection and playlist sequence is unchanged.
 
 The explicit `shelves` case groups four validation collections on two Silo shelves using direct, template, and automatic category assignments, verifies section ordering, and also builds those collections on Plex and Emby.
+
+## `changelog.py` — changelog fragment validation, folding, and release stamping
+
+Validates per-PR fragments under `changelog.d/<slug>.md`, folds them into `## [Unreleased]` in `CHANGELOG.md`, and stamps dated release headings plus compare links when cutting a release. Uses only the Python 3.12 standard library.
+
+```bash
+# Validate every fragment under changelog.d/ (run by ci.yml on PRs)
+python scripts/changelog.py validate
+
+# Fold fragments into CHANGELOG.md and delete folded files (run by increment-build.yml on nightly)
+python scripts/changelog.py fold
+
+# Stamp a release heading and update compare links (run by release-master.yml)
+python scripts/changelog.py release 2.6.0
+```
+
+`fold` and `release` accept `--dry-run`, `--changelog`, and `--fragments-dir`; `release` also accepts `--date YYYY-MM-DD`. See [`changelog.d/README.md`](../changelog.d/README.md) for the fragment format rules.

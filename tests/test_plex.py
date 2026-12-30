@@ -11,9 +11,10 @@ import os
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import MagicMock
+from xml.etree.ElementTree import Element, SubElement
 
 import pytest
-from plexapi.audio import Album, Artist
+from plexapi.audio import Album, Artist, Track
 from plexapi.exceptions import BadRequest, NotFound
 from plexapi.video import Episode, Movie, Season, Show
 from requests.exceptions import ConnectionError, ConnectTimeout, ReadTimeout
@@ -23,7 +24,7 @@ import modules.builder  # noqa: F401 — pre-import to break circular deps
 from modules.plex import MusicMatcher, Plex, TracedPlexServer
 from modules.util import Failed
 from tests.conftest import FakeLogger
-from tests.factories import make_plex, make_plex_item
+from tests.factories import FakePlexMetadata, make_plex, make_plex_item
 
 # ═══════════════════════════════════════════════════════════════════════
 # Helpers
@@ -2362,6 +2363,185 @@ def test_collection_assets_are_separate_from_item_assets(tmp_path, asset_folders
     assert plex.find_item_assets(collection)[0].location == item_poster.location
 
 
+def make_asset_library(root, **attrs):
+    options = {"asset_folders": True, "asset_depth": 0, "create_asset_folders": False, "dimensional_asset_rename": False, "show_missing_assets": False, "show_missing_season_assets": False, "show_missing_episode_assets": False}
+    return make_plex(asset_directory=[str(root)], query=lambda method: method(), upload_images=MagicMock(), item_has_overlay=lambda item: False, **{**options, **attrs})
+
+
+def make_asset_show(name="Example"):
+    show = MagicMock(spec=Show, title=name, locations=[f"/media/{name}"])
+    seasons = [MagicMock(spec=Season, title=f"Season {n}", seasonNumber=n, parentTitle=name) for n in (1, 2)]
+    for season in seasons:
+        season.episodes.return_value = [MagicMock(spec=Episode, title=f"s{season.seasonNumber:02}e{n:02}", seasonEpisode=f"s{season.seasonNumber:02}e{n:02}", grandparentTitle=name) for n in (1, 2)]
+        for child in [season, *season.episodes.return_value]:
+            child.show.return_value = show
+    show.seasons.return_value = seasons
+    return show
+
+
+def uploaded_assets(library):
+    return {(call.args[0].title, kind): os.path.basename(image.location) for call in library.upload_images.call_args_list for kind, image in call.kwargs.items() if image}
+
+
+@pytest.mark.parametrize("name", ["Example", "Example [tmdb-1]"])
+@pytest.mark.parametrize("asset_folders", [True, False])
+def test_asset_lookup_lists_the_folder_once(tmp_path, folder_listings, asset_folders, name):
+    folder = tmp_path / name if asset_folders else tmp_path
+    folder.mkdir(exist_ok=True)
+    prefix = "" if asset_folders else f"{name}_"
+    for file_name in ["poster.jpg" if asset_folders else f"{name}.jpg", f"{prefix}background.jpg", f"{prefix}logo.png"]:
+        (folder / file_name).write_bytes(b"image")
+    movie = MagicMock(spec=Movie, title=name, locations=[f"/media/{name}/movie.mkv"])
+    poster, background, logo, square_art, _, _ = make_asset_library(tmp_path, asset_folders=asset_folders).find_item_assets(movie)
+    assert (bool(poster), bool(background), bool(logo), bool(square_art)) == (True, True, True, False)
+    assert folder_listings == [str(folder)]
+
+
+@pytest.mark.parametrize("asset_folders,show_poster", [(True, True), (False, True), (False, False)])
+def test_seasons_and_episodes_share_one_asset_folder_listing(tmp_path, folder_listings, asset_folders, show_poster):
+    folder = tmp_path / "Example" if asset_folders else tmp_path
+    folder.mkdir(exist_ok=True)
+    prefix = "" if asset_folders else "Example_"
+    children = {f"{prefix}Season01.jpg", f"{prefix}Season02.jpg", f"{prefix}S01E02.jpg", f"{prefix}S02E01.png"}
+    for file_name in children | ({"poster.jpg" if asset_folders else "Example.jpg"} if show_poster else set()):
+        (folder / file_name).write_bytes(b"image")
+    library = make_asset_library(tmp_path, asset_folders=asset_folders)
+    library.find_and_upload_assets(make_asset_show(), [])
+    assert {file_name for (title, _), file_name in uploaded_assets(library).items() if title != "Example"} == children
+    # Once for the show and once for all of its seasons and episodes.
+    assert folder_listings == [str(folder)] * 2
+
+
+def test_albums_share_one_asset_folder_listing(tmp_path, folder_listings):
+    folder = tmp_path / "Artist"
+    folder.mkdir()
+    artist = MagicMock(spec=Artist, title="Artist", locations=["/media/Artist"])
+    artist.albums.return_value = [MagicMock(spec=Album, title=title, parentTitle="Artist") for title in ("First", "Second", "Third")]
+    for name in ("First.jpg", "Third-1.jpg"):
+        (folder / name).write_bytes(b"image")
+    library = make_asset_library(tmp_path)
+    library.find_and_upload_assets(artist, [])
+    assert uploaded_assets(library) == {("First", "poster"): "First.jpg", ("Third", "poster"): "Third-1.jpg"}
+    assert folder_listings == [str(folder)] * 2
+
+
+@pytest.mark.parametrize(
+    "file_name,files,expected",
+    [
+        ("poster", ["poster-1.jpg", "poster.png", "posterx.jpg"], "poster.png"),
+        ("poster", ["poster.txt", "poster-2.jpg"], "poster-2.jpg"),
+        ("poster", ["posterx.jpg", "poster-x.jpg", "poster-1-2.jpg", ".poster.jpg", "poster.gif"], None),
+        ("poster", ["poster.TBN"], "poster.TBN"),
+        ("Album [x]", ["Album x.jpg", "Album [x]-1.jpg"], "Album [x]-1.jpg"),
+        (".5 Album", [".5 Album.jpg", "5 Album.jpg"], ".5 Album.jpg"),
+        pytest.param("poster", ["Poster.jpg"], None, marks=pytest.mark.skipif(os.path.normcase("A") == "a", reason="file names ignore case")),
+        pytest.param("Al*m?", ["Album1.jpg", "Al*m?.jpg"], "Al*m?.jpg", marks=pytest.mark.skipif(os.name == "nt", reason="not allowed in Windows file names")),
+    ],
+)
+def test_asset_file_names(tmp_path, file_name, files, expected):
+    for name in files:
+        (tmp_path / name).write_bytes(b"image")
+    item = "Example" if file_name == "poster" else MagicMock(spec=Album, title=file_name, parentTitle="Artist")
+    poster = make_asset_library(tmp_path).find_item_assets(item, item_asset_directory=str(tmp_path), folder_name="Example")[0]
+    assert (os.path.basename(poster.location) if poster else None) == expected
+
+
+def test_unusable_entries_are_not_assets(tmp_path):
+    (tmp_path / "poster.jpg").mkdir()
+    if os.name != "nt":  # creating links needs extra rights on Windows
+        (tmp_path / "background.jpg").symlink_to(tmp_path / "gone.jpg")
+    (tmp_path / "background-1.jpg").write_bytes(b"image")
+    library = make_asset_library(tmp_path)
+    poster, background, *_ = library.find_item_assets("Example", item_asset_directory=str(tmp_path), folder_name="Example")
+    assert poster is None
+    assert os.path.basename(background.location) == "background-1.jpg"
+    assert library.find_item_assets("Example", item_asset_directory=str(tmp_path / "gone"), folder_name="Example")[:4] == (None, None, None, None)
+
+
+def test_asset_file_deleted_or_replaced_while_its_show_is_processed(tmp_path):
+    folder = tmp_path / "Example"
+    folder.mkdir()
+    for name in ["S01E01.jpg", "S01E02.jpg", "S02E01.jpg", "S02E01-1.jpg", "S02E02.jpg"]:
+        (folder / name).write_bytes(b"image")
+    library = make_asset_library(tmp_path)
+
+    def change_files(item, **kwargs):
+        if item.title == "s01e01":
+            (folder / "S01E02.jpg").unlink()
+            (folder / "S02E01.jpg").unlink()
+            (folder / "S02E02.jpg").write_bytes(b"new image")
+
+    library.upload_images.side_effect = change_files
+    library.find_and_upload_assets(make_asset_show(), [])
+    assert uploaded_assets(library) == {("s01e01", "poster"): "S01E01.jpg", ("s02e01", "poster"): "S02E01-1.jpg", ("s02e02", "poster"): "S02E02.jpg"}
+    assert f":{len(b'new image')}:" in library.upload_images.call_args.kwargs["poster"].compare
+
+
+def test_children_see_files_renamed_for_their_show(tmp_path):
+    from PIL import Image
+
+    folder = tmp_path / "Example"
+    folder.mkdir()
+    Image.new("RGB", (2, 3)).save(folder / "tall.png")
+    Image.new("RGB", (3, 2)).save(folder / "wide.png")
+    (folder / "S01E01.jpg").write_bytes(b"image")
+    library = make_asset_library(tmp_path, dimensional_asset_rename=True)
+    library.find_and_upload_assets(make_asset_show(), [])
+    assert uploaded_assets(library) == {("Example", "poster"): "poster.png", ("Example", "background"): "background.png", ("s01e01", "poster"): "S01E01.jpg"}
+    assert sorted(os.listdir(folder)) == ["S01E01.jpg", "background.png", "poster.png"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="not allowed in Windows file names")
+def test_renaming_by_dimensions_leaves_similar_folders_alone(tmp_path):
+    from PIL import Image
+
+    for folder, name, size in [("Ex*mple", "tall.png", (2, 3)), ("Example", "poster.jpg", (3, 2)), ("Example", "background.jpg", (2, 3))]:
+        (tmp_path / folder).mkdir(exist_ok=True)
+        Image.new("RGB", size).save(tmp_path / folder / name)
+    library = make_asset_library(tmp_path, dimensional_asset_rename=True)
+    poster, background, *_ = library.find_item_assets("Ex*mple", item_asset_directory=str(tmp_path / "Ex*mple"), folder_name="Ex*mple")
+    assert (poster.location, background) == (str(tmp_path / "Ex*mple" / "poster.png"), None)
+    assert sorted(os.listdir(tmp_path / "Example")) == ["background.jpg", "poster.jpg"]
+
+
+def test_folder_is_read_again_after_a_failed_read(tmp_path, monkeypatch):
+    (tmp_path / "cover.jpg").write_bytes(b"image")
+    failures = [OSError(5, "Input/output error")]
+
+    def fail_once(function):
+        def wrapper(*args, **kwargs):
+            if failures:
+                raise failures.pop()
+            return function(*args, **kwargs)
+
+        return wrapper
+
+    for name in ("listdir", "scandir"):
+        monkeypatch.setattr(os, name, fail_once(getattr(os, name)))
+    poster = make_asset_library(tmp_path).find_item_assets("Example", item_asset_directory=str(tmp_path), folder_name="Example")[0]
+    assert not failures
+    assert os.path.basename(poster.location) == "cover.jpg"
+
+
+def test_artwork_saved_into_the_asset_folder_is_found_by_the_next_lookup(tmp_path, monkeypatch):
+    monkeypatch.setattr("modules.library.logger", FakeLogger())
+    folder = tmp_path / "Example"
+    folder.mkdir()
+    show = make_asset_show()
+    season = show.seasons()[0]
+
+    def download(title, url, directory, session=None, image_type="poster", filename=None):
+        path = os.path.join(directory, f"{filename}.jpg")
+        with open(path, "wb") as file:
+            file.write(b"image")
+        return SimpleNamespace(location=path)
+
+    library = make_asset_library(tmp_path, prioritize_assets=False, download_url_assets=True, config=SimpleNamespace(Requests=SimpleNamespace(download_image=download)))
+    library.upload_images = MagicMock(return_value=(True, False, False, False))
+    library.item_images(season, {"url_poster": "https://example.com/poster.jpg"}, {"url_poster": "url_poster"}, asset_location=str(folder), image_name="Season01", folder_name="Example")
+    assert os.path.basename(library.find_item_assets(season, item_asset_directory=str(folder), folder_name="Example")[0].location) == "Season01.jpg"
+
+
 @pytest.mark.parametrize("override", [None, ["collection-art"]])
 def test_collection_file_asset_override_reaches_metadata_scan(monkeypatch, override):
     import modules.library as library_module
@@ -2473,6 +2653,91 @@ def test_music_dash_normalization_still_requires_unique_match():
     assert matcher.match(artist="Sophie Ellis-Bextor", album="Crying at the Discotheque", track="Crying at the Discotheque") == (None, "ambiguous")
 
 
+def test_music_track_original_title_fallback_and_album_artist_precedence():
+    compilation_early = music_item(1, "Song", artist="Various Artists", album="Now 1")
+    compilation_early.originalTitle = "Real Artist"
+    compilation_early.duration = 195000
+    compilation_early.parentYear = 1998
+
+    compilation_late = music_item(2, "Song", artist="Various Artists", album="Now 2")
+    compilation_late.originalTitle = "Real Artist"
+    compilation_late.duration = 240000
+    compilation_late.parentYear = 2005
+
+    album_artist_track = music_item(3, "Shared", artist="Main Artist", album="Shared Album")
+    album_artist_track.duration = 210000
+    compilation_shadow = music_item(4, "Shared", artist="Various Artists", album="Shared Album")
+    compilation_shadow.originalTitle = "Main Artist"
+    compilation_shadow.duration = 210000
+
+    library = SimpleNamespace(is_music=True, get_all=MagicMock(return_value=[compilation_early, compilation_late, album_artist_track, compilation_shadow]))
+
+    # Default MusicMatcher keeps track-artist fallback off for other music builders.
+    default_matcher = MusicMatcher([library], "track")
+    assert default_matcher.match(artist="Real Artist", album="Now 1", track="Song") == (None, "not found")
+    assert default_matcher.match_track_duration("Real Artist", "Song", 240500) == (None, "not found")
+    assert default_matcher.match_earliest_track("Real Artist", "Song") == (None, "not found")
+    assert default_matcher.match_track_artist_title("Real Artist", "Song") == (None, "not found")
+    assert default_matcher.match(artist="Main Artist", album="Shared Album", track="Shared") == (album_artist_track, None)
+
+    matcher = MusicMatcher([library], "track", track_artist_fallback=True)
+
+    assert matcher.match(artist="Real Artist", album="Now 1", track="Song") == (compilation_early, None)
+    assert matcher.match_track_duration("Real Artist", "Song", 240500) == (compilation_late, None)
+    assert matcher.match_earliest_track("Real Artist", "Song") == (compilation_early, None)
+    assert matcher.match_track_artist_title("Real Artist", "Song") == (None, "ambiguous")
+    # Exact album-artist matches keep priority and do not turn ambiguous when a compilation also uses originalTitle.
+    assert matcher.match(artist="Main Artist", album="Shared Album", track="Shared") == (album_artist_track, None)
+    assert matcher.match_track_duration("Main Artist", "Shared", 210000) == (album_artist_track, None)
+    assert matcher.match_track_artist_title("Main Artist", "Shared") == (album_artist_track, None)
+
+
+def test_music_matcher_track_artist_fallback_does_not_reload_partial_plexapi_tracks():
+    server = MagicMock()
+    server.query.side_effect = AssertionError("unexpected Plex reload")
+    initpath = "/library/sections/3/all?type=10"
+
+    normal_el = Element(
+        "Track",
+        ratingKey="101",
+        key="/library/metadata/101",
+        parentRatingKey="201",
+        title="Regular Song",
+        grandparentTitle="Regular Artist",
+        parentTitle="Regular Album",
+        duration="200000",
+    )
+    SubElement(normal_el, "Guid", id="mbid://11111111-1111-1111-1111-111111111111")
+    normal_track = Track(server, normal_el, initpath=initpath)
+
+    compilation_el = Element(
+        "Track",
+        ratingKey="102",
+        key="/library/metadata/102",
+        parentRatingKey="202",
+        title="Comp Song",
+        grandparentTitle="Various Artists",
+        parentTitle="Now 1",
+        originalTitle="Real Artist",
+        duration="215000",
+    )
+    SubElement(compilation_el, "Guid", id="mbid://22222222-2222-2222-2222-222222222222")
+    compilation_track = Track(server, compilation_el, initpath=initpath)
+
+    assert normal_track.isFullObject() is False
+    assert compilation_track.isFullObject() is False
+
+    library = SimpleNamespace(is_music=True, get_all=MagicMock(return_value=[normal_track, compilation_track]))
+    matcher = MusicMatcher([library], "track", track_artist_fallback=True)
+
+    assert server.query.call_count == 0
+    assert matcher.match(artist="Regular Artist", album="Regular Album", track="Regular Song") == (normal_track, None)
+    assert matcher.match(artist="Real Artist", album="Now 1", track="Comp Song") == (compilation_track, None)
+    assert matcher.match_track_duration("Real Artist", "Comp Song", 215500) == (compilation_track, None)
+    assert matcher.match_track_artist_title("Real Artist", "Comp Song") == (compilation_track, None)
+    assert server.query.call_count == 0
+
+
 def _rating(image, value, rating_type):
     return SimpleNamespace(image=image, value=value, type=rating_type)
 
@@ -2552,3 +2817,89 @@ def test_server_source_warns_and_fails_when_plex_image_type_is_unavailable():
     item = SimpleNamespace(title="Unsupported")
     assert plex.image_update(item, None, tmdb=("server", None), image_type="logo") == ("Reset", "Plex", "Failed")
     assert "Logo | Plex Image Type Not Supported" in plex_module.logger.warning_messages
+
+
+class TestParentItems:
+    """Sorting overlays, finding assets and reading ratings share one request per show or artist."""
+
+    @staticmethod
+    def _library(tmp_path, folders=(), **attrs):
+        for folder in folders:
+            (tmp_path / folder).mkdir()
+        return make_plex(is_movie=False, is_show=True, asset_directory=[str(tmp_path)], asset_folders=True, imdb_map={}, asset_depth=0, create_asset_folders=False, dimensional_asset_rename=False, parent_items={}, **attrs)
+
+    def test_each_show_is_requested_once_for_all_its_seasons_and_episodes(self, tmp_path):
+        imdb = MagicMock(get_rating=lambda imdb_id: {"tt1": 8.0, "tt2": 5.0}[imdb_id], get_episode_rating=lambda imdb_id, season, episode, show_ids=None: {"tt1": 8.0, "tt2": 5.0}[imdb_id] + episode / 10)
+        config = SimpleNamespace(Cache=None, MDBList=MagicMock(limit=False), IMDb=imdb)
+        plex = self._library(tmp_path, ["Example (1990)", "Example (2020)"], config=config)
+        plex.get_ids = lambda show: (None, None, f"tt{show.ratingKey}")
+        # Equal titles: only the rating key tells these two shows apart.
+        server = FakePlexMetadata(
+            {
+                1: {"title": "Example", "titleSort": "Example 2", "locations": ["/tv/Example (2020)"]},
+                2: {"title": "Example", "titleSort": "Example 1", "locations": ["/tv/Example (1990)"]},
+            }
+        )
+        items = [server.item(Episode, key * 100 + number, key, parentIndex="1", index=str(number), grandparentTitle="Example") for number in (1, 2, 3) for key in (1, 2)]
+        items += [server.item(Season, key * 10, key, index="1", parentTitle="Example") for key in (1, 2)]
+
+        titles = [plex.get_item_display_title(item, sort=True) for item in items]
+        folders = [plex.find_item_assets(item)[5] for item in items]
+        plex.prefetch_mdblist(items)
+        plex.prefetch_imdb(items, ratings=True)
+        ratings = [plex.fetch_overlay_value(item, "imdb_rating") for item in items]
+
+        assert titles == ["Example 2 S01E01", "Example 1 S01E01", "Example 2 S01E02", "Example 1 S01E02", "Example 2 S01E03", "Example 1 S01E03", "Example 2 Season 1", "Example 1 Season 1"]
+        assert folders == ["Example (2020)", "Example (1990)"] * 4
+        assert ratings == [8.1, 5.1, 8.2, 5.2, 8.3, 5.3, 8.0, 5.0]
+        assert server.requests == [1, 2]
+
+    def test_outside_an_overlay_run_every_item_requests_its_parent(self, tmp_path):
+        plex = self._library(tmp_path, ["Old", "New"])
+        plex.parent_items = None
+        server = FakePlexMetadata({1: {"title": "Example", "locations": ["/tv/Old"]}})
+        season = server.item(Season, 10, 1, index="1")
+
+        assert plex.find_item_assets(season)[5] == "Old"
+        server.parents[1]["locations"] = ["/tv/New"]
+        assert plex.find_item_assets(season)[5] == "New"
+        assert server.requests == [1, 1]
+
+    def test_each_artist_is_requested_once_for_all_its_albums(self, tmp_path):
+        plex = self._library(tmp_path, ["The Band"])
+        server = FakePlexMetadata({1: {"type": "artist", "title": "The Band", "titleSort": "Band", "locations": ["/music/The Band"]}})
+        albums = [server.item(Album, 10 + number, 1, title=f"Album {number}") for number in (1, 2, 3)]
+
+        assert [plex.get_item_display_title(album, sort=True) for album in albums] == ["Band Album Album 1", "Band Album Album 2", "Band Album Album 3"]
+        assert {plex.find_item_assets(album)[5] for album in albums} == {"The Band"}
+        assert server.requests == [1]
+
+    def test_items_without_a_parent_rating_key_request_their_own_parent(self, tmp_path):
+        plex = self._library(tmp_path)
+        server = FakePlexMetadata({1: {"title": "First"}, 2: {"title": "Second"}})
+        episodes = [server.item(Episode, key * 10, key, parentIndex="1", index="1", grandparentRatingKey=None) for key in (1, 2)]
+        for episode in episodes:
+            # PlexAPI reloads such an item as soon as the missing key is read. The server does not know these episodes, so that would fail.
+            episode._autoReload = True
+
+        assert [plex.get_item_display_title(episode, sort=True) for episode in episodes] == ["First S01E01", "Second S01E01"]
+        assert server.requests == [1, 2]
+
+    def test_failed_parent_request_is_raised_and_tried_again(self, tmp_path):
+        plex = self._library(tmp_path)
+        server = FakePlexMetadata({})
+        episode = server.item(Episode, 10, 1, parentIndex="1", index="1")
+
+        with pytest.raises(NotFound):
+            plex.find_item_assets(episode)
+        server.parents[1] = {"title": "Example"}
+
+        assert plex.get_item_display_title(episode, sort=True) == "Example S01E01"
+        assert server.requests == [1, 1]
+
+    def test_every_episode_of_a_show_without_locations_fails(self, tmp_path):
+        plex = self._library(tmp_path)
+        server = FakePlexMetadata({1: {"title": "Example"}})
+        for number in (1, 2):
+            with pytest.raises(Failed, match=f"No video filepath found for Episode {number}"):
+                plex.find_item_assets(server.item(Episode, number + 10, 1, title=f"Episode {number}", parentIndex="1", index=str(number)))

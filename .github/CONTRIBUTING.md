@@ -59,7 +59,7 @@ black .
 isort .
 flake8 .
 python scripts/pyright_baseline.py --check
-bandit -r modules/
+bandit -r modules/ -c pyproject.toml
 ```
 
 ## Testing
@@ -78,7 +78,7 @@ Tests live in `tests/`, grouped by the module or behaviour they cover; [`tests/R
 
 ## Changelog
 
-Any PR beyond a minor tweak (typo fix, value replacement) must include a `CHANGELOG.md` entry under `## [Unreleased]`.
+Any PR beyond a minor tweak (typo fix, value replacement) must include a changelog fragment under `changelog.d/<slug>.md` (folded into `## [Unreleased]` in `CHANGELOG.md` automatically on `nightly`; see [`changelog.d/README.md`](../changelog.d/README.md) for format and local validation). Edit `CHANGELOG.md` directly when changing or removing an existing unreleased entry.
 
 Use the appropriate section - standard keepachangelog types take priority; Kometa-specific sections are also available:
 
@@ -97,14 +97,14 @@ Use the appropriate section - standard keepachangelog types take priority; Komet
 
 Keep entries concise and user-facing - describe what changed and why it matters to the user, not implementation detail. Reference the related issue number where applicable (e.g. `#3006`).
 
-**Cutting a release (maintainers only):** Before tagging, rename `## [Unreleased]` to `## [vX.Y.Z] - YYYY-MM-DD`, add a fresh `## [Unreleased]` above it, and update the `[unreleased]` compare link at the bottom of `CHANGELOG.md`. The `docker-version.yml` workflow reads this version block automatically via `mindsers/changelog-reader-action` to populate the GitHub Release body.
+**Cutting a release (maintainers only):** `release-master.yml` runs `python scripts/changelog.py release <version>` to fold any remaining fragments, promote `## [Unreleased]` to `## [vX.Y.Z] - YYYY-MM-DD` under a fresh `## [Unreleased]`, and update the compare links at the bottom of `CHANGELOG.md` (manual prep of `## [vX.Y.Z]` with an empty `## [Unreleased]` and `changelog.d/` is left untouched). The `docker-version.yml` workflow reads this version block automatically via `mindsers/changelog-reader-action` to populate the GitHub Release body.
 
 ## Pull request checklist
 
 - [ ] Branch is up to date with `nightly` (`git rebase upstream/nightly`)
 - [ ] All pre-commit hooks pass
 - [ ] Tests pass locally
-- [ ] `CHANGELOG.md` updated under `## [Unreleased]`
+- [ ] Changelog fragment added under `changelog.d/<slug>.md` (or `CHANGELOG.md` updated when editing an existing unreleased entry)
 - [ ] Documentation updated if the change affects user-facing behaviour
 - [ ] PR is kept small and focused - one logical change per PR where possible
 - [ ] PR description explains what the change does and how it was tested

@@ -876,7 +876,7 @@ class MDBList:
                 total_count = int(meta_data.get("items", 0) or 0)
         except MDBListLimitReached:
             raise
-        except Exception:
+        except Exception:  # nosec B110  # optional lookup, falls through
             pass
 
         items = []

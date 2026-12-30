@@ -444,6 +444,7 @@ class TMDb:
         self.expiration = params["expiration"]
         self._episode_id_maps = {}
         self._complete_episode_id_maps = set()
+        self.loaded_lists = {}
         logger.secret(self.apikey)
         try:
             self.TMDb = KometaTMDbAPIs(self.apikey, language=self.language, session=self.requests.session)
@@ -728,6 +729,20 @@ class TMDb:
         except TMDbNotFound as e:
             raise Failed(f"TMDb Error: No List found for TMDb ID {tmdb_id}: {e}")
 
+    def _get_list_ids(self, tmdb_id):
+        """Return a list's name and ids. A complete list is reused until ``ConfigFile.forget_lists`` replaces ``loaded_lists``."""
+        loaded_lists = self.loaded_lists
+        if tmdb_id not in loaded_lists:
+            results = self.get_list(tmdb_id)
+            name, total = results.name, results.total_results
+            ids = tuple((i.id, "tmdb" if isinstance(i, Movie) else "tmdb_show") for i in results.get_results())
+            # A page without entries makes tmdbapis return page 1 again, so only distinct ids show that nothing is missing.
+            if not ids or not len(set(ids)) == total == results.total_results:
+                return name, list(ids)
+            loaded_lists[tmdb_id] = (name, ids)
+        name, ids = loaded_lists[tmdb_id]
+        return name, list(ids)
+
     @TMDB_RETRY
     def get_popular_people(self, limit):
         return {str(p.id): p.name for p in self.TMDb.popular_people().get_results(limit)}
@@ -863,9 +878,7 @@ class TMDb:
         else:
             tmdb_id = int(data)
             if method == "tmdb_list":
-                results = self.get_list(tmdb_id)
-                tmdb_name = results.name
-                ids = [(i.id, "tmdb" if isinstance(i, Movie) else "tmdb_show") for i in results.get_results()]
+                tmdb_name, ids = self._get_list_ids(tmdb_id)
             elif method == "tmdb_movie":
                 tmdb_name = self.get_movie(tmdb_id).title
                 ids.append((tmdb_id, "tmdb"))

@@ -1,3 +1,5 @@
+import fnmatch
+import glob
 import os
 import re
 import time
@@ -38,12 +40,14 @@ def music_title_key(value):
 class MusicMatcher:
     """Resolve external music IDs and unique titles against Plex items."""
 
-    def __init__(self, libraries, level, load_dates=False):
+    def __init__(self, libraries, level, load_dates=False, track_artist_fallback=False):
         if level not in ("artist", "album", "track"):
             raise ValueError(f"Unsupported music level: {level}")
         self.by_mbid = {}
         self.by_title = {}
+        self.by_track_artist_title = {}
         self.tracks_by_artist_title = {}
+        self.tracks_by_track_artist_title = {}
         self.track_album_dates = {}
         for library in libraries:
             if not library.is_music:
@@ -66,11 +70,25 @@ class MusicMatcher:
                 elif level == "album":
                     title_key = (music_title_key(item.parentTitle), music_title_key(item.title))
                 else:
-                    title_key = (music_title_key(item.grandparentTitle), music_title_key(item.parentTitle), music_title_key(item.title))
-                    self.tracks_by_artist_title.setdefault((music_title_key(item.grandparentTitle), music_title_key(item.title)), []).append(item)
+                    album_artist_key = music_title_key(item.grandparentTitle)
+                    album_key = music_title_key(item.parentTitle)
+                    track_key = music_title_key(item.title)
+                    title_key = (album_artist_key, album_key, track_key)
+                    self.tracks_by_artist_title.setdefault((album_artist_key, track_key), []).append(item)
+                    if track_artist_fallback:
+                        track_artist = vars(item).get("originalTitle") if hasattr(item, "__dict__") else getattr(item, "originalTitle", None)
+                        if isinstance(track_artist, str):
+                            track_artist_key = music_title_key(track_artist.strip())
+                            if track_artist_key and track_artist_key != album_artist_key:
+                                self.by_track_artist_title.setdefault((track_artist_key, album_key, track_key), []).append(item)
+                                self.tracks_by_track_artist_title.setdefault((track_artist_key, track_key), []).append(item)
                     album_date = album_dates.get(getattr(item, "parentRatingKey", None))
                     self.track_album_dates[item.ratingKey] = album_date or getattr(item, "parentYear", None)
                 self.by_title.setdefault(title_key, []).append(item)
+
+    def _track_candidates(self, artist, track):
+        key = (music_title_key(artist), music_title_key(track))
+        return self.tracks_by_artist_title.get(key) or self.tracks_by_track_artist_title.get(key, [])
 
     def match(self, mbid=None, artist=None, album=None, track=None):
         valid_mbid = str(mbid).lower() if mbid and music_mbid_pattern.fullmatch(str(mbid)) else None
@@ -80,14 +98,25 @@ class MusicMatcher:
         id_ambiguous = len(candidates) > 1
         titles = tuple(music_title_key(value) for value in (artist, album, track) if value is not None)
         candidates = self.by_title.get(titles, []) if titles else []
+        if not candidates and titles:
+            candidates = self.by_track_artist_title.get(titles, [])
         if len(candidates) == 1:
             return candidates[0], None
         return None, "ambiguous" if candidates or id_ambiguous else "not found"
 
+    def match_track_artist_title(self, artist, track):
+        """Match a track when only one library item shares the artist and title."""
+        if not artist or not track:
+            return None, "not found"
+        candidates = self._track_candidates(artist, track)
+        if len(candidates) == 1:
+            return candidates[0], None
+        return None, "ambiguous" if len(candidates) > 1 else "not found"
+
     def match_track_duration(self, artist, track, duration_ms, tolerance_ms=2000):
         if not artist or not track or not duration_ms or duration_ms <= 0:
             return None, "not found"
-        candidates = self.tracks_by_artist_title.get((music_title_key(artist), music_title_key(track)), [])
+        candidates = self._track_candidates(artist, track)
         matches = [item for item in candidates if getattr(item, "duration", 0) and abs(item.duration - duration_ms) <= tolerance_ms]
         if len(matches) == 1:
             return matches[0], None
@@ -95,7 +124,7 @@ class MusicMatcher:
 
     def match_earliest_track(self, artist, track):
         """Choose the exact artist/title match whose album has the earliest known release date."""
-        candidates = self.tracks_by_artist_title.get((music_title_key(artist), music_title_key(track)), [])
+        candidates = self._track_candidates(artist, track)
         if not candidates:
             return None, "not found"
         if len(candidates) == 1:
@@ -268,8 +297,15 @@ def base_language_code(value):
         return value
 
 
-def get_asset_image_matches(file_filter, file_name):
-    matches = [m for m in util.glob_filter(file_filter) if os.path.isfile(m) and os.path.splitext(m)[1].lower() in asset_image_extensions]
+def get_asset_image_matches(folder, file_name, listings):
+    """Find the images for ``file_name`` in ``folder``, which is only listed if ``listings`` does not have it yet."""
+    if folder not in listings:
+        try:
+            listings[folder] = os.listdir(folder)
+        except OSError:
+            return []
+    files = [os.path.join(folder, name) for name in fnmatch.filter(listings[folder], f"{glob.escape(file_name)}*.*")]
+    matches = [m for m in files if os.path.isfile(m) and os.path.splitext(m)[1].lower() in asset_image_extensions]
     exact_matches = []
     numbered_matches = []
     for match in matches:
@@ -2355,6 +2391,8 @@ class Plex(Library):
         elif not items:
             logger.info("No target item matches search criteria" if target_keys is not None else f"No items in scope for schedule mode {self.schedule_mode}")
             return []
+        if not is_playlist:
+            self.remember_unscheduled_items(items)
         return [(item.ratingKey, "ratingKey") for item in items]  # type: ignore[union-attr]
 
     def get_collection_items(self, collection, smart_label_collection):
@@ -2589,6 +2627,8 @@ class Plex(Library):
         except Failed as e:
             if self.show_missing_assets:
                 logger.warning(e)
+        # Not shared with the lookup above, which can create the folder or rename files in it.
+        listings = {}
         if (isinstance(item, Show) or getattr(item, "type", None) == "show") and ((self.asset_folders and item_dir) or not self.asset_folders) and not targeted_update:
             missing_seasons = ""
             missing_episodes = ""
@@ -2596,7 +2636,7 @@ class Plex(Library):
             found_episode = False
             for season in self.query(item.seasons):
                 try:
-                    season_poster, season_background, season_logo, season_square_art, _, _ = self.find_item_assets(season, item_asset_directory=item_dir, asset_directory=asset_directory, folder_name=name)
+                    season_poster, season_background, season_logo, season_square_art, _, _ = self.find_item_assets(season, item_asset_directory=item_dir, asset_directory=asset_directory, folder_name=name, listings=listings)
                     if season_poster:
                         found_season = True
                     elif self.show_missing_season_assets and season.seasonNumber and season.seasonNumber > 0:
@@ -2611,7 +2651,7 @@ class Plex(Library):
                 for episode in self.query(season.episodes):
                     try:
                         if episode.seasonEpisode:
-                            episode_poster, episode_background, episode_logo, episode_square_art, _, _ = self.find_item_assets(episode, item_asset_directory=item_dir, asset_directory=asset_directory, folder_name=name)
+                            episode_poster, episode_background, episode_logo, episode_square_art, _, _ = self.find_item_assets(episode, item_asset_directory=item_dir, asset_directory=asset_directory, folder_name=name, listings=listings)
                             if episode_poster or episode_background or episode_logo or episode_square_art:
                                 found_episode = True
                                 has_episode_overlay = self.item_has_overlay(episode)
@@ -2629,7 +2669,7 @@ class Plex(Library):
             found_album = False
             for album in self.query(item.albums):
                 try:
-                    album_poster, album_background, _, album_square_art, _, _ = self.find_item_assets(album, item_asset_directory=item_dir, asset_directory=asset_directory, folder_name=name)
+                    album_poster, album_background, _, album_square_art, _, _ = self.find_item_assets(album, item_asset_directory=item_dir, asset_directory=asset_directory, folder_name=name, listings=listings)
                     if album_poster or album_background:
                         found_album = True
                     elif self.show_missing_season_assets:
@@ -2671,8 +2711,13 @@ class Plex(Library):
         names = ["poster", "cover", "default", "folder", "movie"] if self.asset_folders and file_name == "poster" else [file_name]
         return ", ".join(os.path.join(ad, f"{name}.*") for ad in directories for name in names)
 
-    def find_item_assets(self, item, item_asset_directory=None, asset_directory=None, folder_name=None, read_only=False):
-        """Resolve an item's asset files; ``read_only`` never creates folders or renames files and reports what a real run would use."""
+    def find_item_assets(self, item, item_asset_directory=None, asset_directory=None, folder_name=None, read_only=False, listings=None):
+        """Resolve an item's asset files; ``read_only`` never creates folders or renames files and reports what a real run would use.
+
+        Lookups that pass the same ``listings`` dict list each folder once and do not see files added in between.
+        """
+        if listings is None:
+            listings = {}
         poster = None
         background = None
         logo = None
@@ -2697,10 +2742,9 @@ class Plex(Library):
 
         if not item_asset_directory:
             if isinstance(item, (Movie, Artist, Album, Show, Episode, Season)) or getattr(item, "type", None) in ("movie", "show", "episode", "season"):
-                if isinstance(item, (Episode, Season)) or getattr(item, "type", None) in ("episode", "season"):
-                    starting = getattr(item, "show")()
-                elif isinstance(item, Album):
-                    starting = getattr(item, "artist")()
+                if isinstance(item, (Episode, Season, Album)) or getattr(item, "type", None) in ("episode", "season"):
+                    # Called on the class because Jellyfin, Emby and Silo libraries borrow this method without being Plex objects.
+                    starting = Plex.get_parent_item(self, item)
                 else:
                     starting = item
                 if not starting.locations:  # type: ignore[union-attr]
@@ -2736,7 +2780,7 @@ class Plex(Library):
                                 item_asset_directory = os.path.abspath(matches[0])
                                 break
                 else:
-                    matches = get_asset_image_matches(os.path.join(ad, f"{file_name}*.*"), file_name)
+                    matches = get_asset_image_matches(ad, file_name, listings)
                     if len(matches) > 0:
                         item_asset_directory = ad
                 if item_asset_directory:
@@ -2770,32 +2814,32 @@ class Plex(Library):
             ]
 
         for poster_name in poster_names:
-            poster_matches = get_asset_image_matches(os.path.join(item_asset_directory, f"{poster_name}*.*"), poster_name)
+            poster_matches = get_asset_image_matches(item_asset_directory, poster_name, listings)
             if len(poster_matches) > 0:
                 poster = ImageData("asset_directory", os.path.abspath(poster_matches[0]), prefix=prefix, is_url=False)
                 break
 
         for background_name in background_names:
-            background_matches = get_asset_image_matches(os.path.join(item_asset_directory, f"{background_name}*.*"), background_name)
+            background_matches = get_asset_image_matches(item_asset_directory, background_name, listings)
             if len(background_matches) > 0:
                 background = ImageData("asset_directory", os.path.abspath(background_matches[0]), prefix=prefix, image_type="background", is_url=False)
                 break
 
         if not (isinstance(item, (Episode, Season)) or getattr(item, "type", None) in ("episode", "season")):
             for logo_name in logo_names:
-                logo_matches = get_asset_image_matches(os.path.join(item_asset_directory, f"{logo_name}*.*"), logo_name)
+                logo_matches = get_asset_image_matches(item_asset_directory, logo_name, listings)
                 if len(logo_matches) > 0:
                     logo = ImageData("asset_directory", os.path.abspath(logo_matches[0]), prefix=prefix, image_type="logo", is_url=False)
                     break
 
             for square_art_name in square_art_names:
-                square_art_matches = get_asset_image_matches(os.path.join(item_asset_directory, f"{square_art_name}*.*"), square_art_name)
+                square_art_matches = get_asset_image_matches(item_asset_directory, square_art_name, listings)
                 if len(square_art_matches) > 0:
                     square_art = ImageData("asset_directory", os.path.abspath(square_art_matches[0]), prefix=prefix, image_type="square_art", is_url=False)
                     break
 
         if is_top_level and self.asset_folders and self.dimensional_asset_rename and (not poster or not background):
-            for file in util.glob_filter(os.path.join(item_asset_directory, "*.*")):
+            for file in [os.path.join(item_asset_directory, name) for name in glob.glob("*.*", root_dir=item_asset_directory)]:
                 if file.lower().endswith((".png", ".jpg", ".jpeg", "webp")) and not re.match(r"s\d+e\d+|season\d+", os.path.basename(file).lower()):
                     try:
                         with Image.open(file) as image:
@@ -2848,7 +2892,7 @@ class Plex(Library):
         imdb_by_primary_id = {}
         seen_items = set()
         for item in items:
-            item_to_id = item.show() if isinstance(item, (Season, Episode)) else item
+            item_to_id = self.get_parent_item(item) if isinstance(item, (Season, Episode)) else item
             if item_to_id is None:
                 continue
             if item_to_id.ratingKey in seen_items:
@@ -2900,7 +2944,7 @@ class Plex(Library):
         seen_ids = set()
         seen_items = set()
         for item in items:
-            item_to_id = item.show() if isinstance(item, (Season, Episode)) else item
+            item_to_id = self.get_parent_item(item) if isinstance(item, (Season, Episode)) else item
             if item_to_id is None:
                 continue
             rating_key = getattr(item_to_id, "ratingKey", None)
@@ -3016,7 +3060,7 @@ class Plex(Library):
                 return None
             return float(value) * factor
 
-        item_to_id = item.show() if isinstance(item, (Season, Episode)) else item
+        item_to_id = self.get_parent_item(item) if isinstance(item, (Season, Episode)) else item
         tmdb_id, tvdb_id, imdb_id = self.get_ids(item_to_id)
         if variable_name == "tmdb_rating":
             _item = self.config.TMDb.get_item(item_to_id, tmdb_id, tvdb_id, imdb_id, is_movie=self.is_movie)
@@ -3318,19 +3362,30 @@ class Plex(Library):
 
         return map_key, attrs
 
+    def get_parent_item(self, item):
+        """Return the show or artist of an episode, season or album. An overlay run fetches each parent only once."""
+        fetch = getattr(item, "artist" if isinstance(item, Album) else "show")
+        # Not read with getattr, because PlexAPI reloads the item from the server when the key is missing.
+        parent_key = vars(item).get("grandparentRatingKey" if isinstance(item, Episode) else "parentRatingKey")
+        if parent_key is None or self.parent_items is None:
+            return fetch()
+        if parent_key not in self.parent_items:
+            self.parent_items[parent_key] = fetch()
+        return self.parent_items[parent_key]
+
     def get_item_display_title(self, item_to_sort, sort=False):
         # Only fetch the parent (show/artist) when sort needs its titleSort - previously fetched unconditionally and discarded on sort=False (2026-07-27 census: ~2,669 wasted GETs).
         if isinstance(item_to_sort, Album):
             if sort:
-                return f"{item_to_sort.artist().titleSort} Album {item_to_sort.titleSort}"  # type: ignore[union-attr]
+                return f"{self.get_parent_item(item_to_sort).titleSort} Album {item_to_sort.titleSort}"
             return f"{item_to_sort.parentTitle} Album {item_to_sort.title}"
         elif isinstance(item_to_sort, Season):
             if sort:
-                return f"{item_to_sort.show().titleSort} Season {item_to_sort.seasonNumber}"  # type: ignore[union-attr]
+                return f"{self.get_parent_item(item_to_sort).titleSort} Season {item_to_sort.seasonNumber}"
             return f"{item_to_sort.parentTitle} Season {item_to_sort.seasonNumber}"
         elif isinstance(item_to_sort, Episode):
             if sort:
-                return f"{item_to_sort.show().titleSort} {item_to_sort.seasonEpisode.upper()}"  # type: ignore[union-attr]
+                return f"{self.get_parent_item(item_to_sort).titleSort} {item_to_sort.seasonEpisode.upper()}"
             return f"{item_to_sort.grandparentTitle} {item_to_sort.seasonEpisode.upper()}"
         else:
             return item_to_sort.titleSort if sort else item_to_sort.title
