@@ -196,6 +196,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Kometa now skips loading the whole Radarr or Sonarr library when its cache shows that every item to add was already added. With `ignore_cache` or without a cache, it still loads the library every time. #4097
 - Library runs with a schedule `mode` other than `full` now skip items that are known to be out of scope instead of loading each of them from Plex first. Playlists and full runs are unchanged. #4096
 - Find local artwork faster: Kometa now reads an asset folder once for each item, instead of again for every possible file name, and with `assets_for_all` only once for all seasons and episodes of a show. Large asset folders benefit most. #4114
+- Reuse the items Kometa already read when it sorts or updates an unchanged Plex collection, instead of reading them again. A slow background read can also no longer make `sync_mode: sync` remove items that the same run just added. #4115
 
 ### Docs
 

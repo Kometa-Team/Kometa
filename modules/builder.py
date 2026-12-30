@@ -4,12 +4,13 @@ import json
 import os
 import re
 import time
-from concurrent.futures import Future
+from concurrent.futures import Future, wait
 from datetime import datetime, timedelta
 
 from arrapi import ArrException
 from dateutil.relativedelta import relativedelta
 from plexapi.audio import Album, Artist, Track
+from plexapi.collection import Collection
 from plexapi.exceptions import BadRequest, NotFound
 from plexapi.video import Episode, Movie, Season, Show
 from tmdbapis import TMDbException
@@ -1650,6 +1651,8 @@ class CollectionBuilder:
         self.notification_additions = []
         self.notification_removals = []
         self.items = []
+        # The existing Plex collection, until this run changes its items or their order. PlexAPI keeps the items that were read through it.
+        self.unchanged_obj = None
         self._remove_item_map = {}
         self.schedule = ""
         self.beginning_count = 0
@@ -2347,6 +2350,8 @@ class CollectionBuilder:
                     self.beginning_count = len(self.library.fetchItems(check_url)) if check_url else 0
             if self.obj is not None:
                 self.exists = True
+                if isinstance(self.obj, Collection) and not self.smart:
+                    self.unchanged_obj = self.obj
                 if (self.sync or self.playlist) and not self.music_playlist_smart:
                     self._remove_item_map = self._resolve_remove_item_map()
                 if not self.smart and not self.music_playlist_smart:
@@ -5826,6 +5831,9 @@ class CollectionBuilder:
         logger.info("")
         logger.separator(f"Adding to {self.name} {self.Type}", space=False, border=False)
         logger.info("")
+        if isinstance(self._remove_item_map, Future):
+            # A background read that ends after items were added below would make sync_collection() remove them again. PlexAPI also keeps what it read.
+            wait([self._remove_item_map])
         name, collection_items = self.library.get_collection_name_and_items(self.obj if self.obj is not None else self.name, self.smart_label_collection)
         collection_item_keys = {ci.ratingKey for ci in collection_items}
         total = self.limit if self.limit and len(self.found_items) > self.limit else len(self.found_items)
@@ -5857,6 +5865,7 @@ class CollectionBuilder:
         elif self.playlist and items_added:
             self.obj.addItems(items_added)  # type: ignore[union-attr]
         elif items_added:
+            self.unchanged_obj = None
             self.library.alter_collection(items_added, name, smart_label_collection=self.smart_label_collection)
         if self.do_report and items_added:
             self.library.add_additions(
@@ -5892,6 +5901,7 @@ class CollectionBuilder:
                 self.library.item_reload(self.obj)
                 self.obj.removeItems(items_removed)  # type: ignore[union-attr]
             elif items_removed:
+                self.unchanged_obj = None
                 self.library.alter_collection(items_removed, self.name, smart_label_collection=self.smart_label_collection, add=False)
             if self.do_report and items_removed:
                 self.library.add_removed(
@@ -6365,7 +6375,8 @@ class CollectionBuilder:
         if self.music_playlist_smart:
             self.items = []
         elif self.build_collection and self.obj is not None:
-            self.items = self.library.get_collection_items(self.obj, self.smart_label_collection)
+            self.items = self.library.get_collection_items(self.obj if self.unchanged_obj is None else self.unchanged_obj, self.smart_label_collection)
+            self.unchanged_obj = None
         elif not self.build_collection:
             logger.info("")
             logger.separator(f"Items Found for {self.name} {self.Type}", space=False, border=False)
@@ -6747,6 +6758,8 @@ class CollectionBuilder:
             except Failed:
                 raise Failed(f"{self.Type} Error: Label: {self.name} was not added to any items in the Library")
         self.obj = self.library.get_playlist(self.name) if self.playlist else self.library.get_collection(self.name, force_search=True)
+        if self.unchanged_obj is not None and self.unchanged_obj.ratingKey != self.obj.ratingKey:
+            self.unchanged_obj = None  # Another collection with the same name
         if not self.exists:
             self.created = True
 
@@ -6898,6 +6911,7 @@ class CollectionBuilder:
 
             if "collection_order" in self.details:
                 if int(self.obj.collectionSort) not in plex.collection_order_keys or plex.collection_order_keys[int(self.obj.collectionSort)] != self.details["collection_order"]:  # type: ignore[union-attr]
+                    self.unchanged_obj = None
                     if self.library.collection_order_query(self.obj, self.details["collection_order"]) is not False:
                         logger.info(f"Collection Order | {self.details['collection_order']}")
                         advance_update = True
