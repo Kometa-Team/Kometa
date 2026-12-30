@@ -612,6 +612,7 @@ class IMDb:
         self._list_hash = None
         self._watchlist_hash = None
         self._interest_options = None
+        self.loaded_lists = {}
 
     def _request(self, url, language=None, xpath=None, params=None, page_props=False):
         if logger:
@@ -938,6 +939,10 @@ class IMDb:
                 raise Failed("IMDb Error: No IMDb IDs Found")
             return imdb_ids
         json_obj = self._graphql_json(data, list_type)
+        loaded_lists = self.loaded_lists
+        list_key = (json.dumps(json_obj, sort_keys=True), data["limit"])
+        if list_key in loaded_lists:
+            return list(loaded_lists[list_key])
         item_count = 100
         imdb_ids = []
         logger.ghost("Parsing Page 1")
@@ -986,6 +991,8 @@ class IMDb:
         logger.exorcise()
         if not imdb_ids:
             raise Failed("IMDb Error: No IMDb IDs Found")
+        if list_type == "list" and len(set(imdb_ids)) == limit and search_data["total"] == total:
+            loaded_lists[list_key] = tuple(imdb_ids)
         return imdb_ids
 
     def _service_keywords(self, imdb_id):

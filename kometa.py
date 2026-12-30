@@ -783,6 +783,7 @@ def start(attrs):
 
 def run_config(config, stats):
     library_status, collections_ran = run_libraries(config)
+    config.forget_lists()
 
     playlist_status = {}
     playlist_stats = {}

@@ -6,6 +6,7 @@ import re
 import time
 from concurrent.futures import Future, wait
 from datetime import datetime, timedelta
+from functools import wraps
 
 from arrapi import ArrException
 from dateutil.relativedelta import relativedelta
@@ -222,6 +223,19 @@ def _service_lock_key(method):
     if "listrr" in method:
         return "listrr"
     return "other"
+
+
+def _writes_list(func):
+    """Forget the loaded TMDb and IMDb lists after func, even if it failed halfway: Kometa may have changed one of them, or a list that feeds one."""
+
+    @wraps(func)
+    def wrapper(self, *args, **kwargs):
+        try:
+            return func(self, *args, **kwargs)
+        finally:
+            self.config.forget_lists()
+
+    return wrapper
 
 
 def prefetch_gather_ids(config, builder):
@@ -7091,6 +7105,7 @@ class CollectionBuilder:
             current_ids.extend([({"tvdb": ms}, "show") for ms in self.missing_shows])
         return current_ids
 
+    @_writes_list
     def sync_flicklist_list(self):
         logger.info("")
         logger.separator(f"Syncing {self.name} {self.Type} to FlickList List {self.sync_to_flicklist_list}", space=False, border=False)
@@ -7100,6 +7115,7 @@ class CollectionBuilder:
         self.load_collection_items()
         self.config.FlickList.sync_list(self.config.Convert, self.sync_to_flicklist_list, self._tracker_sync_ids("FlickList", self.sync_missing_to_flicklist_list))
 
+    @_writes_list
     def sync_wetrakr_list(self):
         logger.info("")
         logger.separator(f"Syncing {self.name} {self.Type} to WeTrakr List {self.sync_to_wetrakr_list}", space=False, border=False)
@@ -7109,6 +7125,7 @@ class CollectionBuilder:
         self.load_collection_items()
         self.config.WeTrakr.sync_list(self.config.Convert, self.sync_to_wetrakr_list, self._tracker_sync_ids("WeTrakr", self.sync_missing_to_wetrakr_list))
 
+    @_writes_list
     def sync_mdb_list(self):
         if not self.sync_to_mdb_list:
             return
@@ -7141,6 +7158,7 @@ class CollectionBuilder:
                     break
         self.config.MDBList.sync_list(self.sync_to_mdb_list["name"], current_ids, self.sync_to_mdb_list["mode"])
 
+    @_writes_list
     def export_list(self):
         """Export the successfully gathered builder results, even when the result is empty."""
         if self.list_export is None:
