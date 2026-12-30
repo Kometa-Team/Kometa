@@ -69,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Include version-matched JSON schemas in official Docker images so schema validation works without a separate schema mount.
 - `delete_collections` with `configured: false` and the unconfigured-collection report now treat two titles as the same when only the letter case differs. Before, a case change such as Men In Black to Men in Black deleted the collection every run, and Plex reused the old tag casing when it was created again. `configured: true` keeps exact-case title matching. (#4052)
 - When Box Office Mojo refuses requests, which can happen on a long first run of a large chart, the `mojo` builders now stop, log why, and leave the existing collection unchanged. Before, they kept requesting and could return a partial list. Titles already looked up are no longer looked up again when the cache expires.
 - The `mojo` builders find titles again. Box Office Mojo changed its release pages, so each lookup failed with `IMDb ID not found` and collections came back empty.
