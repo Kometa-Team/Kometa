@@ -106,7 +106,7 @@ def parse_fragment(path: Path) -> tuple[dict[str, list[str]], list[str]]:
         return {}, [f"{path}: not a regular file"]
 
     try:
-        raw = path.read_bytes().decode("utf-8")
+        raw = path.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError:
         return {}, [f"{path}: invalid UTF-8 encoding"]
     except OSError as exc:

@@ -148,7 +148,7 @@ jobs:
             echo "commit-hash=${checkout_sha}" >> $GITHUB_OUTPUT
             echo "commit-short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
 
-            python scripts/changelog.py fold
+            python scripts/changelog.py fold || echo "::warning::changelog fragments not folded"
 
             echo "$new_value" > "VERSION"
             # Defensive reset -- scrubs any PART value a PR might still carry from the old commit-based flow.

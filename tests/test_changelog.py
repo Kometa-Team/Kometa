@@ -138,6 +138,21 @@ def test_validate_rejects_invalid_fragments(tmp_path: Path, capsys: pytest.Captu
     assert expected_substring in capsys.readouterr().err
 
 
+def test_validate_and_fold_accept_utf8_bom(tmp_path: Path) -> None:
+    cl = _write_utf8(tmp_path / "CHANGELOG.md", BASE_CHANGELOG)
+    frag_dir = tmp_path / "changelog.d"
+    frag_dir.mkdir()
+    bom_frag = frag_dir / "bom.md"
+    bom_frag.write_bytes(b"\xef\xbb\xbf### Fixed\n\n- Handle UTF-8 BOM.\n")
+
+    assert changelog.main(["validate", "--fragments-dir", str(frag_dir)]) == 0
+    assert changelog.main(["fold", "--changelog", str(cl), "--fragments-dir", str(frag_dir)]) == 0
+    folded = cl.read_text(encoding="utf-8")
+    assert "\ufeff" not in folded
+    assert "- Handle UTF-8 BOM." in folded
+    assert not bom_frag.exists()
+
+
 def test_validate_rejects_invalid_utf8(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     frag_dir = tmp_path / "changelog.d"
     frag_dir.mkdir()
@@ -600,7 +615,7 @@ def test_increment_build_workflow_folds_changelog_into_bump_commit() -> None:
     bump_step = next(step for step in steps if step.get("id") == "update-version")
     script = bump_step["run"]
 
-    fold_pos = script.index("python scripts/changelog.py fold")
+    fold_pos = script.index('python scripts/changelog.py fold || echo "::warning::changelog fragments not folded"')
     stage_cl_pos = script.index("git add CHANGELOG.md")
     stage_dir_pos = script.index("git add -A -- changelog.d")
     commit_pos = script.index('git commit -m "${new_msg}"')

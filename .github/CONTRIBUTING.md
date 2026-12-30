@@ -78,11 +78,9 @@ Tests live in `tests/`, grouped by the module or behaviour they cover; [`tests/R
 
 ## Changelog
 
-Any PR beyond a minor tweak (typo fix, value replacement) should add a changelog fragment under `changelog.d/<slug>.md` (for example `changelog.d/fix-seerr-timeout.md`) instead of editing `CHANGELOG.md` directly. Using one file per PR avoids merge conflicts when multiple PRs are open at once.
+Any PR beyond a minor tweak (typo fix, value replacement) must include a changelog fragment under `changelog.d/<slug>.md` (folded into `## [Unreleased]` in `CHANGELOG.md` automatically on `nightly`; see [`changelog.d/README.md`](../changelog.d/README.md) for format and local validation). Edit `CHANGELOG.md` directly when changing or removing an existing unreleased entry.
 
-When a build-triggering PR merges to `nightly`, `increment-build.yml` automatically folds every fragment under `changelog.d/` into `## [Unreleased]` in `CHANGELOG.md` and deletes the fragment files as part of the `VERSION` bump commit (fragments from non-build PRs are folded on the next `increment-build` run or when `release-master.yml` cuts a release). Direct edits to `CHANGELOG.md` remain allowed for existing open PRs and manual maintainer prep.
-
-Each fragment uses one or more exact `### <Section>` headings from the table below followed by `- ` bullet entries. Standard keepachangelog types take priority; Kometa-specific sections are also available:
+Use the appropriate section - standard keepachangelog types take priority; Kometa-specific sections are also available:
 
 | Section | Use for |
 | ------- | ------- |
@@ -97,24 +95,16 @@ Each fragment uses one or more exact `### <Section>` headings from the table bel
 | `### Docs` | Documentation-only changes |
 | `### Defaults` | Changes to the shipped default collection/overlay files |
 
-Example fragment (`changelog.d/fix-example.md`):
+Keep entries concise and user-facing - describe what changed and why it matters to the user, not implementation detail. Reference the related issue number where applicable (e.g. `#3006`).
 
-```markdown
-### Fixed
-
-- Explain what changed and why it matters to users. (#3006)
-```
-
-Keep entries concise and user-facing - describe what changed and why it matters to the user, not implementation detail. Reference the related issue number where applicable (e.g. `#3006`). Validate fragments locally with `python scripts/changelog.py validate` (CI runs the same check on every PR). See [`changelog.d/README.md`](../changelog.d/README.md) for the full format rules.
-
-**Cutting a release (maintainers only):** `release-master.yml` automatically runs `python scripts/changelog.py release <version>` to fold any remaining fragments, stamp `## [vX.Y.Z] - YYYY-MM-DD` under a fresh `## [Unreleased]`, and update the compare links at the bottom of `CHANGELOG.md`. If a maintainer manually preps `## [vX.Y.Z]` beforehand and leaves `## [Unreleased]` and `changelog.d/` empty, the workflow leaves `CHANGELOG.md` untouched; if `## [Unreleased]` is empty and `## [vX.Y.Z]` does not match a manual prep, the command fails instead of stamping an empty release section. The `docker-version.yml` workflow reads this version block automatically via `mindsers/changelog-reader-action` to populate the GitHub Release body.
+**Cutting a release (maintainers only):** `release-master.yml` runs `python scripts/changelog.py release <version>` to fold any remaining fragments, promote `## [Unreleased]` to `## [vX.Y.Z] - YYYY-MM-DD` under a fresh `## [Unreleased]`, and update the compare links at the bottom of `CHANGELOG.md` (manual prep of `## [vX.Y.Z]` with an empty `## [Unreleased]` and `changelog.d/` is left untouched). The `docker-version.yml` workflow reads this version block automatically via `mindsers/changelog-reader-action` to populate the GitHub Release body.
 
 ## Pull request checklist
 
 - [ ] Branch is up to date with `nightly` (`git rebase upstream/nightly`)
 - [ ] All pre-commit hooks pass
 - [ ] Tests pass locally
-- [ ] Changelog fragment added under `changelog.d/<slug>.md` (validated with `python scripts/changelog.py validate`)
+- [ ] Changelog fragment added under `changelog.d/<slug>.md` (or `CHANGELOG.md` updated when editing an existing unreleased entry)
 - [ ] Documentation updated if the change affects user-facing behaviour
 - [ ] PR is kept small and focused - one logical change per PR where possible
 - [ ] PR description explains what the change does and how it was tested

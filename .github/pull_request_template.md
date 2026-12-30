@@ -69,9 +69,9 @@ _Please replace this line with a meaningful description of your PR. What does it
 ## Have you added a changelog fragment under `changelog.d/`?
 
 <!--
-    Any PR that goes beyond a minor tweak (i.e. replacing a value, fixing a typo) should add a fragment file under
-    changelog.d/<slug>.md (see changelog.d/README.md) rather than editing CHANGELOG.md directly.
-    Fragments are folded into CHANGELOG.md automatically when merged to nightly.
+    Any PR that goes beyond a minor tweak (i.e. replacing a value, fixing a typo) should have a fragment under
+    changelog.d/<slug>.md (see changelog.d/README.md), or edit CHANGELOG.md directly when changing or removing an
+    existing unreleased entry. We may ask you to add one if you haven't done so.
     Type X in the brackets of any relevant option, for example:
     - [X] Yes
 -->

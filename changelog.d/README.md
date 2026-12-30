@@ -2,7 +2,7 @@
 
 To avoid merge conflicts when multiple pull requests touch `CHANGELOG.md` at the same time, add a small fragment file in this directory instead of editing `CHANGELOG.md` directly.
 
-When a build-triggering PR merges to `nightly`, `increment-build.yml` folds every fragment here into `## [Unreleased]` in `CHANGELOG.md` and deletes the fragment files as part of the `VERSION` bump commit (fragments from docs-only or other non-build PRs are folded on the next `increment-build` run or when `release-master.yml` cuts a release). Direct edits to `CHANGELOG.md` remain allowed for existing open PRs and manual maintainer release prep.
+When a build-triggering PR merges to `nightly`, `increment-build.yml` folds every fragment here into `## [Unreleased]` in `CHANGELOG.md` and deletes the fragment files as part of the `VERSION` bump commit (fragments from docs-only or other non-build PRs are folded on the next `increment-build` run or when `release-master.yml` cuts a release). Edit `CHANGELOG.md` directly when changing or removing an existing unreleased entry (direct edits also remain allowed for existing open PRs and manual maintainer release prep).
 
 ## Adding a fragment
 
