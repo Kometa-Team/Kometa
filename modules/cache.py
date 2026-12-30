@@ -502,6 +502,9 @@ class Cache:
                 self._connection = None
                 self._locked_connection = None
 
+    def _jittered_age(self, max_days):
+        return timedelta(days=random.randint(1, max_days))  # nosec B311  # spreads cache expiry, not security
+
     def migrate_overlay_value_cache(self):
         # Upgrade legacy overlay_special_text2 to overlay_value_cache; its presence is the one-time upgrade signal (not created on fresh installs, dropped once migrated), and runs regardless of cache_expiration.
         with self.connection as connection:
@@ -510,7 +513,7 @@ class Cache:
                 if cursor.fetchone()[0] == 0:
                     return
                 # 1. Migrate values, deduplicating on (rating_key, type) via the UNIQUE constraint.
-                expiration_date = (datetime.now() - timedelta(days=random.randint(1, self.expiration))).strftime("%Y-%m-%d")
+                expiration_date = (datetime.now() - self._jittered_age(self.expiration)).strftime("%Y-%m-%d")
                 cursor.execute("SELECT rating_key, type, text FROM overlay_special_text2")
                 for row in cursor.fetchall():
                     cursor.execute("INSERT OR IGNORE INTO overlay_value_cache(rating_key, type) VALUES(?, ?)", (str(row["rating_key"]), row["type"]))
@@ -551,7 +554,7 @@ class Cache:
         return id_to_return, imdb_id, media_type, expired
 
     def update_guid_map(self, plex_guid, t_id, imdb_id, expired, media_type):
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, self.expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(self.expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO guids_map(plex_guid) VALUES(?)", (plex_guid,))
@@ -639,7 +642,7 @@ class Cache:
 
     def _update_map(self, map_name, val1_name, val1, val2_name, val2, expired, media_type=None):
         map_name_sql, val1_name_sql, val2_name_sql = sql_identifier(map_name), sql_identifier(val1_name), sql_identifier(val2_name)
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, self.expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(self.expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute(f"INSERT OR IGNORE INTO {map_name_sql}({val1_name_sql}) VALUES(?)", (val1,))
@@ -693,7 +696,7 @@ class Cache:
     def update_omdb(self, expired, omdb, expiration):
         if not _object_ratings_valid("OMDb", omdb, [("imdb_rating", 10), ("metacritic_rating", 100), ("rotten_tomatoes", 100)]):
             return
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO omdb_data3(imdb_id) VALUES(?)", (omdb.imdb_id,))
@@ -798,7 +801,7 @@ class Cache:
             ],
         ):
             return
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO mdb_data6(key_id) VALUES(?)", (key_id,))
@@ -870,7 +873,7 @@ class Cache:
     def update_anidb(self, expired, anidb_id, anidb, expiration):
         if not _object_ratings_valid("AniDB", anidb, [("rating", 10), ("average", 10), ("score", 10)]):
             return
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO anidb_data4(anidb_id) VALUES(?)", (anidb_id,))
@@ -929,7 +932,7 @@ class Cache:
     def update_mal(self, expired, mal_id, mal, expiration):
         if not _object_ratings_valid("MyAnimeList", mal, [("score", 10)]):
             return
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO mal_data4(mal_id) VALUES(?)", (mal_id,))
@@ -996,7 +999,7 @@ class Cache:
     def update_tmdb_movie(self, expired, obj, language, expiration):
         if not _object_ratings_valid("TMDb", obj, [("vote_average", 10)]):
             return
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO tmdb_movie_data2(tmdb_id, language) VALUES(?, ?)", (obj.tmdb_id, language))
@@ -1078,7 +1081,7 @@ class Cache:
     def update_tmdb_show(self, expired, obj, language, expiration):
         if not _object_ratings_valid("TMDb", obj, [("vote_average", 10)]):
             return
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO tmdb_show_data4(tmdb_id, language) VALUES(?, ?)", (obj.tmdb_id, language))
@@ -1163,7 +1166,7 @@ class Cache:
     def update_tmdb_episode(self, expired, obj, language, expiration):
         if not _object_ratings_valid("TMDb", obj, [("vote_average", 10)]):
             return
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 # TMDb can move an episode to different coordinates after it was cached.
@@ -1227,7 +1230,7 @@ class Cache:
         return tvdb_dict, expired
 
     def update_tvdb(self, expired, obj, expiration):
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO tvdb_data6(tvdb_id, type) VALUES(?, ?)", (obj.tvdb_id, "movie" if obj.is_movie else "show"))
@@ -1252,7 +1255,7 @@ class Cache:
         return tvdb_id, expired
 
     def update_tvdb_map(self, expired, tvdb_url, tvdb_id, expiration):
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO tvdb_map(tvdb_url) VALUES(?)", (tvdb_url,))
@@ -1279,7 +1282,7 @@ class Cache:
         return ids, expired
 
     def update_anime_map(self, expired, anime_ids):
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, self.expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(self.expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO anime_map(anidb) VALUES(?)", (anime_ids["anidb"],))
@@ -1541,7 +1544,7 @@ class Cache:
                 return row["certification"] or "", expired
 
     def update_tmdb_content_rating(self, expired, tmdb_id, is_movie, region, certification, expiration):
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute(
@@ -1684,7 +1687,7 @@ class Cache:
                     if imdb_id in existing:
                         expiration_date = now
                     else:
-                        expiration_date = now - timedelta(days=random.randint(1, expiration))
+                        expiration_date = now - self._jittered_age(expiration)
                     updates.append((ratings[imdb_id], expiration_date.strftime("%Y-%m-%d"), imdb_id))
                 cursor.executemany("UPDATE imdb_ratings SET average_rating = ?, expiration_date = ? WHERE imdb_id = ?", updates)
 
@@ -1759,7 +1762,7 @@ class Cache:
                     if imdb_id in existing:
                         expiration_date = now
                     else:
-                        expiration_date = now - timedelta(days=random.randint(1, expiration))
+                        expiration_date = now - self._jittered_age(expiration)
                     updates.append((stored or None, expiration_date.strftime("%Y-%m-%d"), imdb_id))
                 cursor.executemany("UPDATE imdb_genres SET genres = ?, expiration_date = ? WHERE imdb_id = ?", updates)
 
@@ -1779,7 +1782,7 @@ class Cache:
         return imdb_dict, expired
 
     def update_imdb_keywords(self, expired, imdb_id, keywords, expiration):
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO imdb_keywords(imdb_id) VALUES(?)", (imdb_id,))
@@ -1805,7 +1808,7 @@ class Cache:
         return imdb_dict, expired
 
     def update_imdb_parental(self, expired, imdb_id, parental, expiration):
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO imdb_parental(imdb_id) VALUES(?)", (imdb_id,))
@@ -1828,7 +1831,7 @@ class Cache:
         return ergast_list, expired
 
     def update_ergast(self, expired, season, races, expiration):
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("DELETE FROM ergast_race WHERE season = ?", (season,))
@@ -1890,7 +1893,7 @@ class Cache:
         if data_type.endswith("_rating") and not util.is_valid_rating(value):
             logger.warning(f"Overlay Cache Warning: {data_type} value {value} is invalid; expected a finite value from 0 to 10; value will not be cached")
             return
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, self.expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(self.expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO overlay_value_cache(rating_key, type) VALUES(?, ?)", (str(rating_key), data_type))
@@ -1956,7 +1959,7 @@ class Cache:
         return people_list, expired
 
     def update_plex_people(self, item_id, people_type, people_list, expired):
-        expiration_date = datetime.now() if expired is True else (datetime.now() - timedelta(days=random.randint(1, self.expiration)))
+        expiration_date = datetime.now() if expired is True else (datetime.now() - self._jittered_age(self.expiration))
         with self.connection as connection:
             with closing(connection.cursor()) as cursor:
                 cursor.execute("INSERT OR IGNORE INTO plex_people_cache(item_id, people_type) VALUES(?, ?)", (item_id, people_type))
@@ -2005,7 +2008,7 @@ class Cache:
         children_where = " OR resource LIKE 'episodes:%'" if None in item_types or "Episode" in item_types else ""
         with self.connection as connection:
             rows = connection.execute(
-                f"SELECT resource, payload FROM silo_response_cache WHERE scope = ? AND (resource IN ({placeholders}) OR {catalog_where}{children_where})",
+                f"SELECT resource, payload FROM silo_response_cache WHERE scope = ? AND (resource IN ({placeholders}) OR {catalog_where}{children_where})",  # nosec B608  # placeholders and fixed clauses only
                 (scope, *(f"item:{key}" for key in updates), *catalog_params),
             ).fetchall()
             for row in rows:

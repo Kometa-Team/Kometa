@@ -101,6 +101,7 @@ jobs:
       # A newer merge publishes its own :nightly through increment-build.yml; overwriting it with this older build would roll the tag back.
       - name: Skip publishing when nightly has moved on
         id: freshness
+        shell: bash
         env:
           BUILT_SHA: ${{ needs.resolve.outputs.sha }}
         run: |

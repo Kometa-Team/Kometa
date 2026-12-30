@@ -64,6 +64,7 @@ jobs:
       - name: Detect base image changes
         if: ${{ github.event_name == 'pull_request' }}
         id: changes
+        shell: bash
         run: git diff --name-only HEAD^1 HEAD | bash .github/scripts/classify-changes.sh >> "$GITHUB_OUTPUT"
 
       - name: Build Docker Image

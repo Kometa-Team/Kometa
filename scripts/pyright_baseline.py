@@ -53,6 +53,11 @@ def run_pyright() -> dict:
         text=True,
         check=False,
     )
+    # 0 is clean and 1 is type errors; anything else means pyright itself failed.
+    if result.returncode not in (0, 1):
+        print(f"pyright failed with exit code {result.returncode}", file=sys.stderr)
+        print(result.stdout, result.stderr, file=sys.stderr)
+        sys.exit(2)
     if not result.stdout.strip():
         print("pyright produced no output. stderr:", file=sys.stderr)
         print(result.stderr, file=sys.stderr)

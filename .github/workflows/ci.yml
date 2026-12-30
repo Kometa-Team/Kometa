@@ -288,6 +288,7 @@ jobs:
                 await github.rest.issues.createComment({ owner, repo, issue_number, body });
               }
             } catch (err) {
+              if (err.status !== 403) throw err;
               core.warning(`Could not post/update status comment (likely a fork PR with a read-only token): ${err.message}`);
             }
 
@@ -328,6 +329,7 @@ jobs:
                 await github.rest.issues.createComment({ owner, repo, issue_number, body });
               }
             } catch (err) {
+              if (err.status !== 403) throw err;
               core.warning(`Could not post/update status comment (likely a fork PR with a read-only token): ${err.message}`);
             }
 
@@ -386,6 +388,8 @@ jobs:
 
   # Single stable context for branch protection -- immune to job renames inside tests/pyright, and guard-skips count as pass, not pending.
   ci-status:
+    # An irrelevant label event skips every job, so it reports under another name and cannot replace a real ci-status result.
+    name: ${{ ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || contains(fromJSON('["docker","tester"]'), github.event.label.name)) && 'ci-status' || 'ci-status (label only)' }}
     runs-on: ubuntu-latest
     needs: [guard, validate, tests, pyright, docker-base-build]
     if: always()
