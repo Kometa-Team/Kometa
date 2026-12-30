@@ -167,7 +167,9 @@ jobs:
           git fetch --no-tags origin "${PR_BASE_REF}"
           MERGE_BASE="$(git merge-base FETCH_HEAD "${FETCHED_SHA}")"
           # .github/.wordlist.txt is the spellcheck dictionary that contributors add words to; it is data, not code.
-          PROTECTED="$(git diff --name-only "${MERGE_BASE}" "${FETCHED_SHA}" | grep -E '^(\.github/|docker/|Dockerfile|docker-bake\.hcl$|\.dockerignore$)' | grep -vxF '.github/.wordlist.txt' || true)"
+          # Kept separate so a failed diff stops the step instead of reading as "no protected files".
+          CHANGED_FILES="$(git diff --name-only "${MERGE_BASE}" "${FETCHED_SHA}")"
+          PROTECTED="$(printf '%s\n' "${CHANGED_FILES}" | grep -E '^(\.github/|docker/|Dockerfile|docker-bake\.hcl$|\.dockerignore$)' | grep -vxF '.github/.wordlist.txt' || true)"
           if [[ -n "${PROTECTED}" ]]; then
             echo "::error::This PR changes CI or Docker build files, which are never promoted from a fork:"
             while IFS= read -r path; do echo "::error::  ${path}"; done <<< "${PROTECTED}"
