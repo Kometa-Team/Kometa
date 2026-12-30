@@ -59,7 +59,7 @@ black .
 isort .
 flake8 .
 python scripts/pyright_baseline.py --check
-bandit -r modules/
+bandit -r modules/ -c pyproject.toml
 ```
 
 ## Testing

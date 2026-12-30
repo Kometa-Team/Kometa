@@ -1,7 +1,7 @@
 import csv
 import json
 import re
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405  # external entities are not fetched
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from io import StringIO
 from urllib.parse import quote, urljoin, urlparse
@@ -264,7 +264,7 @@ class Floppy:
             response = self._response(f"{self.url}/list/{list_id}/rss")
             content = response.content.decode("utf-8-sig") if isinstance(response.content, bytes) else str(response.content)
             try:
-                root = ET.fromstring(content)
+                root = ET.fromstring(content)  # nosec B314  # external entities are not fetched
             except ET.ParseError as e:
                 raise Failed(f"Floppy Error: Invalid RSS returned by {self.url}/list/{list_id}/rss: {e}") from e
             for guid in root.findall("./channel/item/guid"):

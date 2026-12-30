@@ -288,6 +288,7 @@ jobs:
                 await github.rest.issues.createComment({ owner, repo, issue_number, body });
               }
             } catch (err) {
+              if (err.status !== 403) throw err;
               core.warning(`Could not post/update status comment (likely a fork PR with a read-only token): ${err.message}`);
             }
 
@@ -328,6 +329,7 @@ jobs:
                 await github.rest.issues.createComment({ owner, repo, issue_number, body });
               }
             } catch (err) {
+              if (err.status !== 403) throw err;
               core.warning(`Could not post/update status comment (likely a fork PR with a read-only token): ${err.message}`);
             }
 

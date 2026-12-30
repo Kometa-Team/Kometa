@@ -42,6 +42,7 @@ jobs:
           echo "tag-name=${tag_name}" >> $GITHUB_OUTPUT
 
       - name: remove tag
+        shell: bash
         env:
           DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
           DOCKER_HUB_ACCESS_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
@@ -50,9 +51,16 @@ jobs:
           TAG_NAME: ${{ steps.get-tag-name.outputs.tag-name }}
         run: |
           HUB_TOKEN=$(jq -n --arg u "${DOCKER_HUB_USERNAME}" --arg p "${DOCKER_HUB_ACCESS_TOKEN}" '{username: $u, password: $p}' \
-            | curl -s -H "Content-Type: application/json" -X POST -d @- https://hub.docker.com/v2/users/login/ | jq -r .token)
+            | curl -sS --fail-with-body -H "Content-Type: application/json" -X POST -d @- https://hub.docker.com/v2/users/login/ | jq -er .token)
           echo "::add-mask::${HUB_TOKEN}"
-          curl -i -X DELETE \
+          status=$(curl -sS -o response.json -w '%{http_code}' -X DELETE \
           -H "Accept: application/json" \
           -H "Authorization: JWT ${HUB_TOKEN}" \
-          "https://hub.docker.com/v2/repositories/${DOCKER_TEAM}/${DOCKER_REPO}/tags/${TAG_NAME}/"
+          "https://hub.docker.com/v2/repositories/${DOCKER_TEAM}/${DOCKER_REPO}/tags/${TAG_NAME}/")
+          echo "HTTP ${status}"
+          cat response.json
+          # 404 is normal: most PRs never had an image.
+          if [[ ! "$status" =~ ^(2[0-9][0-9]|404)$ ]]; then
+              echo "::error::Docker Hub did not delete the tag (HTTP ${status})"
+              exit 1
+          fi

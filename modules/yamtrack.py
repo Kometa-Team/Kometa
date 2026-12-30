@@ -71,7 +71,7 @@ class YamTrack:
             token = login_page.xpath("string(//input[@name='csrfmiddlewaretoken']/@value)")
             next_value = login_page.xpath("string(//input[@name='next']/@value)") or next_path
         except Exception:
-            token = ""
+            token = ""  # nosec B105  # empty CSRF token fallback
             next_value = next_path
 
         data = {"login": self.username, "username": self.username, "password": self.password, "next": next_value}

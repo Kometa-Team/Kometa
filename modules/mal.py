@@ -67,7 +67,7 @@ jikan_base_url = "https://malapi.animemap.dev/v4/"
 OFFICIAL_CLIENT_ID = "006daa2b5a3ae32abaac83f55f9b1ccf"
 uni_code_verifier = "k_UHwN_eHAPQVXiceC-rYGkozKqrJmKxPUIUOBIKo1noq_4XGRVCViP_dGcwB-fkPql8f56mmWj5aWCa2HDeugf6sRvnc9Rjhbb1vKGYLY0IwWsDNXRqXdksaVGJthux"
 urls = {
-    "oauth_token": "https://myanimelist.net/v1/oauth2/token",
+    "oauth_token": "https://myanimelist.net/v1/oauth2/token",  # nosec B105  # token endpoint URL
     "oauth_authorize": "https://myanimelist.net/v1/oauth2/authorize",
     "ranking": f"{base_url}anime/ranking",
     "season": f"{base_url}anime/season",
