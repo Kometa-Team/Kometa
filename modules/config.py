@@ -497,7 +497,7 @@ class ConfigFile:
 
                     def hooks(hook_attr):
                         if hook_attr in self.data["libraries"][library]["webhooks"]:
-                            changes.extend([w for w in util.get_list(self.data["libraries"][library]["webhooks"].pop(hook_attr), split=False) if w not in changes])
+                            changes.extend([w for w in util.get_list(self.data["libraries"][library]["webhooks"].pop(hook_attr), split=False, return_none=False) if w not in changes])
 
                     hooks("collection_creation")
                     hooks("collection_addition")

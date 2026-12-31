@@ -44,6 +44,15 @@ def test_silo_separator_skipped_before_template_expansion(templates, monkeypatch
     metadata.apply_template.assert_not_called()
 
 
+def test_blank_template_is_a_builder_error(monkeypatch):
+    from modules.util import BuilderValidationError
+
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    library = SimpleNamespace(name="Movies")
+    with pytest.raises(BuilderValidationError, match="'template' attribute is blank"):
+        CollectionBuilder(MagicMock(), MagicMock(), "Test", {"template": None}, library=library)
+
+
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("definition", ["release.desc", {"sort_by": "release.desc", "limit": 20, "all": {"label": "<<smart_label>>"}}])
 @pytest.mark.parametrize("selector,value", [("imdb_list", "https://imdb.com/list/example"), ("library_all", True), ("library_search", {"all": {"resolution": "1080p"}})])
