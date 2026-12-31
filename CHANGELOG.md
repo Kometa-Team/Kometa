@@ -9,58 +9,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add the `track_file` builder for Music collections and `music_playlists`. It reads a local M3U, M3U8, or CSV track list in file order, accepting `Artist Name(s)` CSV headers, durations in seconds, `m:ss`, or `h:mm:ss`, and Exportify-style `Duration (ms)` / `Track Duration (ms)` columns (logging and ignoring unusable or out-of-range durations). It matches tracks already in the Music library by album artist first with a fallback to track artist for compilation albums, skips tracks it cannot match, and raises an error when no tracks are parsed from the file(s). A movie or show library cannot use it.
-- Album-level Music collections (not track collections or `music_playlists`) can add missing albums to Lidarr by MusicBrainz album ID when `lidarr.add_missing` is enabled or overridden per collection with `lidarr_add_missing`. **Upgrade note:** `lidarr.add_missing` was previously reserved, so existing configs with `lidarr.add_missing: true` will begin adding missing albums on upgrade unless disabled or overridden with `lidarr_add_missing: false`. Newly added artists are created monitored (`monitored: true`, `monitorNewItems: none`) with only the requested albums monitored so RSS sync and missing searches work, while existing artists keep their current artist-level monitored and `monitor_new_albums` settings (and `add_artists` keeps `monitor_new_albums`). Ambiguous Plex matches, missing MusicBrainz IDs, and Lidarr 404 responses are skipped, and a failed album add logs an error without stopping remaining albums.
-- `text` and `text_file` can build Music collections and playlists, and `plex_id` and `plex_rating_key` are now accepted on Music libraries (defaulting to `track` when `builder_level` is omitted). A `text` or `text_file` line can be an `mbid:`, a `plex://` artist, album, or track id, a Plex rating key, or `Artist - Album - Title`. A title line is kept only when one library track has that artist, album, and title, and literal `#` characters inside `Artist - Album - Title` entries are preserved. Any other unmatched line is logged and skipped, and the rest of the list is still applied. Movie and show lists are unchanged.
-- Add the seerr_requests builder. A movie or show collection can include Seerr requests that are already in that library. Declined requests are left out, and so are titles the library does not have. If Seerr cannot be read, Kometa logs a warning, fails the collection, and leaves existing collection membership unchanged.
-- Add `watched_episode_count` to `library_search` and `smart_filter` on TV libraries. It compares how many episodes of a show have been watched with the same number modifiers as `plays`. `watched_episode_count.is: 0` keeps shows that were never started. `unplayed` and `unplayed_episodes` are unchanged.
-- Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
-
-- Extend local search sorting on Jellyfin, Emby, and Silo with season/show ordering, last-viewed dates, episode added/release dates, unplayed episode counts, resolution, content ratings, progress, random order, and multiple sort fields. Unknown values stay last and sorting precedes limits.
-
-- Extend `unplayed_episodes`, `episode_unplayed`, `episode_progress`, `episode_unmatched`, and `show_unmatched` to Jellyfin, Emby, and Silo using native episode state and local evaluation.
-
-- Add `server_watchlist` for native Plex and Silo watchlists, with explicit unsupported errors on Jellyfin and Emby. Silo supports title, release, and critic rating sorts; watchlist-added dates are unavailable.
-
-- Music `library_search` and `smart_filter` accept `year` with the same comparison suffixes movies and shows already use, such as `year.gt: current_year-5`. The filter matches the album year. A value that is not a year is rejected and the collection is left unchanged.
-- Support descending Jellyfin collection orders for titles, release dates, years, dates added, runtime, content ratings, audience/critic/user ratings, play counts, last played dates, and playback progress through custom ordering on Jellyfin 10.11.5 or later. All library members are sorted, including earlier append results; missing values go last and other libraries' items keep their places in shared collections.
-- Add `server` as an image operation source for Plex, Silo, Jellyfin, and Emby, including supported season and episode artwork. Keep `plex` as an alias on every server type and resolve artwork from each server's image providers.
-- Add `tmdb` as a `mass_content_rating_update` source. It uses the TMDb certification for the TMDb `region` (`US` if not set), written as the media server stores it, for example `de/12` for Germany (`FSK-12` on Jellyfin and Emby). Combined with other sources, such as `[tmdb, mdb_commonsense]`, items without a TMDb certification keep using the next source. If TMDb is unavailable, the current rating is kept. Certifications are cached for the TMDb cache expiration.
-- Add Norwegian language ('no') to language overlay options, and clarification in tooltip about why it needs to be in quote marks
+- Add Jellyfin and Emby as media servers alongside Plex and Silo, with collections, playlists, metadata, artwork and overlays. Add a `media_servers` entry with `type: jellyfin` or `type: emby` and select it on a library with `server`. Plex remains the default, existing `plex:` configuration is unchanged, and the root `plex` block is no longer required. Libraries that use the same collection name share one server-wide collection and each only changes its own items; set `collection_scope: library` on the server to give each library its own. (#3351)
+- Add Silo as a media server, with `type: silo` on a `media_servers` entry. Silo needs episode-upload support (December 1, 2026 or later). Playlists, item deletion, and labels are not available. Request pacing is off by default; set `pace_requests: true` on the server to turn it on. (#3351)
+- Share one library definition across several servers with `servers` and per-server overrides, and limit a run with `--run-servers`, `--plex-only`, `--silo-only`, `--emby-only` or `--jellyfin-only`.
+- Build collections and overlays on Jellyfin, Emby and Silo from their own metadata: library searches, filters, smart filters (saved as ordinary collections where the server has no equivalent), dynamic collections, and overlay selectors such as resolution, HDR and Dolby Vision.
+- Add `delete_collections.less: all` to ignore collection size, which also skips the item count requests on Jellyfin and Emby.
+- Support collection ordering on Jellyfin, Emby and Silo, including `custom` and `custom.desc` and descending sorts on Jellyfin (10.11.5 or later), and more local search sort options.
+- Support mass metadata operations, artwork, ratings and metadata backups on Jellyfin, Emby and Silo, including Silo provider and profile rating targets and the `silo_imdb`, `silo_tmdb`, `silo_tomatoes`, `silo_tomatoesaudience` and `silo_user` rating sources. Options a server can't support are reported.
+- Organise Silo collections into shelves with `silo_shelf` and the `silo_shelves` library setting.
+- Support `visible_library`, `visible_home` and `visible_shared` on Silo.
+- Select a Silo profile by `profile_name` as an alternative to `profile_id`.
+- Log the server name, version and OS when connecting to Silo, Jellyfin or Emby, and the items added to or removed from a Jellyfin or Emby library.
 - Honour `clean_bundles`, `empty_trash` and `optimize` on a `media_servers` entry with `type: plex`. They override the global `plex` block for libraries on that server; a library's own `plex` block still takes precedence. Before, they were silently ignored there.
-- Add a built-in People Poster renderer that recreates the BW, Diiivoy, Diiivoycolor, Rainier and Signature styles at 1000 × 1500 from a transparent person image, with bundled artwork and fonts, as groundwork for generating these posters locally instead of downloading them from the per-style People-Images repositories. Diiivoycolor and Rainier now always keep the subject's color. Adds the `fonttools` and `uharfbuzz` dependencies.
-- Add a persistent People Poster cache in `cache/people_posters` next to the config file, configured with the new `people_posters` mapping (`original_repo`, `transparent_repo`, `branch`, `prune_days`, `render_limit`). Kometa reads each source repository's file list from GitHub one letter folder at a time, only for the folders a run needs and only when a folder has changed, reuses a cached poster until its source image or the style's artwork changes, caps how many posters are generated per run, and removes posters left unused for `prune_days`.
-- Generate People Posters for the `actor`, `director`, `producer` and `writer` defaults locally instead of downloading them from the per-style People-Images repositories, and add the `people_poster` collection and playlist attribute (`name` and `style`). `url_poster` values that point at a `People-Images-<style>` repository are generated locally too. A per-person `url_poster_<<key>>` template variable still overrides the generated poster, and `style: original` uses the plain photograph. When a poster can't be generated, for example because GitHub can't be reached, the published People-Images poster is used for that run.
-- Add the `unused_assets_report` library operation, which writes a YAML list of asset files and folders that no item, collection or playlist uses, checking every library that shares the asset directories and never changing them.
-- Support Silo collection promotion with `visible_library`, `visible_home`, and `visible_shared` using native section rows and acting-profile overrides, with optional multi-server promotion validation cases.
-- Sinhala (Sri Lanka), Southern Soho (Lesotho), Armenian (Armenia), and Dzongkha (Bhutan) added to defaults > overlays > languages
-- Filter library runs by named servers with `--run-servers` or by backend with `--plex-only`, `--silo-only`, `--emby-only`, and `--jellyfin-only`, including environment variable support and combined library selection.
-- Place Silo category shelves at the top using the defaults' resolved `collection_section`, including template variable overrides, then sort shelves without a section alphabetically by name, including “No heading”.
-- Create or reuse Silo collection shelves with `silo_shelf`, including custom collection templates, and automatically group category collections with the opt-in `silo_shelves` library setting. Add a multi-server shelf validation case.
-- Extend the multi-server validation harness with shared and selected-target overlay runs and local metadata backup operations, including artifact checks.
-- Share a library definition across named servers using `servers` with per-server overrides and independent target mapping names.
-- Add Alien & Predator, Babylon 5, Battlestar Galactica, Middle-Earth, Mobile Suit Gundam, Stargate, Sword Art Online, and The Walking Dead Universe playlists to the `playlist` default file, each with its poster. #3995
-- Added the `mdblist_user_lists` dynamic collection type, which creates a collection for each MDBList list owned by the given users, without listing each one. `me` includes the API key owner's private lists. It replaces the `trakt_user_lists` dynamic collection type removed with Trakt support.
-- Added the `mdblist_userlist` builder, which collects movies or shows from your MDBList watchlist, watched history, collection, ratings, or dropped shows, sorted by date added, release, title, or rating. It replaces the removed `trakt_userlist` builder.
-- Added the `mdblist_list_details` builder, which works like `mdblist_list` and also uses the first list's MDBList description as the collection summary. It replaces the removed `trakt_list_details` builder.
-- Jellyfin collections now support `collection_order: custom` and `custom.desc`, so a collection built from a list, such as a chart or an MDBList list, keeps the list's order. Before, Kometa warned that custom ordering wasn't supported and kept the release-date or alphabetical order Jellyfin was set to. This needs Jellyfin 10.11.5 or later. Emby still doesn't support it.
-- Add the `library_all` and `library_search` builders, which select every item or search the library on any media server: Plex, Jellyfin, Emby or Silo. They replace `plex_all` and `plex_search`, and the shipped defaults now use them.
+- Add the `library_all` and `library_search` builders, which select every item or search the library on any media server. They replace `plex_all` and `plex_search`, and the shipped defaults now use them.
 - Add `library_pilots` to select Season 1, Episode 1 from each show on Plex, Jellyfin, Emby, and Silo. The old `plex_pilots` name remains as a deprecated alias.
+- Add `server_watchlist` for native Plex and Silo watchlists, with explicit unsupported errors on Jellyfin and Emby. Silo supports title, release, and critic rating sorts; watchlist-added dates are unavailable.
+- Add the global/library `allow_smart_fallback` setting (default `true`). Set it to `false` to skip smart-filter and smart-label definitions requiring ordinary collection fallbacks, with a warning and no changes to existing collections. Native smart collections still run.
+- Add `watched_episode_count` to `library_search` and `smart_filter` on TV libraries. It compares how many episodes of a show have been watched with the same number modifiers as `plays`. `watched_episode_count.is: 0` keeps shows that were never started. `unplayed` and `unplayed_episodes` are unchanged.
+- Add the `seerr_requests` builder. A movie or show collection can include Seerr requests that are already in that library. Declined requests are left out, and so are titles the library does not have. If Seerr cannot be read, Kometa logs a warning, fails the collection, and leaves existing collection membership unchanged.
+- Add a read-only `listrr_list` / `listrr_list_details` builder for Listrr movie and show lists. It uses an optional `listrr.apikey` and reads list membership from the Listrr API.
+- Add the `mdblist_user_lists` dynamic collection type, which creates a collection for each MDBList list owned by the given users, without listing each one. `me` includes the API key owner's private lists. It replaces the `trakt_user_lists` dynamic collection type removed with Trakt support.
+- Add the `mdblist_userlist` builder (your MDBList watchlist, history, collection, ratings or dropped shows) and the `mdblist_list_details` builder (a list plus its description as the summary). They replace the removed `trakt_userlist` and `trakt_list_details` builders.
 - Date values accept `today-N` for N days ago, such as `release.after: today-90` in `imdb_search` or `primary_release_date.gte: today-90` in `tmdb_discover`. It also works in `anilist_search` and in the `.before` and `.after` modifiers of library searches, smart filters, and filters. Kometa works out the date on every run; a smart filter keeps the date from the last run.
-- Add linked server application icons to the `library_search` field tables, sort options, and server builder tables; generalize the server builder reference.
+- Add the `track_file` builder for Music collections and `music_playlists`. It reads a local M3U, M3U8, or CSV track list in file order, accepting `Artist Name(s)` CSV headers, durations in seconds, `m:ss`, or `h:mm:ss`, and Exportify-style `Duration (ms)` / `Track Duration (ms)` columns (logging and ignoring unusable or out-of-range durations). It matches tracks already in the Music library by album artist first with a fallback to track artist for compilation albums, skips tracks it cannot match, and raises an error when no tracks are parsed from the file(s). A movie or show library cannot use it.
+- Album-level Music collections can add missing albums to Lidarr by MusicBrainz album ID, using `lidarr.add_missing` or `lidarr_add_missing`. **Upgrade note:** `lidarr.add_missing` was previously reserved, so configs that already set it to `true` will start adding albums. Set `lidarr_add_missing: false` or turn it off to avoid this.
+- `text` and `text_file` can build Music collections and playlists, and `plex_id` and `plex_rating_key` are now accepted on Music libraries. A line can be an `mbid:`, a `plex://` artist, album or track id, a Plex rating key, or `Artist - Album - Title`.
+- Music `library_search` and `smart_filter` accept `year` with the same comparison suffixes movies and shows already use, such as `year.gt: current_year-5`. The filter matches the album year. A value that is not a year is rejected and the collection is left unchanged.
+- Generate People Posters locally for the `actor`, `director`, `producer` and `writer` defaults, with the new `people_poster` attribute, `people_posters` settings and a cache in `cache/people_posters`. The published People-Images poster is used if one can't be generated.
+- Add `server` as an image operation source and `reset_overlays` value on every media server, including season and episode artwork, with `plex` kept as an alias.
+- Add the `replace_overlaid_posters` library attribute (`server`, `plex` or `tmdb`). When an item's poster already has overlays, Kometa uses the item's original-poster backup if it has one, or else a poster from that source, instead of skipping the item with `This item's poster already has an Overlay`. It has no effect on Silo, where Kometa can't detect this.
+- Add `tmdb` as a `mass_content_rating_update` source. It uses the TMDb certification for the TMDb `region` (`US` if not set), written as the media server stores it, for example `de/12` for Germany (`FSK-12` on Jellyfin and Emby). Combined with other sources, such as `[tmdb, mdb_commonsense]`, items without a TMDb certification keep using the next source. If TMDb is unavailable, the current rating is kept. Certifications are cached for the TMDb cache expiration.
+- Add the `unused_assets_report` library operation, which writes a YAML list of asset files and folders that no item, collection or playlist uses, checking every library that shares the asset directories and never changing them.
+- Add Alien & Predator, Babylon 5, Battlestar Galactica, Middle-Earth, Mobile Suit Gundam, Stargate, Sword Art Online, and The Walking Dead Universe playlists to the `playlist` default, each with its poster. (#3995)
+- Add Norwegian, Sinhala, Southern Soho, Armenian and Dzongkha to the languages overlay default. Norwegian must be quoted as `'no'`.
+- Publish a Docker tag for each major version from 3.0.0, such as `kometateam/kometa:v3`, which always points to the newest release of that major version.
 
 ### Changed
 
 - Ordered image-source lists now continue to later sources when `server` or its `plex` alias has no suitable image. Previously, `plex` stopped the list even when it found no image.
 - Plex now accepts a `db_cache` from 8 to 1024 MB. Kometa uses 1024 for a larger value, such as the 4096 or 8192 in earlier documentation examples, and 8 for a value from 1 to 7, and logs a warning. A negative value is a config error. `0` still leaves the server's setting alone. When Kometa changes the setting, it now logs a warning that Plex must be restarted for the change to take effect. Before, Kometa sent the configured value as is. A `db_cache` in a `media_servers` entry must now be an integer.
-- Reorganize the Jellyfin and Emby documentation into a shorter setup guide and linked guides for collections, filtering, artwork and overlays, and troubleshooting, with advanced details in expandable sections.
-
 - `network` dynamic collections, including the `network` default, now run on Plex libraries that use a custom metadata provider (Plex Media Server 1.43+), using the networks the provider supplies. Before, Kometa refused them with `network only works with the New Plex TV Agent`.
 - Sorting a Plex collection or playlist with a custom order now moves only the items that are out of place. Before, once one item was out of place, for example a new entry in a long chart, every item after it was moved one by one. A new entry in a 600-item list now takes one move instead of several hundred, which saved up to an hour per run on libraries with large chart collections. Items that are already in the right order relative to each other stay where they are, and the resulting order is the same as before.
 - `<<title>>` in a collection's `sort_title` now moves a leading `The`, `A` or `An` to the end, as intended: `The Lord of the Rings` sorts as `Lord of the Rings, The`. The check never matched before, so the article stayed at the front. Default collections whose names start with an article use `<<title>>` in their sort title, so they will be re-sorted on the next run. #3955
-- A Jellyfin, Emby, or Silo server that redirects a request to another host, port, or scheme no longer receives `token` on the redirected request. Kometa logs one warning with the address to use as `url`, without the path of the request that was redirected.
-- On Jellyfin and Emby, a newly created collection is added to the collection list Kometa already holds, instead of Kometa reloading every collection and its item count. On servers with many collections this saved up to a minute for each new collection, so runs that create many collections, such as a first run, finish much sooner.
 - A text overlay that uses a special text variable on an item type that variable does not support, such as `<<bitrate>>` on a show or `<<episode_count>>` on a movie, is now a config error for that overlay. Before, the overlay rendered the placeholder text literally. `<<original_title>>` now works only on movies and shows, as documented; on a season overlay it is now a config error.
+- The overlay summary table now shows at normal log level, and the applied-overlays log lists only overlays that were actually rendered. Top rating badges now need an available rating.
+- Operation logs are clearer: unchanged studios and dates are reported, studio updates are in the summary, and missing-ID and invalid-rating messages name the item's title.
 
 ### Deprecated
 
@@ -69,149 +62,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Include version-matched JSON schemas in official Docker images so schema validation works without a separate schema mount.
+- Overlays are now re-rendered only when the text a text overlay shows has changed. Before, Kometa compared raw values instead, which re-rendered items on every run without any visible change: every value ever cached for an item was compared, including values such as `user_rating` that an earlier overlay setup showed and that are never updated once no overlay uses them; a rating that changed below the shown precision, for example a TMDb rating from 6.751 to 6.758 shown as `67%`, counted as a change; and a text overlay whose value couldn't be found, such as a missing Rotten Tomatoes score, was retried by re-rendering the item on every run. Kometa now works out each text overlay's text before deciding, compares it with the text the poster was rendered with, and renders that same text. A missing value is still looked up on every run, and the item is rendered once it is found. On a Movies library, the share of items re-rendered per run because of overlay text dropped from about 90% to 0%.
+- When every poster uploaded to a Plex item already has overlays, Kometa no longer picks the last of them as the original. It now continues to TMDb, or reports that no poster was found.
+- Overlay runs look up a missing rating once, carry on when the server rejects a poster restore, and no longer wrap long progress lines.
+- Fix the `ratings` overlay default logging `Overlay Error: No builders were found` on every run when a rating slot uses `serializd` or `floppy`. Neither source has a "Top" badge, but the `Rating<n>Top` overlay was not skipped for them. It now is, as it already was for `tmdb`, `mal` and the other sources without a "Top" badge.
+- Fix overlays failing on values cached from Trakt before its removal, and show the Trakt removal message for retired Trakt text variables and builder names.
+- The `streaming` overlay default now finds Prime Video when `region` is not set. It used provider ID 119 instead of 9 for the default region `US`, so Prime Video found nothing.
+- Accept uppercase region codes such as `DE` or `GB` for the `streaming` overlay's `region` template variable in the config schema. It only allowed a copy of the lowercase language codes (`us`, `de`, `pt-br`), so valid configs were flagged in editors and `--validate`.
 - `delete_collections` with `configured: false` and the unconfigured-collection report now treat two titles as the same when only the letter case differs. Before, a case change such as Men In Black to Men in Black deleted the collection every run, and Plex reused the old tag casing when it was created again. `configured: true` keeps exact-case title matching. (#4052)
-- When Box Office Mojo refuses requests, which can happen on a long first run of a large chart, the `mojo` builders now stop, log why, and leave the existing collection unchanged. Before, they kept requesting and could return a partial list. Titles already looked up are no longer looked up again when the cache expires.
-- The `mojo` builders find titles again. Box Office Mojo changed its release pages, so each lookup failed with `IMDb ID not found` and collections came back empty.
-- Fix `range_data` in `mojo_domestic` and `mojo_international`. A specific date with `range: daily` now selects that day's chart; before, Kometa logged a warning and used today's chart. `range: monthly` no longer fails with an `AttributeError`, and a quoted week number such as `"5"` now selects week 5 instead of week 50. Values such as `Current`, `Q1`, and a quoted `year` no longer fail or request a missing chart, and a fixed week with an explicit `year` keeps that year when Kometa runs around New Year.
-
-- `range()` schedules now work on Python 3.15. Before, each one failed with `Day of month directive '%d' may not be used without a year directive`, so every collection with a date range, such as the `seasonal` default, was skipped.
-- `mass_metadata_update`, `mass_poster_update` and `mass_background_update` now use the `language` option when `tmdb` is not the first source in the list. Before, it was ignored and the default TMDb language was used.
-- `mdb_commonsense` no longer uses MDBList's estimated age for items read from the cache that have no real Common Sense rating. Cached and fresh MDBList data now give the same result, including for rows already cached. (#4047)
-
-- When neither Kometa Utilities nor the IMDb download can supply episode ratings, `mass_episode_*_rating_update` leaves those ratings unchanged. Before, sources listed after `imdb`, including `remove` and `reset`, could remove or replace them.
-
-- Fix native builder schema coverage, playlist search and watchlist dispatch, deprecated alias collisions and template precedence, pilot overlays with mixed targets, and stale native episode state and missing Silo sort dates. Preserve Silo validation errors for invalid sort options.
-
-- `mal_userlist` no longer leaves out anime that MyAnimeList marks as not safe for work. They count towards `limit`, and with add-missing enabled, titles that aren't in the library, including adult ones, can now be sent to Radarr, Sonarr or Seerr.
-- `mojo_international` now uses the chart set in `chart`, such as `germany`, and the international chart by default. Before, it always returned the US domestic chart. `mojo_never`, `mojo_all_time`, and `mojo_record` also keep their country or content rating past the first 200 results. The holiday charts in `mojo_record`, such as `mlk` and `easter_opening`, no longer fail, the `g/pg` rating no longer returns an empty chart, and chart names such as `Germany` work in any case. The collection schema now accepts `chart` in `mojo_international`.
-- The `tmdb_year`, `tmdb_vote_count` and `tmdb_vote_average` filters now apply when used without a modifier or with `.not`. Before, those two forms let every item through.
-
-- A movie whose cached TMDb collection was deleted on TMDb no longer logs a TMDb error on every run. Kometa removes those cached movie rows and logs a warning, so the next run loads the movie from TMDb again. A collection id written in the config still fails if it is missing on TMDb. #4063
-- An unrecognized TZ, such as US/Eastern when the system zone data does not include it, now logs one warning and the schedule stays on UTC. Before, KOMETA_TIMES ran on UTC with no log line. A zone the system can resolve is left as it is. (#4058)
-- The `imdb_keyword` filter now compares `minimum_percentage` as a percentage, accepts the `minimum_*` options one at a time, and works with `.regex`.
+- Disabled separators no longer block a later separator of the same name, and per-key dynamic collection names are honoured when checking for duplicates.
+- Use distinct Other Regions and Other Continents translations in movie/show defaults so they do not overwrite Other Countries collections and artwork.
+- Fix template variables that use `<<collection_name>>`, such as `sort_title: "090 Franchise - <<collection_name>>"` on the `franchise` and `universe` defaults, being silently dropped for collections without a `name_<<key>>` or `title_override`. `<<collection_name>>` now falls back to the collection's name when the template's own name needs an optional variable that isn't set. #3955
 - Sorting recommendation hubs now keeps collections below Plex's Continue Watching row on Movies and TV Shows. Before, the first moved collection could be placed above it. (#4051)
 - Music smart_url values with a multi-digit Plex type, such as a track collection (type=10), now keep that type. Before, Kometa read only the first digit, so the collection was created as a movie (type=1). (#4050)
-- Prevent Plex account lookups from changing the server's advertised capabilities and version, which could hide it from clients when a server token was used.
 - Fix Plex resolution filters rejecting numeric resolutions such as 480p, 720p, and 1080p, and resolution exclusions keeping those items. Compare Plex resolution keys consistently while preserving regex matching.
-- Restore discovery+ and Paramount+ streaming collections in the U.S. by using current TMDb watch provider IDs, including when the region is not set.
-- Accept uppercase region codes such as `DE` or `GB` for the `streaming` overlay's `region` template variable in the config schema. It only allowed a copy of the lowercase language codes (`us`, `de`, `pt-br`), so valid configs were flagged in editors and `--validate`.
-- Complete native overlay text support for version counts, episode counts, editions, season titles, Silo bitrates, runtimes, and generic critic/audience ratings. Warn when aggregate runtime has no usable durations. Episode counts on Jellyfin and Emby count only episodes that exist, not missing ones. `<<season_title>>` on Silo episodes uses custom season names, and an untitled season 0 shows `Specials`, as on Plex.
-- Fix bitrate text overlays on Jellyfin and Emby by reading native media sources in kilobits per second. Preserve first, highest, and lowest bitrate selections and report missing values as overlay warnings.
-- Keep readable People Poster cache files usable when their timestamps cannot be updated, and use the published poster fallback when generation encounters a filesystem error.
-- Resolve FlickList list URLs from the list's web page when the public user-list API omits the list, as a temporary workaround for lists that are accessible by ID but missing from that endpoint.
-- Preserve saved originals when migrating older Emby/Jellyfin overlay-cache records, and reapply unchanged overlays after Emby or Jellyfin poster resets, track the uploaded poster image tag, and preserve original backups when replacement downloads fail.
-- Align resolution overlays on Jellyfin and Emby: use the requested season or episode search level and classify widescreen SD correctly.
-- On Jellyfin and Emby, a show collection built from a `smart_filter` with `type: episodes` or `type: seasons`, such as the `New Episodes` collection of the `basic` default, now holds the shows of the matching episodes or seasons, each once, as on Plex. Before, Kometa rejected every match as not a show and the collection stayed empty (#3945).
-- The cache now drops the old `mal_data3` and `overlay_special_text` tables on startup. A missing comma had joined their names, so neither was dropped.
-- The `Battlestar Galactica (Reboot) (Proper Viewing Order)` playlist in the `playlist` default now gets its own poster. Before, it used the Timeline Order poster. (#3995)
-- Radarr's add summary now pluralizes on the total it reports: `2 Movies already exist in Radarr`. Before, it went by the number of movies skipped because they were in the cache, so two movies already in Radarr logged `2 Movie already exist in Radarr`.
-- The `streaming` overlay default now finds Prime Video when `region` is not set. It used provider ID 119 instead of 9 for the default region `US`, so Prime Video found nothing.
-- `spotify_chart`, `apple_chart` and `itunes_chart` collections with `collection_order: custom` on Silo are now in chart-rank order. Before, Silo got the items in the order the library returned them. With `collection_order: custom.desc`, chart collections are now in reverse chart order on every server. Before, Plex ignored `custom.desc` for charts and used chart order.
 - A collection or overlay that sets `ignore_blank_results` and whose Plex search matches nothing now logs `No items in Plex match this search` as info, instead of the warning `Plex Error: No Items found in Plex`. Matching nothing is expected there. Other errors still log a warning, and an overlay that finds nothing is still listed in the summary as `No Items found`. (#3982)
-- Rotten Tomatoes critic scores shown with Plex's Certified Fresh icon (`rottentomatoes://image.rating.certified`) are now read as critic scores (`plex_tomatoes`). Before, Kometa read them as audience scores, so `plex_tomatoes` was empty for Certified Fresh items. Kometa now uses the critic or audience type Plex stores with each rating, and falls back to the icon when there is none.
-- Items matched by a Plex custom metadata provider (Plex Media Server 1.43+, GUIDs starting with `tv.plex.agents.custom.`) now get their TVDb, TMDb and IMDb IDs from the item's external GUIDs, as items matched by the Plex agents do. Before, Kometa logged `Agent … not supported` and skipped them in every builder and operation that needs an ID.
-- Overlays are now re-rendered only when the text a text overlay shows has changed. Before, Kometa compared raw values instead, which re-rendered items on every run without any visible change: every value ever cached for an item was compared, including values such as `user_rating` that an earlier overlay setup showed and that are never updated once no overlay uses them; a rating that changed below the shown precision, for example a TMDb rating from 6.751 to 6.758 shown as `67%`, counted as a change; and a text overlay whose value couldn't be found, such as a missing Rotten Tomatoes score, was retried by re-rendering the item on every run. Kometa now works out each text overlay's text before deciding, compares it with the text the poster was rendered with, and renders that same text. A missing value is still looked up on every run, and the item is rendered once it is found. On a Movies library, the share of items re-rendered per run because of overlay text dropped from about 90% to 0%.
-- Fix the `ratings` overlay default logging `Overlay Error: No builders were found` on every run when a rating slot uses `serializd` or `floppy`. Neither source has a "Top" badge, but the `Rating<n>Top` overlay was not skipped for them. It now is, as it already was for `tmdb`, `mal` and the other sources without a "Top" badge.
-- Silo collections shown on Home or a library page, for example through `visible_home`, `visible_shared` or `visible_library`, can now be deleted. Silo refuses to delete a collection that a section still shows, so `delete_not_scheduled` and other deletions failed, and the run reported the collection as not found. Kometa now removes those sections first. When a server refuses any deletion, the run logs the server's error and reports that the collection could not be deleted.
-- Silo libraries now pick up items added to or removed from the library since the last run. Kometa saved each library's item list for as long as `cache_expiration` (60 days by default) and reused it without asking the server, so new movies or shows were missing from collections and overlays until the cache expired. Kometa now lists the library on every run, rebuilds the saved list when it has changed, and fetches details only for new items.
-- Build the develop Docker image with dependencies from its own checkout instead of a potentially stale shared base image.
-- Keep rebuilt Jellyfin and Emby smart-filter collections synchronized by default, removing items that no longer match even when the library uses append mode. Use a supported display order instead of warning about an automatically inherited sort, while preserving explicit collection settings. #3946
-- Match show and season searches on `resolution`, `hdr`, `has_dolby_vision`, `audio_language` and `subtitle_language` against their episodes on Jellyfin and Emby. Before, the default resolution and language overlays found no shows or seasons there, because a show has no media of its own (#3986).
-
-- Fix overlays failing with `AttributeError: 'ConfigFile' object has no attribute 'Trakt'` for items whose overlay value cache still holds a `trakt_rating` or `trakt_user_rating` entry from before Trakt support was removed. The stale entry is now skipped, and the item's other overlays are applied as usual.
-- Fix the Discord `version` webhook failing with `400 [Bad Request] {'embeds': ['0']}` when the new commits or release notes are longer than Discord's 1,024-character field limit. Long notes are now cut at a line break and end with a link to the full commit list or release notes. Other Discord fields, such as long lists of added or removed items, are cut to the limit too. #3954
-- Fix template variables that use `<<collection_name>>`, such as `sort_title: "090 Franchise - <<collection_name>>"` on the `franchise` and `universe` defaults, being silently dropped for collections without a `name_<<key>>` or `title_override`. `<<collection_name>>` now falls back to the collection's name when the template's own name needs an optional variable that isn't set. #3955
-- Add the missing `tt` prefix to Jellyfin, Emby and Silo IMDb IDs stored as digits only, such as `1523606`, so MDBList no longer rejects them with `Invalid media_id` and IMDb lookups match them. Other malformed IMDb IDs are ignored, with a debug message. #3947
-- Explain why the `network` dynamic collection type and default don't work on Emby, which has no separate network field, and point to `studio` instead of the Plex TV Agent. #3933
-- Stop warning about missing `clean_bundles`, `empty_trash` and `optimize` Plex settings on every run when the config has no global `plex` block, for example when every library uses a Jellyfin, Emby or Silo server from `media_servers`. #3936
-- Treat an MDBList score of `-1`, which MDBList returns when it has no score yet, as missing instead of invalid. These responses, often for new or niche titles, are now cached instead of being requested again on every run, and no longer log a warning. #3935
-- Fix the `content_rating_*` defaults missing Emby ratings stored with their country in front, such as `GB-15`, `DE-16`, `FSK-16` and `AU-MA15+`. Jellyfin and Emby content-rating collections and filters now also match these ratings in the defaults' form (`gb/15`, `de/16`, `au/MA15+`); filters written in the stored form still match. #3932
-- Fix TMDb, TVDb and IMDb filters (such as `original_language` and `origin_country`) never matching Jellyfin, Emby and Silo items, and Trakt, MDBList and other list syncs, `list_export` and Seerr `add_existing` skipping them. TMDb filters on those servers' shows use the show's own TMDb ID when it has one. #3931
-- Fix Jellyfin and Emby libraries that use the same collection name removing each other's items from the shared server-wide collection, or deleting it. Each library now only adds, removes and counts its own items in a shared collection, and deletes it only when no other library's items remain. The new `collection_scope: library` server setting gives each library its own collection instead, named after the library. #3920
-- On Jellyfin and Emby, `delete_collections`, `show_unmanaged`, `show_unconfigured`, `assets_for_all_collections`, `mass_collection_mode` and dynamic collections with `sync: true` now skip collections that hold only another library's items. Before, every library on the server acted on every collection, so a movie library listed a TV library's collections as unconfigured and could upload its own assets to them. `--delete-collections` skips them too. A collection that is kept because another library still has items in it is no longer also logged as deleted, including when a renamed default removes the collection under its old name. #3985
-- Fix Jellyfin 12 rejecting item updates with HTTP 500 for items that have trickplay images. Item updates on Jellyfin and Emby no longer send back read-only fields (`Trickplay`, `MediaSources`, `MediaStreams`, `Chapters`, `ImageBlurHashes`, `UserData`) or Kometa's internal fields. One item failing to get the `Overlay` label no longer stops the rest from being labeled. #3919
-- Fix the People-Images poster of the `actor`, `director`, `producer` and `writer` defaults for people whose name starts with a digit or punctuation, such as 50 Cent. The `key_name_first_letter` template variable is now the name's first character uppercased, matching the repositories' folders, instead of `#`.
-- Fix the item count of an existing Jellyfin or Emby collection after collection operations list the collections without item counts. A collection that gained no item in a run was reported below `minimum_items`, received no detail update, and was deleted with `delete_below_minimum` enabled. With the true count, `limit` and `sync_mode: sync` now apply to an existing collection as they do on Plex.
-- Map the full library during scoped schedule runs so provider-ID playlists retain existing members and do not treat out-of-scope items as missing. #3903
-- Fix library connections that returned HTTP 401 on Jellyfin 12 with legacy authorization disabled by also sending the key in the `Authorization` header.
-- Compare Docker source integrity against the commit baked into the image (`.kometa_sha`) instead of a container `KOMETA_GIT_SHA` kept from an older image, which reported unmodified images as `MODIFIED`; warn when the two disagree, and show the compared upstream commit and its date in `MODIFIED` results.
-- Skip the existing-collection lookup for overlay definitions, which never build a collection; a missed title search fell back to listing every collection in the library once per overlay.
-
-- Limit overlay gathering in `diff` schedule runs to the newly seen items (and, in show libraries, their seasons and episodes) instead of searching the whole library for every overlay, and skip overlays when nothing is new.
-- Limit overlay gathering on Plex libraries in the `added(...)`, `index(...)` and `items(tmdb|tvdb|imdb:...)` schedule modes the same way as `diff`, so a run with a few items in scope no longer reloads every matching item in the library, and skip overlays when nothing is in scope. These modes and `diff` also work on Jellyfin, Emby and Silo, and leave the overlays on items outside the scope alone. #3889
-- An invalid schedule with the `.not` modifier, such as `weekly.not(mnday)`, no longer counts as scheduled. It logs the same error as before and does not run, like an invalid schedule without `.not`. A collection with such a schedule and `delete_not_scheduled: true` is now deleted, because it counts as not scheduled.
-
-- Recognize TVDb, TMDb and IMDb identifiers embedded in Plex NFO Series agent GUIDs when mapping TV and anime libraries. #3879
-- Reject empty native search groups, restore Silo personal-rating badge builders and native diff-schedule IDs, correct season-number filters, and isolate native overlay value caches by server, library, and acting profile/user.
-- Avoid rescanning active collection files for configured-name tracking, and honor per-key dynamic collection names when detecting duplicates across files.
-- Avoid a false blank collections error when every static collection is intentionally disabled, including disabled separators in dynamic defaults.
-- Warn and skip metadata, collection display, sorting, and operation settings unsupported by a native server while continuing supported updates.
-- Check multi-server validation file permissions only on POSIX systems, while retaining isolation and overwrite tests on Windows.
-- Group packaged chart defaults on Silo's shared Chart Collections shelf without requiring a separate chart separator, preserving section and name overrides.
-- Merge collections with the same Silo shelf name even when their section values differ; use the lowest section for ordering.
-- Group packaged awards defaults on Silo's shared Award Collections shelf, even when the separate award separator is omitted, preserving section and name overrides.
-- Retry Silo collection reads interrupted by revision changes and recover a stale collection PATCH once when the fields being updated are unchanged, preserving concurrent edits to those fields.
-- Skip unsupported playlist reports on native media servers during mixed-server runs.
-- Reject empty native search groups, restore Silo personal-rating badge builders and native diff-schedule IDs, correct season-number filters, and isolate native overlay value caches by server, library, and acting profile/user.
-- Honor targeted native catalog and asset updates after shared API changes, restore native adapter test coverage, and correct type annotations without increasing the Pyright baseline.
-- Measure disabled timing instrumentation overhead using CPU time so parallel CI scheduling does not cause false failures.
-- Check Jellyfin/Emby backdrop lists before retrying interrupted remote downloads; stop on changed or unverifiable lists to avoid duplicate additions, and include artwork type in image-operation errors.
-- Retry Jellyfin/Emby catalog reads after Cloudflare 520–524 responses and retry remote fixed-slot artwork replacements after transient connection failures, without replaying backdrop additions.
-- Treat invalid Jellyfin/Emby TMDb and TVDb provider IDs such as `UNKNOWN` as missing so metadata lookups can use another provider instead of crashing.
-- Skip redundant overlay tag removal when the tag is absent and batch Jellyfin/Emby catalog cache updates during overlay removal while keeping server writes synchronous.
-- Warn and skip Plex collection visibility modes on native servers so shared operation settings do not produce configuration errors.
-- Validate Jellyfin/Emby cached catalog membership against a fresh lightweight listing before reuse, and restart interrupted catalog scans to exclude removed items.
-- Combine pending Jellyfin/Emby operation metadata changes into one request per item using loaded item data, batch local cache patches in groups of 100, and report write progress and failures. Personal ratings retain their separate endpoint.
-- Accept the shared operations reload element-exclusion argument on Jellyfin, Emby, and Silo; Plex XML exclusions do not alter native JSON reads.
-- Render native episode overlays on the landscape canvas instead of stretching episode artwork into portrait dimensions.
-- Map Jellyfin/Emby runtime ticks to milliseconds for runtime text overlays on movies, shows, seasons, and episodes.
-- Reuse Jellyfin/Emby cached catalogs for overlay cleanup tag and backup checks instead of repeating server searches; include tag filters in request diagnostics.
-- Preserve Jellyfin/Emby catalogs across overlay artwork writes and patch only matching cached items after metadata/user-state writes without extending cache expiry.
-- Support `plex_all` season and episode selection on Jellyfin, Emby, and Silo using the cached catalog without fetching media details for every item.
-- Skip Jellyfin TV studio dynamic collections with a warning rather than duplicating network collections.
-- Route Jellyfin collection reads before metadata writes through the user-data-free listing endpoint as well as collection reloads.
-- Use a single fresh paginated Jellyfin/Emby collection listing for collection operations instead of reloading each box set, and request only collection metadata fields.
-- Avoid Jellyfin playback-state aggregation when reloading collection metadata during collection operations.
-- Use lightweight pages for Jellyfin/Emby collection listings to avoid repeated expensive metadata timeouts, and stop collection creation when an existence lookup fails.
-- Skip `docker-bake.hcl` in Docker source integrity scans while continuing to verify it in source checkouts.
-- Fix the IMDb option of library operations, IMDb overlay ratings and IMDb rating filters on Jellyfin, Emby and Silo libraries, which stopped the library with `no attribute 'prefetch_imdb'`. #3925
-- Reject overlays that use the retired `<<trakt_rating>>` or `<<trakt_user_rating>>` text variables with the Trakt-removal message when the overlay file loads, instead of a "Trakt is not configured" or "No Trakt rating found" error for each item.
-- Report the Trakt-removal message for the retired `trakt_watched`, `trakt_collected`, and `trakt_recommended` builder aliases, like the other retired Trakt builders.
-- `--ignore-schedules` no longer overrides a missed `range(...)` inside `all[...]`, such as `all[non_existing, range(10/05-10/31)]`. This covers the `schedule` of a collection and of a collection, metadata or overlay file entry, and `schedule_overlays`. A range on its own was already respected.
-- Stop `cache_builders` from reusing the result of another library or of a run limited to some items. Before, a second library could get the items of the first one with AniDB, AniList, MyAnimeList, library, Tautulli, Tracearr, Radarr, Sonarr, Lidarr and music chart builders, and a limited run, such as `diff`, could make the next full run remove the other items from a synced collection. These results are now saved for each library and its connection, and are loaded again once after the update. Lists that do not depend on a library, such as TMDb and IMDb lists, are still loaded once for all libraries of the same type. #4105
 - A library running in a schedule mode with no items in scope, such as `diff` when nothing is new, no longer reports `Plex Error: No Items found in Plex` as a warning or error for builders like `plex_all`. Kometa logs `No items in scope for schedule mode diff` instead. An empty library on a full run still reports the error. #3982
+- Stop `cache_builders` from reusing the result of another library or of a run limited to some items. Before, a second library could get the items of the first one with AniDB, AniList, MyAnimeList, library, Tautulli, Tracearr, Radarr, Sonarr, Lidarr and music chart builders, and a limited run, such as `diff`, could make the next full run remove the other items from a synced collection. These results are now saved for each library and its connection, and are loaded again once after the update. Lists that do not depend on a library, such as TMDb and IMDb lists, are still loaded once for all libraries of the same type. #4105
+- Map the full library during scoped schedule runs so provider-ID playlists retain existing members and do not treat out-of-scope items as missing. #3903
+- Restore discovery+ and Paramount+ streaming collections in the U.S. by using current TMDb watch provider IDs, including when the region is not set.
+- The `genre` collection defaults now find posters for Spanish and Italian genre names, instead of requesting image files that do not exist. (#4109)
+- The `mojo` builders find titles again, and when Box Office Mojo blocks requests they stop and leave the collection unchanged instead of building a partial list.
+- Fix `range_data`, `year`, `chart` and the record, never and all-time charts in the `mojo` builders. `mojo_international` now returns the chosen country's chart, or the international chart by default, instead of the US one.
+- `spotify_chart`, `apple_chart` and `itunes_chart` collections with `collection_order: custom.desc` are now in reverse chart order. Before, Plex ignored `custom.desc` for charts.
+- `mal_userlist` no longer leaves out anime that MyAnimeList marks as not safe for work. They count towards `limit`, and with add-missing enabled, titles that aren't in the library, including adult ones, can now be sent to Radarr, Sonarr or Seerr.
+- Resolve FlickList list URLs from the list's web page when the public user-list API omits the list, as a temporary workaround for lists that are accessible by ID but missing from that endpoint.
+- IMDb chart `limit` is now sent to Kometa Utilities, and IMDb ratings and genres for items outside the library are requested in batches.
+- The `imdb_keyword` filter now compares `minimum_percentage` as a percentage, accepts the `minimum_*` options one at a time, and works with `.regex`.
+- The `tmdb_year`, `tmdb_vote_count` and `tmdb_vote_average` filters now apply when used without a modifier or with `.not`. Before, those two forms let every item through.
+- Items matched by a Plex custom metadata provider (Plex Media Server 1.43+, GUIDs starting with `tv.plex.agents.custom.`) now get their TVDb, TMDb and IMDb IDs from the item's external GUIDs, as items matched by the Plex agents do. Before, Kometa logged `Agent … not supported` and skipped them in every builder and operation that needs an ID.
+- Recognize TVDb, TMDb and IMDb identifiers embedded in Plex NFO Series agent GUIDs when mapping TV and anime libraries. #3879
+- Rotten Tomatoes critic scores shown with Plex's Certified Fresh icon (`rottentomatoes://image.rating.certified`) are now read as critic scores (`plex_tomatoes`). Before, Kometa read them as audience scores, so `plex_tomatoes` was empty for Certified Fresh items. Kometa now uses the critic or audience type Plex stores with each rating, and falls back to the icon when there is none.
+- A movie whose cached TMDb collection was deleted on TMDb no longer logs a TMDb error on every run. Kometa removes those cached movie rows and logs a warning, so the next run loads the movie from TMDb again. A collection id written in the config still fails if it is missing on TMDb. #4063
+- `mdb_commonsense` no longer uses MDBList's estimated age for items read from the cache that have no real Common Sense rating. Cached and fresh MDBList data now give the same result, including for rows already cached. (#4047)
+- Treat an MDBList score of `-1`, which MDBList returns when it has no score yet, as missing instead of invalid. These responses, often for new or niche titles, are now cached instead of being requested again on every run, and no longer log a warning. #3935
 - Stop Kometa from waiting out MDBList's daily API limit. Once the limit is used up, MDBList sends a Retry-After of many hours, and Kometa slept through it in the middle of a run. It now stops the MDBList lookups for the rest of the run instead, as it already did for the other limit messages.
-- A `date(...)` schedule that is not a valid `MM/DD/YYYY` date, such as `date(25/12/2026)` or `date(12/2026)`, now logs a schedule error and does not run, like the other schedule types. Before, it raised a `KeyError` or `IndexError`, which stopped the whole run when it was on a library. The same applies to a negative day, such as `yearly(12/-5)`, which raised a `TypeError`.
+- `mass_metadata_update`, `mass_poster_update` and `mass_background_update` now use the `language` option when `tmdb` is not the first source in the list. Before, it was ignored and the default TMDb language was used.
+- When neither Kometa Utilities nor the IMDb download can supply episode ratings, `mass_episode_*_rating_update` leaves those ratings unchanged. Before, sources listed after `imdb`, including `remove` and `reset`, could remove or replace them.
+- Fix several schedule problems: `range()` on Python 3.15, invalid `.not` and `date()` schedules (which now log an error and don't run), and `--ignore-schedules` overriding a missed range inside `all[...]`.
+- An unrecognized TZ, such as US/Eastern when the system zone data does not include it, now logs one warning and the schedule stays on UTC. Before, KOMETA_TIMES ran on UTC with no log line. A zone the system can resolve is left as it is. (#4058)
 - Accept a single tag or a comma-separated string, such as `mytag1, mytag2`, in `radarr_remove_by_tag`, `sonarr_remove_by_tag` and `lidarr_remove_by_tag`, as documented. Before, only a YAML list worked, because each character of a string was treated as a separate tag. **If you use a string, the next run in which the operation is due removes every movie, show or artist that has all of its tags from the whole connected Radarr, Sonarr or Lidarr, not only those in the library. Check the tags before you update.** Files are kept. An empty tag, a number or `true` without quotes, or a missing placeholder next to other tags now logs an error and removes nothing. #4104
+- A blank library webhook no longer stops Kometa at startup, and a blank `template:` now says so instead of raising a `TypeError`.
+- Fix the Discord `version` webhook failing with `400 [Bad Request] {'embeds': ['0']}` when the new commits or release notes are longer than Discord's 1,024-character field limit. Long notes are now cut at a line break and end with a link to the full commit list or release notes. Other Discord fields, such as long lists of added or removed items, are cut to the limit too. #3954
+- Radarr's add summary now pluralizes on the total it reports: `2 Movies already exist in Radarr`. Before, it went by the number of movies skipped because they were in the cache, so two movies already in Radarr logged `2 Movie already exist in Radarr`.
+- Prevent Plex account lookups from changing the server's advertised capabilities and version, which could hide it from clients when a server token was used.
+- Include version-matched JSON schemas in official Docker images so schema validation works without a separate schema mount.
+- Docker source integrity checks no longer report unmodified images as `MODIFIED`.
+- Fix the People-Images poster of the `actor`, `director`, `producer` and `writer` defaults for people whose name starts with a digit or punctuation, such as 50 Cent. The `key_name_first_letter` template variable is now the name's first character uppercased, matching the repositories' folders, instead of `#`.
+- The cache now drops the old `mal_data3` and `overlay_special_text` tables on startup. A missing comma had joined their names, so neither was dropped.
 
-### Security
+### Requirements
 
-- `modules/mediabrowser.py`, `modules/silo.py`: the Jellyfin, Emby, and Silo `token` now goes only to the server that `url` names. An image download from another host, and a redirect to another host, port, or scheme, no longer carry it. The warning names the address to use as `url`.
+- Kometa now stops at startup with a message on Python older than 3.12, the documented minimum. Before, it still started on Python 3.11. The official Docker images are not affected.
 
 ### Performance
 
-- Overlay runs on Plex TV and music libraries now fetch each show or artist once when they sort items and look up assets and ratings. Before, they fetched it again for every episode, season and album. #4095
-- Load seasons, episodes, albums and tracks from Plex with fewer requests. Kometa now requests an item once instead of twice when it first needs it, and up to 100 items at a time when a collection, overlay or playlist needs them. Movies, shows and artists are loaded as before.
-- When Kometa Utilities cannot supply IMDb genres, Kometa reads the title.basics download directly instead of unpacking the whole catalog into memory. TV episodes are skipped. A library operations pass keeps only that library's titles and releases them when the pass finishes. (#4059)
-- When Kometa Utilities cannot supply IMDb episode ratings, Kometa reads the title.episode download directly and keeps only the library's shows, instead of loading every IMDb episode into memory. On the full dataset this lowers peak memory from about 3 GB to about 130 MB for a library of 5,000 shows. A show missing from the library's IMDb ids causes one read that keeps every rated episode, about 310 MB.
+- Speed up limited runs: overlay definitions no longer search for a collection, and `diff`, `added`, `index` and `items` schedule modes only load items in scope. Overlays on other items are left alone. (#3889)
+- Load much less from Plex: overlay runs fetch each show or artist once, seasons, episodes, albums and tracks load in batches, and limited runs skip items that are out of scope. #4095 #4096
+- The IMDb download fallback for genres and episode ratings now keeps only your library's titles, cutting peak memory from about 3 GB to about 130 MB for episode ratings.
 - Kometa now skips loading the whole Radarr or Sonarr library when its cache shows that every item to add was already added. With `ignore_cache` or without a cache, it still loads the library every time. #4097
 - Load a TMDb or IMDb list only once when several libraries use it in the same run. Kometa loads it again after it has written to an external list. #4113
-- Library runs with a schedule `mode` other than `full` now skip items that are known to be out of scope instead of loading each of them from Plex first. Playlists and full runs are unchanged. #4096
 - Find local artwork faster: Kometa now reads an asset folder once for each item, instead of again for every possible file name, and with `assets_for_all` only once for all seasons and episodes of a show. Large asset folders benefit most. #4114
 - Reuse the items Kometa already read when it sorts or updates an unchanged Plex collection, instead of reading them again. A slow background read can also no longer make `sync_mode: sync` remove items that the same run just added. #4115
 
 ### Docs
 
-- Clarify that Kometa requires TMDb and at least one media server (Plex, Jellyfin, Emby, or Silo). Add a connection-choice guide under Required Services, move Plex into Media Servers, and update configuration and installation text that implied Plex was mandatory.
-- Split the Silo documentation into a shorter setup guide and linked guides for collections, shelves and Home placement, filtering, overlays, ratings, and troubleshooting, with expandable technical details. Correct the caching notes to reflect library membership checks on each run.
-
-- Fix the Single value, Multiline string and YAML list tabs on the text file builder page, which didn't switch in Safari. Anchors on the page used the same IDs as the tabs.
-- Say that `radarr_taglist` and `sonarr_taglist` select items with any of the supplied tags; the docs didn't say, and `lidarr_taglist` needs all of them.
-- Say in the builders overview that a playlist can only use one builder; it previously said every definition could use multiple builders.
-- Explain on the Playlist Files page that a playlist can only use one builder, including that one builder with several lists counts as several, and that smart playlists are only available under `music_playlists`, with a `plex_search` alternative for movies and shows.
-- Show on the text file builder page that a `text` or `text_file` playlist can mix movies with episodes and seasons, without `builder_level`.
-- Point contributors to the pyright baseline check instead of `mypy` in `.github/CONTRIBUTING.md`, `CLAUDE.md` and `AGENTS.md`, and note which checks run in pre-commit and which run in CI.
+- Add an Upgrading to 3.0 page, and update the docs to require TMDb and at least one media server instead of Plex.
+- Add setup, collections, filtering, overlays and troubleshooting guides for Jellyfin, Emby and Silo, and rewrite the Overlays Guide for all four servers.
+- Clarify playlist builder limits, tag matching for `radarr_taglist` and `sonarr_taglist`, and mixed text file playlists, and fix tabs that didn't switch in Safari.
 
 ## [v2.5.5] - 2026-11-11
 
@@ -235,6 +153,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Accept Tracearr display names in builder `user` options, report identity UUIDs for ambiguous names, and validate Public API v2 response handling against the Tracearr 3.1.2 contract.
 - Discover dynamic collection keys across the full library on scoped schedule runs, avoiding empty actor discovery even when collection files are scheduled out. #3846
 - Let Docker containers recreated from an older image keep starting after an update instead of failing with `ModuleNotFoundError: No module named 'packaging'`. #3692
+- Cache TVDb movies and shows independently when they share a numeric ID, migrating existing entries without discarding metadata or resetting expiration. #3804
+- Invalidate obsolete reverse ID lookups when provider mappings change, including equivalent numeric and text IDs, so cached reads agree with the corrected mapping during the same run. #3803
 
 ### Added
 
@@ -252,10 +172,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Docs
 
-- Add dedicated Jellyfin, Emby, and Silo differences-from-Plex guides covering collections, tracking, artwork, metadata, ratings, and caching.
-
-- Document Silo overlay tracking without labels, local-state preservation, and collection ownership and deletion limits.
-
 - Replace the MkDocs wiki with Zensical, keeping Read the Docs hosting, branch versions, and existing documentation URLs.
 - Add Release Notes to Kometa website, available under `Useful Links` section of navigation
 
@@ -265,52 +181,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Allow Silo profile selection by `profile_name` as an alternative to `profile_id`, resolving a unique case-insensitive match before catalog access.
-
-- Log added and removed Jellyfin/Emby catalog item counts, titles, and server IDs when library membership changes, including show and episode numbers when available.
-
-- Add `jellyfin_all`, `emby_all`, and `silo_all` builders for native all-item selection, retaining `plex_all` compatibility.
-
-- Support Jellyfin/Emby `episode_duplicate` local searches using episode media sources and shared catalog/detail caches.
-
-- Rebuild Jellyfin/Emby episode- and season-scoped smart filters as ordinary collections using cached TV child catalogs.
-
-- Support Jellyfin/Emby episode_air_date searches using episode premiere dates and cached episode catalogs for shows and seasons.
-
-- Support Jellyfin network dynamic collections using the TV networks stored in series studio metadata.
-
-- Support `delete_collections.less: all` to explicitly ignore collection size and skip Jellyfin/Emby count requests when no numeric size filter is needed.
-
-- Add native Jellyfin/Emby version splitting and stored community, critic, and personal rating sources for mass updates and rating overlays, including TMDb episode lookup.
-
-- Support native Silo/Jellyfin/Emby mass metadata writes, mappings, field controls, episode ratings, artwork, and regular metadata backups with nested seasons and episodes, with preflight reports for unsupported options.
-
-- Add explicit Silo provider and profile rating targets to mass_metadata_update, with source fallbacks, score conversion, clearing, and cross-server validation of rating targets and sources.
-
-- Expand Jellyfin/Emby local search and item filters to native item, stream, source, user-state, tag, and collection metadata, with typed comparisons and local collection sorting.
-
-- Support Jellyfin and Emby duplicate selectors using media sources, loading source details when needed.
-
-- Support Silo duplicate search and filtering using the number of file versions grouped under each catalog item.
-
-- Add Silo metadata-backed search/filter readers for video/audio tracks, aspect ratios and numeric comparisons, ratings, dates, tag counts, and available user state; retain native smart queries where supported and rebuild other supported definitions locally.
 - Add `list_export` for exporting builder results to MDBList, FlickList, WeTrakr, TMDb, or Floppy lists with `sync` or `append` mode options. Legacy `sync_to_*_list` attributes removed from documentation
-- Log remote server names, versions, and available OS details when connecting to Silo, Jellyfin, and Emby; explicitly identify unreported values without using Kometa's host information.
-- Match Jellyfin/Emby actor, director, writer, and producer filters using native People metadata, resolve TMDb person names in local selectors, and support audience/critic rating selection sorts.
-- Rebuild supported Jellyfin/Emby smart_filter definitions as ordinary locally filtered collections, including relative release/added dates, sorting, and limits; skip show-only basic defaults on movie libraries.
-- Discover Silo decades and years for dynamic collections, translate year/decade filters, and support the decade default's critic-rating sort using stored Rotten Tomatoes critic scores.
-- Discover embedded and external Silo subtitle languages for dynamic collections and translate native subtitle-language smart filters.
-- Discover Silo resolutions and content ratings for dynamic collections and translate their filters, including default resolution aliases and rating lists.
-- Discover Silo audio languages from native audio tracks for dynamic collections and translate audio-language smart filters into native rules.
-- Add silo_imdb, silo_tmdb, silo_tomatoes, silo_tomatoesaudience, and silo_user native rating sources for rating overlays, text variables, and value filters without external provider lookups.
-- Evaluate supported Jellyfin/Emby overlay search expressions locally, including nested resolution regex, filepath, HDR, and Dolby Vision selectors, using per-run media-source detail reuse.
-- Apply Jellyfin and Emby collection release/title ordering using native DisplayOrder metadata; support additional ascending Jellyfin sort fields and keep unsupported custom/descending orders explicit without changing member metadata.
-- Apply Silo collection ordering through native sort_config and explicit manual member positions, preserving external builder order and attempting member restoration after a failed reposition.
-- Evaluate supported Silo overlay selectors locally, including nested all/any groups, resolution regexes, HDR, edition, filename, and Dolby Vision filters, with per-run detail reuse.
-- Add Silo as a media server. Define it under `media_servers` and select it on a library with `server`. Build manual and smart collections, discover seasons through the season API, and scope technical metadata to the selected library. Apply remote artwork URLs or upload local posters, backdrops, logos, and overlays directly; episodes accept stills only. Requires Silo with December 1, 2026 episode-upload support, verified at connection. Refresh signed artwork URLs independently of cached metadata and track poster replacements while preserving original backups during cache upgrades. Labels, item deletion, and playlists are not available. (#3351)
-- Add Jellyfin and Emby as media servers. A `media_servers` entry with `type: jellyfin` or `type: emby` names the server, and a library selects it with `server`. Both use the MediaBrowser API. Libraries can build boxset collections and playlists, edit tags and metadata, and upload poster, backdrop, logo, banner, and overlay images. Plex smart filters are not accepted. (#3351)
-- Add a media server object with a queryable capability matrix. Plex remains the default server, and existing `plex:` configuration is unchanged. (#3351)
-- Drop support for python 3.10 due to it going end of life. Python 3.11 or above is now required.
 - Add `dovi_level` and `dovi_profile` filters for use with `plex_all` builders.
 - Add `hdr10plus` and `atmos` boolean attributes for `plex_search` and `smart_filter` builders
 - Add library schedule modes for full, added, changed, alphabetical, and explicitly selected items, plus a `--mode` / `KOMETA_MODE` override for a run.
@@ -318,7 +189,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `apple_chart`, `itunes_chart` and `spotify_chart` builders for per-country song and album charts
 - Add music support to `tautulli_popular` and `tautulli_top`; keep `tautulli_watched` as a legacy alias.
 - Add `music_playlists` to Music library collection files for building Music Playlists.
-- Add a read-only `listrr_list` / `listrr_list_details` builder for Listrr movie and show lists. It uses an optional `listrr.apikey` and reads list membership from the Listrr API.
 - Add Last.fm connector and various music builders.
 - Add YouTube Music builders for music libraries and operation for updating artist images
 - Log the current value when an item or episode rating already matches the requested rating.
@@ -326,98 +196,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add an artist-level Lidarr connector with global or per-library configuration, quality-profile and monitoring updates, tag add/remove/sync support, cached successful additions, and `lidarr_add_all_existing` / `lidarr_remove_by_tag` library operations. Plex artists are added only when their metadata contains one valid MusicBrainz artist ID.
 - Add music-library `lidarr_all` and `lidarr_taglist` builders, which create Plex artist collections by matching Lidarr and Plex MusicBrainz artist IDs.
 
-### Changed
-
-- Make Silo request spacing opt-in with the server-level `pace_requests` flag (default false); keep automatic 429 retries enabled regardless of pacing.
-- The config schema no longer requires a root `plex` block. Libraries that use Plex still need a URL and token, from `plex` or from a `media_servers` entry. A Silo library can omit `plex`. (#3351)
-
 ### Fixed
 
-- Send a configured IMDb chart `limit` to Kometa Utilities so the chart response follows that size instead of the service default.
-
-- Save Jellyfin/Emby catalog pages as they arrive and reuse completed pages after interrupted loads, without exposing partial catalogs to filters.
-
-- Fetch rich Jellyfin/Emby series listings in pages of 20 to avoid timeouts caused by expensive per-show metadata aggregation.
-
-- Log Jellyfin/Emby request starts, response timing/status, and failure types with trace or request logging, so pending requests are visible before timeout.
-
-- Display Shows instead of Seriess in Jellyfin/Emby catalog loading messages.
-
-- Reuse Jellyfin/Emby collection listings for repeated name and missing-collection lookups, refreshing after creation/deletion or an explicit collection-list reload.
-
-- Reuse cached episode catalogs and details for Jellyfin/Emby show and season technical filters instead of repeatedly listing each parent’s episodes.
-
-- Persist Jellyfin/Emby catalogs and full media details across runs with cache expiration, scoped identities, forced refreshes, and invalidation after media writes.
-
-- Reuse completed Jellyfin/Emby media-detail lookups during builder filtering, including shows without media sources, instead of repeating requests for every technical filter.
-
-- Report Jellyfin/Emby catalog loading progress per page and reuse child catalogs across dynamic defaults during a run.
-
-- Support Silo episode search scopes and episode_air_date selectors for recently aired episode collections and show status overlays.
-
-- Allow network dynamic collections on Silo using native network metadata instead of rejecting its non-Plex agent.
-
-- Persist Silo catalogs and full item details between runs using cache expiration, with scoped data, explicit refreshes, and invalidation after item writes.
-
-- Reuse Silo season and episode catalogs across dynamic defaults and local searches during a run instead of repeatedly loading the same catalog.
-
-- Restore regular Silo metadata backups through native metadata and personal rating APIs, with tag sync and consistent personal rating scales.
-
-- Treat content ratings as classification text when restoring native metadata backups.
-
-- Restore regular metadata backup attributes on Jellyfin and Emby through native item updates, including empty tag sync lists, ratings, and nested seasons and episodes.
-
-- Only report deferred overlay poster updates when an asset poster was found, and report provider poster replacements skipped by ignore_overlays when replacement artwork exists.
-
-- Retry Jellyfin/Emby reads after transient HTTP 502, 503, and 504 responses instead of aborting operations immediately.
-
-- Write Silo, Jellyfin, and Emby backups as regular metadata files, with nested seasons/episodes, standard matching, and tag sync instructions.
-
-- Use operation names for missing AniDB original-title and TVDb square-art IDs, and titles instead of internal GUIDs in other mass metadata missing-provider-ID messages.
-
-- Apply Jellyfin/Emby duplicate filters before version splitting and recheck each item so single-version or already-separated items do not receive split requests.
-
-- Preserve Jellyfin/Emby movie TVDb provider IDs for metadata and artwork lookups, without treating movie IDs as TVDb series IDs during TMDb conversion.
-
-- Respect Jellyfin/Emby differences in supported metadata locks and reject added-date clears and Jellyfin numeric personal-rating clears that the APIs cannot apply.
-
-- Retry Jellyfin/Emby response-body connection resets wrapped as chunked-encoding errors for retry-safe requests, including library item listing.
-
-- Report unchanged originally-available and added dates during mass metadata operations.
-
-- Include studio updates in the operations summary and report unchanged studios during item processing.
-
-- Disable unsupported native duplicate-splitting operations during configuration, consistently with other unsupported operations, instead of checking during library processing.
-
-- Use public mass_metadata_update paths for unsupported added-date, parental-label, and square-art options.
-
-- Log Silo rate-limit retry notices at TRACE instead of WARNING.
-
-- Use readable Silo provider names in per-item rating update, unchanged, and warning messages.
-
-- Display native personal-rating updates as User Rating instead of the internal silo_user target name, including the operations summary, and list native provider-rating operations individually.
-
-- Identify the MDBList prefetch and Silo detail-loading stages in logs, and include titles and provider IDs in invalid MDBList rating warnings.
-
-- Select the Emby adapter before its Jellyfin base class and preserve current user state during native rating writes.
-
-- Run native assets_for_all without requiring server labels or Plex item fields, reuse the filesystem artwork uploader, and protect posters with local overlay backups.
-- Resolve Silo movie assets by media folder names and reuse full item details during operations, with detail-loading progress.
-
-- Report unsupported Silo split_duplicates operations clearly and continue other library operations instead of calling a missing item method.
-
-- Restore the library operations settings summary to INFO logging for all media servers.
-
-- Retry transient Jellyfin/Emby poster, logo, banner, and thumb upload connection failures using the existing bounded backoff.
-
-- Show the number of items per overlay table at normal logging verbosity for every media server.
-
-- Handle validate as a Jellyfin/Emby search control option rather than an item field.
-
-- Reuse missing overlay rating lookups within each library run and consolidate failed MDBList identifier fallbacks into one error with the item title.
-
-- Parse comma-separated local search tag alternatives so Silo/Jellyfin/Emby content-rating overlays match the shipped defaults, while preserving regular expressions and explicit list values containing commas.
-- Apply Silo aspect-ratio overlays through native video-track aspect/dimension metadata, validate backend fields before scanning, and show progress while lazily loading reusable item details.
 - Fix TMDb episode cache writes failing after an episode is renumbered or moved; replace stale positions atomically without retaining external IDs from a different episode. #3801
 - Ignore the unsupported `kometa_poster` and `pmm_poster` attributes with a clear error directing users to supported poster options, instead of attempting legacy poster rendering. #3796
 - Fetch complete MDBList digital release dates for `mdb_digital` date operations when batch or older cached results omit them, and cache confirmed missing dates to avoid repeated lookups. #3798
@@ -427,98 +207,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Invalidate stale MDBList cache entries that could apply incorrectly scaled Letterboxd ratings to Plex. #3771
 - Exclude documentation-only `zensical.toml` from Docker source integrity checks to avoid reporting unmodified images as modified.
 - Show the source integrity summary after collection and playlist summaries, before the end-of-run errors and warnings introduction.
-- Cache TVDb movies and shows independently when they share a numeric ID, migrating existing entries without discarding metadata or resetting expiration. #3804
 - Fix cached MDBList entries never returning the MyAnimeList rating: `query_mdb()` rebuilt that rating with the source label `myanimelist_rating`, which `MDbObj` does not recognize, so `mdb_myanimelist` in `mass_*_rating_update` operations, `<<mdb_myanimelist_rating>>` overlay text and `value_filter` only worked on a fresh MDBList fetch. #3773
 - Fix the `anidb` overlay rating source (`<<anidb_rating>>`, e.g. `rating1: anidb` in the `ratings` Defaults file, and `anidb_rating` in `value_filter`) never returning a value: the AniDB permanent rating was matched against the misspelled variable name `anidb_rating_rating`, so every item logged `Overlay Warning: No 'anidb_rating' found` and no AniDB rating was rendered.
-- Centralize Jellyfin/Emby retry policy for reads, item updates/deletions, and collection membership; recover lost collection-creation responses by exact name lookup before retrying, and accept an already-deleted item after a failed deletion response.
-- Retry transient Emby collection membership failures with the same bounded backoff used for Jellyfin, allowing runs to continue to metadata and artwork after a successful retry.
-- Avoid fetching per-item media details for Jellyfin/Emby metadata-only local searches such as people collections; show scan progress and log checkpoints while preserving lazy detail loading for technical filters.
-- Accept accent and case normalization when verifying Emby sort-title updates while still detecting missing section prefixes or changed names.
-- Lock Emby custom sort titles using the native SortName field lock, preserve existing locks, and verify the stored value instead of reporting an unretained sort title as successful.
-- Write both ForcedSortName and SortName for Emby custom sort titles, matching its native editor so people collections retain their configured section prefixes.
-- Explain Emby's separator placeholder requirement in the empty-collection error, naming all three placeholder template variables and requiring an item present in the library.
-- Lock newly created Jellyfin collections against automatic provider renaming, and recover renamed collections by an unambiguous original boxset folder so configured names and artwork can be restored.
-- Discover Jellyfin/Emby production years and decades for dynamic collections and match decade selectors against native production years.
-- Discover Jellyfin/Emby resolutions for dynamic collections and match the resolution default's numeric and 4k/8k/2k aliases against native video dimensions.
-- Retry Jellyfin collection membership batches after transient connection errors or timeouts, with bounded backoff, without replaying successful batches or collection creation.
-- Normalize ISO 639-2 audio/subtitle language codes (including bibliographic aliases) to the keys expected by language defaults, avoiding known languages falling into Other Audio/Subtitles.
-- Discover Jellyfin/Emby audio and subtitle languages from native media streams, including external subtitles and alternate versions, and match language collection selectors locally.
-- Discover Jellyfin/Emby content ratings, genres, studios, and countries for dynamic collections, and match content-rating selectors locally using native OfficialRating values.
-- Scope dynamic people-credit caches by server, library, profile/user, and item so Jellyfin discovery cannot reuse Silo or Plex credits for the same TMDb title.
-- Exclude explicitly disabled separator definitions from duplicate-name registration so a later enabled instance of the same default can create its separator.
-- Batch Jellyfin/Emby collection additions and removals to avoid HTTP 414 errors that prevent large collections from reaching sort-title and artwork updates.
-- Allow local plex_all/plex_search selectors in non-Plex smart-label fallbacks and evaluate Jellyfin/Emby aspect-ratio filters for aspect collections.
-- Write Jellyfin custom sort titles through ForcedSortName and restore cached posters when Jellyfin/Emby reports no primary image, including separator artwork.
-- Convert simple list-backed smart-label definitions to ordinary collections on Jellyfin and Emby, preserving sorting, limits, and schedules while rejecting unsupported label conditions.
-- Warn and skip unsupported Plex collection visibility settings on Silo so seasonal summaries and posters can still update.
-- Build seasonal defaults as ordinary list-driven collections on Silo instead of unsupported smart-label collections, preserving schedules, limits, sync, and sorting.
-- Use distinct Other Regions and Other Continents translations in movie/show defaults so they do not overwrite Other Countries collections and artwork.
-- Normalize TMDb's lowercase country lookup keys when translating Silo country facets so country/region/continent defaults discover all countries.
-- Discover Silo production countries through catalog facets and translate country names to native codes for country, region, and continent collection defaults.
-- Pace all Silo API requests, including catalog reads and queries, through a thread-safe limiter shared by library clients on the same server.
-- Pace Silo admin reads alongside writes and skip vanished collections with a warning during collection operations instead of aborting the library run.
-- Serialize numeric library IDs in Silo smart-query documents for collection creation, updates, and previews; include field-level validation details in API errors.
-- Report unsupported Silo builders as validation errors without collection failure tracebacks.
-- Show X/Y progress while adding or removing Silo collection members.
-- Warn and skip unsupported Silo collection labels so award defaults can continue updating summaries and artwork.
-- Skip separator-template collections on Silo with an explanatory note because collection sort titles are unavailable.
-- Pace Silo admin writes at most twice per second per library client to reduce rate limiting during collection membership changes and sorting, retaining Retry-After retries.
-- Map Silo cast and crew to dynamic actor/director/writer/producer discovery and translate person smart filters, including TMDb person names.
-- Discover native Silo genres, studios, networks, and countries for dynamic collections and translate their smart filters into native tag rules.
-- Skip Tautulli connections for non-Plex libraries and reject Tautulli builders with a clear Plex-only error before requesting statistics.
-- Require an available rating for Top rating badges and report only successfully rendered overlays in the applied-overlays log.
-- Treat forced Silo/Jellyfin/Emby reloads as fresh item reads rather than server metadata refresh jobs when reapplying overlays; send JSON for explicit Silo refresh requests.
-- Register Silo-native rating placeholders for text rendering at each video level, fixing literal variable names appearing on rating overlays.
-- Expose cached provider rating lookup and MDBList prefetch through the shared library interface for non-Plex movie/show text overlays and value filters.
-- Wait 0.75 seconds after publishing local Silo artwork before asking Silo to download it from transfer.kometa.wiki, pacing sequential upload/download pairs below its sustained rate of three requests per second.
-- Continue overlay removal after a server rejects an individual poster restoration, preserving its original backup and tracking state for a later retry.
-- Clip terminal progress lines to the available width and flush updates so long overlay restoration titles do not wrap and overlap later progress messages.
-- Read and write Emby TagItems alongside legacy Tags and recover overlay removal from local backups when earlier uploads did not persist an Overlay tag.
-- Normalize cropped Jellyfin/Emby SD video into 480p/576p overlay categories instead of using cropped heights that cannot match the resolution defaults.
-- Route Jellyfin/Emby overlay lifecycle operations through native tags and poster/reload hooks instead of Plex legacy label discovery.
-- Format Jellyfin/Emby display titles through the library interface for movie, show, season, and episode processing instead of failing on a missing method.
-- Resolve relative Silo poster URLs against the server URL before overlay downloads while preserving signed query parameters.
-- Use local overlay backups and cached state for Silo overlay lifecycle management instead of Plex label discovery and edits; supply Silo reload, title, and poster hooks required by the overlay engine.
-- Reject untranslated Plex search expressions on Silo, Jellyfin, and Emby before overlay filter compilation reaches missing Plex-specific lookup methods.
-- Retry transient Jellyfin/Emby read connection failures and timeouts with bounded backoff, without retrying write requests or SSL failures.
-- Warn and skip unsupported custom collection item ordering on Jellyfin and Emby instead of failing on the Plex moveItem method.
-- Warn and skip unsupported Silo collection logos and square artwork before upload, preserving supported poster and backdrop updates.
-- Warn and skip unsupported Silo collection sort titles while continuing summary and artwork updates.
-- Create Emby collections with their initial item IDs and no movie-library parent, avoiding the empty-collection creation request that can return HTTP 500.
-- Fetch Emby item details through its user-scoped item endpoint, fixing 404 responses while resolving collection members and reloading metadata.
-- Recheck smart collection capabilities after template expansion so Jellyfin/Emby defaults cannot bypass early validation.
-- Base64-encode Jellyfin and Emby image upload bodies as required by their APIs, fixing server errors when uploading local artwork.
-- Resolve local collection artwork on Jellyfin and Emby using the existing asset folder, filename, search-depth, and name-mapping rules.
-- Resolve Jellyfin/Emby collection title strings correctly and create missing boxsets when the builder adds their first members.
-- Validate server support for smart collection options before collection lookups and mutations, reporting unsupported Jellyfin/Emby smart filters as configuration errors instead of failing on a Plex URI later in initialization.
-- Translate Silo relative release/added smart filters into native query documents, including the Newly Released basic default, and preserve query scope, ordering, and limits.
-- Resolve Silo local collection artwork with the existing asset filename, folder, and search-depth rules instead of failing on missing asset lookup methods.
-- Reload Silo collections through the library interface and update collection summaries using Silo's native API instead of Plex metadata and automatic label methods.
-- Create missing Silo manual collections when adding their first members, matching the builder's Plex collection lifecycle.
-- Resolve Silo collections passed as title strings correctly when finding collections and adding or removing members.
-- Recognize Silo and MediaBrowser movie and show objects when resolving collection builder results instead of rejecting them as non-Plex objects.
-- Persist Silo external item IDs using the configured cache expiration so repeat runs avoid per-item detail requests for cached IDs.
-- Retry rate-limited Silo API requests using the server's Retry-After delay, with bounded exponential backoff when the header is missing or invalid.
-- Preserve nonnumeric media server item IDs when loading the library schedule cache, fixing a crash on subsequent runs.
-- Report Silo user and profile ids when a request fails because the configured profile was not found. (#3351)
-- Skip Plex clean bundles, empty trash, and optimize on Silo, Jellyfin, and Emby libraries. (#3351)
-- Report Silo library load progress with the loaded and total counts while caching a library. (#3351)
-- List Silo, Jellyfin, and Emby collections during collection operations. Silo has no labels, so unmanaged and unconfigured checks do not read labels. (#3351)
 - Fix `year`, `unmatched`, and `trash` smart filters being removed from Show and Movie libraries
 - Resolve MDBList season and episode entries through their parent show in mixed playlists, preventing unrelated shows from being added.
 - Preserve smart-label collection filters during initialization so existing shows count toward `minimum_items`, preventing streaming collections from alternating between deletion and recreation. #3739
 - Resolve `label` filters in Music libraries to the selected artist, album, or track label field.
 - Accept a Kometa Utilities "Use Kometa App" MyAnimeList block that omits `client_secret`, and refresh that official app without sending a client secret.
 - Accept `stinger_rating` filters and all numeric modifiers for collections and overlays, including negative integer thresholds. #3732
-- Say that an unconfigured `listrr_list` or `listrr_list_details` builder requires Listrr to be configured, matching the other service builders.
-- Read several `listrr_list` values as one builder so playlists and `collection_order: custom` can combine Listrr lists, and keep a Listrr timeout, rate limit, or blank API key from stopping the rest of the run.
 - Normalize typographic dash variants when matching music artist, album, and track names, so names such as `Sophie Ellis-Bextor` match Plex's `Sophie Ellis‐Bextor` when the result is unique.
 - Validate People-Images poster URLs before selection so missing images allow an available TMDb poster to be selected; cache validation misses for the current run and distinguish temporary validation failures from confirmed missing images. #3715
 - Add the existing `plex_bulk_edit_batch_size` operation to the configuration schema.
-- Invalidate obsolete reverse ID lookups when provider mappings change, including equivalent numeric and text IDs, so cached reads agree with the corrected mapping during the same run. #3803
 - Cache IMDb direct ratings locally. Library load batch-fetches that library's IMDb ids from Kometa Utilities `POST /ratings` and reuses them until `cache_expiration`; later direct rating lookups read the cache, and misses are batched instead of requested one title at a time.
 - Cache IMDb genres locally. Library load batch-fetches that library's IMDb ids from Kometa Utilities `POST /genre` and reuses them until `cache_expiration`; later genre lookups read the cache, and misses are batched instead of requested one title at a time.
-- Stop IMDb rating and genre lookups for items outside the library preload from sending one id per `POST /ratings` or `POST /genre`. Mass rating updates, mass genre updates, rating overlays, and `imdb_rating` value filters reuse the local cache and send any remaining ids together.
 - Fix startup crashes when timing instrumentation is enabled by using the initialized logger for timing announcements. #3718
 - Make up to three attempts for Plex image uploads returning HTTP 502, 503, or 504, and report retries with the item and image details instead of a traceback, including artwork resets and overlay uploads/removal.
 - Map the German genre names Dokumentarfilm, Kriegsfilm, Liebesfilm, and TV-Film to the existing default genre posters. #3713
