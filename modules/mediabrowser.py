@@ -307,6 +307,9 @@ class MediaBrowserClient:
     def items(self, params, limit=None, one_page=False, progress=None, page_cache=None):
         self.ensure_user()
         query = {"userId": self.user_id, "fields": ITEM_FIELDS, "recursive": "true", "enableUserData": "true"}
+        if self.server.type_name == "jellyfin":
+            # Jellyfin's "Group movies/shows into collections" display settings otherwise replace grouped items with their BoxSet (#4138).
+            query["collapseBoxSetItems"] = "false"
         query.update({key: value for key, value in (params or {}).items() if value is not None})
         # Series DTOs can require per-show episode/user aggregation. Keep rich
         # series pages below gateway/read timeouts even in modest libraries.
