@@ -2101,28 +2101,6 @@ class Plex(Library):
         key += f"&promotedToSharedHome={1 if (shared is None and visibility['shared']) or shared else 0}"
         self._query(key, post=True)
 
-    def _continue_watching_identifier(self, hubs):
-        """Identifier of the hidden Continue Watching row in this manage list, or None when that row is absent.
-
-        Movies use ``movie.inprogress`` (or a ``movie.inprogress.`` id when that is the only form present).
-        Shows use ``tv.ondeck``, then ``tv.inprogress`` or a ``tv.inprogress.`` id when On Deck is absent.
-        """
-        identifiers = [(elem.attrib.get("identifier") or "") for elem in hubs or []]
-
-        def exact_or_prefixed(name):
-            if name in identifiers:
-                return name
-            prefix = f"{name}."
-            return next((identifier for identifier in identifiers if identifier.startswith(prefix)), None)
-
-        if self.is_movie:
-            return exact_or_prefixed("movie.inprogress")
-        if self.is_show:
-            if "tv.ondeck" in identifiers:
-                return "tv.ondeck"
-            return exact_or_prefixed("tv.inprogress")
-        return None
-
     def sort_collection_hubs(self, hub_priorities, auto_sort_hubs, hub_config_order=None, hub_title_sorts=None):
         # Sort hub rows: prioritised (hub_priority set) first by priority then auto_sort_hubs tiebreak, then unprioritised by auto_sort_hubs. Uses raw XML (_query()) — plexapi Hub has no ratingKey.
         logger.separator("Sorting Recommendation Hubs", space=False, border=False)
@@ -2206,14 +2184,19 @@ class Plex(Library):
         sorted_hubs = prioritised + unprioritised
 
         logger.info(f"Sorting {len(sorted_hubs)} Recommendation Hub(s)")
-        # First custom hub is placed after Continue Watching when that hidden row is in the manage list. Later hubs still follow the previous custom hub, including after a failed move.
-        previous_identifier = self._continue_watching_identifier(response)
+        # Plex accepts these Continue Watching anchors even though the manage list omits the row.
+        anchor = "movie.inprogress" if self.is_movie else "tv.ondeck" if self.is_show else None
+        previous_identifier = anchor
         for h in sorted_hubs:
             try:
                 key = f"/hubs/sections/{self.Plex.key}/manage/{h['identifier']}/move"
-                if previous_identifier:
-                    key += f"?after={previous_identifier}"
-                self._query(key, put=True)
+                try:
+                    self._query(f"{key}?after={previous_identifier}" if previous_identifier else key, put=True)
+                except BadRequest:
+                    if not anchor or previous_identifier != anchor:
+                        raise
+                    logger.warning("Plex Warning: Could not place hubs after Continue Watching, moving them to the top instead")
+                    self._query(key, put=True)
                 logger.debug(f"Hub Moved: {h['title']}")
             except Exception as e:
                 logger.error(f"Plex Error: Failed to move hub '{h['title']}': {e}")
