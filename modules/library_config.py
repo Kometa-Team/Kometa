@@ -5,7 +5,7 @@ from copy import deepcopy
 from modules.util import Failed
 
 
-def expand_libraries(libraries, media_servers, requested=None, requested_servers=None, server_types=None):
+def expand_libraries(libraries, media_servers, requested=None, requested_servers=None, server_types=None, server_filtered_libraries=None):
     """Intersect library selection with optional named-server and backend filters."""
     if requested_servers:
         unknown = [name for name in requested_servers if name not in media_servers]
@@ -45,9 +45,13 @@ def expand_libraries(libraries, media_servers, requested=None, requested_servers
             if not requested or name in requested or identity in requested:
                 server_name = target.get("server") if isinstance(target, dict) else None
                 if requested_servers and server_name not in requested_servers:
+                    if server_filtered_libraries is not None:
+                        server_filtered_libraries.add(identity)
                     continue
                 backend = getattr(media_servers.get(server_name), "type_name", None) if server_name else "plex"
                 if server_types and backend not in server_types:
+                    if server_filtered_libraries is not None:
+                        server_filtered_libraries.add(identity)
                     continue
                 resolved.append((identity, target))
     if (requested_servers or server_types) and not resolved:

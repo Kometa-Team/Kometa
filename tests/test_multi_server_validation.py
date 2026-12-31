@@ -214,3 +214,22 @@ def test_override_schema_gap(name, settings):
 def test_definition_fixtures_match_schema(filename, schema_name):
     schema = json.loads((FIXTURES.parents[2] / "json-schema" / schema_name).read_text())
     Draft7Validator(schema).validate(load(filename))
+
+
+@pytest.mark.parametrize("attrs", [{"server_types": ["plex"]}, {"servers": "my-plex"}, {"server_types": ["plex"], "servers": "my-plex"}])
+def test_real_config_records_server_filtered_libraries_without_connecting(tmp_path, adapters, attrs):
+    config = make_config(tmp_path, config_yaml=dump(load("shared.yml")), attrs=attrs)
+    assert list(config.library_map) == ["Movies@my-plex"]
+    assert config.server_filtered_libraries == {"Movies@my-silo", "Movies@my-emby"}
+    assert [kind for kind, _ in adapters] == ["Plex"]
+
+
+def test_failed_selected_connection_is_not_marked_server_filtered(tmp_path, adapters):
+    data = load("shared.yml")
+    data["media_servers"]["my-plex"]["url"] = "http://127.0.0.1:1"
+    config = make_config(tmp_path, config_yaml=dump(data), attrs={"servers": "my-plex|my-emby"})
+    assert list(config.library_map) == ["Movies@my-emby"]
+    assert config.server_filtered_libraries == {"Movies@my-silo"}
+    assert [kind for kind, _ in adapters] == ["Plex", "Emby"]
+    with pytest.raises(Failed, match="Library 'Movies@my-plex' not defined"):
+        CollectionBuilder(config, MagicMock(), "Unavailable Queue", {"libraries": "Movies@my-plex", "text": "tmdb:123"})
