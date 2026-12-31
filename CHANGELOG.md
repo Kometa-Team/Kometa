@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Remove obsolete localized streaming, seasonal, and Letterboxd collections by reusing existing name translations with legacy provider names, translation keys, and emoji prefixes. Keep user-defined deletion names exact and protect the current collection from deletion. (#4139)
 - Ignore Plex playlist user sync and exclusion settings on Jellyfin and Emby with a warning, including inherited global settings, so playlists continue to build for the configured server user. (#4140)
+- Jellyfin: load every movie and show when **Group movies into collections** or **Group shows into collections** is turned on in Jellyfin's display settings. Items already in a collection were left out of the library, so they went missing from other collections, overlays and operations. (#4138)
+- Skip playlists that require libraries excluded by server filters instead of reporting those libraries as undefined. Keep existing playlist content intact and continue to report invalid library names as errors. (#4141)
 
 ## [v3.0.0] - 2026-12-31
 
