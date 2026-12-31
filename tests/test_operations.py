@@ -27,6 +27,7 @@ from modules.operations import SHOW_OPERATION_RELOAD_EXCLUDE_ELEMENTS, Operation
 from modules.overlays import Overlays  # noqa: E402 -- must follow logger patch above
 from modules.plex import Plex  # noqa: E402 -- must follow logger patch above
 from tests.factories import make_offline_imdb  # noqa: E402 -- must follow logger patch above
+from tests.factories import make_mass_edit_library, make_title_test_library  # noqa: E402 -- must follow logger patch above
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -585,72 +586,6 @@ def make_item(rating_key, title, title_locked=False):
     )
 
 
-def make_title_test_library(items):
-    """Return a MagicMock library that only exercises remove_title_parentheses inside
-    run_operations() - every other items_library_operation feature is stubbed off,
-    since a bare MagicMock returns truthy MagicMocks for anything not set explicitly
-    and would otherwise fire unrelated code paths (Radarr/Sonarr, mass rating/genre
-    updates, IMDb parental labels, delete_collections, etc.)."""
-    library = MagicMock()
-    items_by_key = {item.ratingKey: item for item in items}
-
-    library.items_library_operation = True
-    library.remove_title_parentheses = True
-    library.is_movie = True
-    library.is_show = False
-    library.plex_bulk_edit_batch_size = None
-    library.Radarr = None
-    library.Sonarr = None
-    library.delete_collections = None
-    library.mass_collection_mode = None
-    # These three are checked with "is not None", not truthiness, so False won't skip them.
-    library.mass_episode_audience_rating_update = None
-    library.mass_episode_critic_rating_update = None
-    library.mass_episode_user_rating_update = None
-
-    for flag in [
-        "split_duplicates",
-        "sync_watchlist_to_serializd",
-        "update_blank_track_titles",
-        "assets_for_all",
-        "respect_ignore_ids",
-        "mass_imdb_parental_labels",
-        "mass_audience_rating_update",
-        "mass_critic_rating_update",
-        "mass_user_rating_update",
-        "radarr_add_all_existing",
-        "sonarr_add_all_existing",
-        "mass_genre_update",
-        "genre_mapper",
-        "mass_content_rating_update",
-        "content_rating_mapper",
-        "mass_original_title_update",
-        "mass_studio_update",
-        "mass_poster_update",
-        "mass_background_update",
-        "mass_logo_update",
-        "mass_square_art_update",
-        "mass_originally_available_update",
-        "mass_added_at_update",
-        "radarr_remove_by_tag",
-        "sonarr_remove_by_tag",
-        "show_unmanaged",
-        "show_unconfigured",
-        "metadata_backup",
-        "unused_assets_report",
-        "label_operations",
-    ]:
-        setattr(library, flag, False)
-
-    library.get_all.return_value = items
-    library.reload.side_effect = lambda item, **_: item
-    library.item_has_ignore_label.return_value = False
-    library.collection_belongs_to_other_libraries.return_value = False
-    library.get_ids.return_value = (None, None, None)
-    library.load_list_from_cache.side_effect = lambda keys: [items_by_key[k] for k in keys]
-    return library
-
-
 class TestRemoveTitleParenthesesBatching:
     def test_silo_split_duplicates_is_disabled_during_configuration(self, monkeypatch):
         logger = MagicMock()
@@ -826,76 +761,6 @@ def make_mass_edit_item(rating_key, title, rating=None, audience_rating=None, co
         originallyAvailableAt=None,
         addedAt=None,
     )
-
-
-def make_mass_edit_library(items, **mass_update_overrides):
-    """Return a MagicMock library exercising only the mass_*_update branches of
-    run_operations() - everything else stubbed off, same convention as
-    make_title_test_library(). mass_*_update options are set to literal values
-    (e.g. "7.5") rather than provider names ("tmdb") so no TMDb/IMDb/etc. mocking
-    is needed - operations.py falls through to using the option itself as the
-    value when it doesn't match a known provider keyword."""
-    library = MagicMock()
-    library.collection_belongs_to_other_libraries.return_value = False
-    items_by_key = {item.ratingKey: item for item in items}
-
-    library.items_library_operation = True
-    library.remove_title_parentheses = False
-    library.is_movie = True
-    library.is_show = False
-    library.plex_bulk_edit_batch_size = None
-    library.Radarr = None
-    library.Sonarr = None
-    library.delete_collections = None
-    library.mass_collection_mode = None
-    library.mass_episode_audience_rating_update = None
-    library.mass_episode_critic_rating_update = None
-    library.mass_episode_user_rating_update = None
-
-    for flag in [
-        "split_duplicates",
-        "sync_watchlist_to_serializd",
-        "update_blank_track_titles",
-        "assets_for_all",
-        "respect_ignore_ids",
-        "mass_imdb_parental_labels",
-        "mass_audience_rating_update",
-        "mass_critic_rating_update",
-        "mass_user_rating_update",
-        "radarr_add_all_existing",
-        "sonarr_add_all_existing",
-        "mass_genre_update",
-        "genre_mapper",
-        "mass_content_rating_update",
-        "content_rating_mapper",
-        "mass_original_title_update",
-        "mass_studio_update",
-        "mass_poster_update",
-        "mass_background_update",
-        "mass_logo_update",
-        "mass_square_art_update",
-        "mass_originally_available_update",
-        "mass_added_at_update",
-        "radarr_remove_by_tag",
-        "sonarr_remove_by_tag",
-        "show_unmanaged",
-        "show_unconfigured",
-        "metadata_backup",
-        "unused_assets_report",
-        "label_operations",
-    ]:
-        setattr(library, flag, False)
-
-    for key, value in mass_update_overrides.items():
-        setattr(library, key, value)
-
-    library.get_all.return_value = items
-    library.reload.side_effect = lambda item, **_: item
-    library.item_has_ignore_label.return_value = False
-    library.get_ids.return_value = (None, None, None)
-    library.load_list_from_cache.side_effect = lambda keys: [items_by_key[k] for k in keys if k in items_by_key]
-    library._group_items_by_type.side_effect = lambda items_: [items_]
-    return library
 
 
 class TestFlushCombinedEdits:
@@ -1668,7 +1533,10 @@ def test_less_all_collection_operations_skip_count_loading(monkeypatch, kind):
 
 def test_browser_operation_flush_combines_requests_across_attribute_groups(monkeypatch):
     from modules.mediabrowser import MediaBrowserClient, MediaBrowserItem
-    from tests.test_mediabrowser import FakeResponse, FakeSession, _library, _server
+    from tests.conftest import FakeResponse
+    from tests.server_fakes import BrowserSession as FakeSession
+    from tests.server_fakes import browser_library as _library
+    from tests.server_fakes import browser_server as _server
 
     monkeypatch.setattr(ops_module, "logger", MagicMock())
     session = FakeSession([FakeResponse(None, status_code=204)])

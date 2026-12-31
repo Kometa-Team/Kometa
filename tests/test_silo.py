@@ -12,9 +12,12 @@ import modules.library as library_module
 import modules.silo as silo_module
 from modules.media_server import Capability, Support, build_media_server, media_server_class
 from modules.request import Requests
-from modules.silo import SILO_CAPABILITIES, Silo, SiloClient, SiloCollection, SiloItem, SiloMediaServer, _SiloSection, api_base
+from modules.silo import SILO_CAPABILITIES, Silo, SiloClient, SiloCollection, SiloItem, SiloMediaServer, api_base
 from modules.util import BuilderValidationError, CollectionNotFound, Failed
 from tests.conftest import FakeLogger, FakeResponse, recording_session
+from tests.server_fakes import SiloSession as FakeSession
+from tests.server_fakes import silo_library as _library
+from tests.server_fakes import silo_server as _server
 
 silo_module.logger = FakeLogger()
 
@@ -49,25 +52,6 @@ def skip_real_network_delays(monkeypatch):
     return clock
 
 
-class FakeSession:
-    def __init__(self, responses):
-        self.headers = {}
-        self.verify = True
-        self.calls = []
-        self.responses = list(responses)
-
-    def request(self, method, url, params=None, json=None, headers=None, timeout=None, files=None):
-        self.calls.append({"method": method, "url": url, "params": params, "json": json, "headers": headers, "timeout": timeout, "files": files, "profile": self.headers.get("X-Profile-Id")})
-        return self.responses.pop(0)
-
-
-def _server(**overrides):
-    overrides.setdefault("pace_requests", True)
-    values = {"url": "http://silo:8090", "token": "token", "name": "Shelf", "profile_id": "profile"}
-    values.update(overrides)
-    return SiloMediaServer(**values)
-
-
 @pytest.mark.parametrize("configured,expected", [({}, False), ({"pace_requests": False}, False), ({"pace_requests": True}, True)])
 def test_pacing_flag_is_opt_in_at_server_level(configured, expected):
     server = build_media_server("Shelf", {"type": "silo", "url": "http://silo:8090", "token": "token", **configured})
@@ -94,33 +78,6 @@ def test_unpaced_requests_still_retry_429(monkeypatch):
     client.get_item("movie-2")
     assert waits == [2]
     assert len(session.calls) == 3
-
-
-def _library(client, **overrides):
-    library = Silo.__new__(Silo)
-    library.server = overrides.get("server") or _server()
-    library.client = client
-    library.library_id = "lib-1"
-    library.timeout = library.server.timeout
-    library.is_movie = True
-    library.is_show = False
-    library.type = "Movie"
-    library.name = "Films"
-    library.stats = {"deleted": 0}
-    library.config = type("Config", (), {"notify": lambda *args, **kwargs: None, "notify_delete": lambda *args, **kwargs: None})()
-    library.filter_attr_cache = {}
-    library.movie_rating_key_map = {}
-    library.show_rating_key_map = {}
-    library.imdb_rating_key_map = {}
-    library.movie_map = {}
-    library.show_map = {}
-    library.imdb_map = {}
-    library.plex_map_levels = set()
-    library._all_items = []
-    library.Plex = _SiloSection("movie", "en", library.library_id, "Films")
-    for name, value in overrides.items():
-        setattr(library, name, value)
-    return library
 
 
 def test_library_pilots_selects_season_one_episode_one_and_skips_missing():
@@ -2489,9 +2446,7 @@ def test_silo_nightly_cache_upgrade_preserves_original_when_server_strips_marker
 @pytest.mark.parametrize("kind", ["silo", "jellyfin", "emby"])
 def test_native_bulk_reload_reuses_details_unless_force_is_requested(kind):
     from modules.mediabrowser import MediaBrowserClient, MediaBrowserItem
-    from tests.test_mediabrowser import FakeSession as BrowserSession
-    from tests.test_mediabrowser import _library as browser_library
-    from tests.test_mediabrowser import _server as browser_server
+    from tests.server_fakes import BrowserSession, browser_library, browser_server
 
     if kind == "silo":
         session = FakeSession([FakeResponse({"content_id": "one", "type": "movie", "title": "Fresh", "versions": []})])

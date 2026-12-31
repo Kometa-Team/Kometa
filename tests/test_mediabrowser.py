@@ -17,6 +17,9 @@ from modules.mediabrowser import EMBY_CAPABILITIES, JELLYFIN_CAPABILITIES, Emby,
 from modules.request import Requests
 from modules.util import Failed
 from tests.conftest import FakeLogger, FakeResponse, recording_session
+from tests.server_fakes import BrowserSession as FakeSession
+from tests.server_fakes import browser_library as _library
+from tests.server_fakes import browser_server as _server
 
 browser_module.logger = FakeLogger()
 
@@ -233,21 +236,6 @@ def test_dynamic_tags_use_native_library_values(kind):
         library.get_tags("unsupported")
 
 
-class FakeSession:
-    def __init__(self, responses):
-        self.headers = {}
-        self.verify = True
-        self.calls = []
-        self.responses = list(responses)
-
-    def request(self, method, url, params=None, json=None, data=None, headers=None, timeout=None):
-        self.calls.append({"method": method, "url": url, "params": params, "json": json, "data": data, "headers": headers, "timeout": timeout})
-        response = self.responses.pop(0)
-        if isinstance(response, Exception):
-            raise response
-        return response
-
-
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 @pytest.mark.parametrize("method", ["smart_filter", "smart_url", "smart_label"])
 def test_builder_rejects_smart_options_before_server_requests(kind, method):
@@ -439,38 +427,6 @@ def test_unsafe_or_nontransient_requests_are_not_retried(monkeypatch, method, er
         MediaBrowserClient(_server("emby"), session=session).request(method, "/Items")
     assert len(session.calls) == 1
     assert delays == []
-
-
-def _server(kind="jellyfin", **overrides):
-    values = {"url": "http://media:8096", "token": "token", "name": "Cinema", "user_id": "user-1"}
-    values.update(overrides)
-    return JellyfinMediaServer(**values) if kind == "jellyfin" else EmbyMediaServer(**values)
-
-
-def _library(client, kind="jellyfin", **overrides):
-    library_class = Jellyfin if kind == "jellyfin" else Emby
-    library = library_class.__new__(library_class)
-    library.server = overrides.get("server") or _server(kind)
-    library.client = client
-    library.url = library.server.url
-    library.library_id = "lib-1"
-    library.is_movie = True
-    library.is_show = False
-    library.type = "Movie"
-    library.name = "Films"
-    library.timeout = library.server.timeout
-    library.stats = {"deleted": 0}
-    library.config = type("Config", (), {"notify": lambda *args, **kwargs: None, "notify_delete": lambda *args, **kwargs: None})()
-    library.filter_attr_cache = {}
-    library.movie_rating_key_map = {}
-    library.show_rating_key_map = {}
-    library.imdb_rating_key_map = {}
-    library.movie_map = {}
-    library.show_map = {}
-    library.imdb_map = {}
-    library.plex_map_levels = set()
-    library._all_items = []
-    return library
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
@@ -1610,7 +1566,7 @@ def test_split_rechecks_stale_group_and_never_deletes_single_version(kind):
 def test_split_operation_only_sends_delete_for_a_verified_duplicate(kind, monkeypatch):
     from modules import operations as operations_module
     from modules.operations import Operations
-    from tests.test_operations import make_title_test_library
+    from tests.factories import make_title_test_library
 
     grouped = {"Id": "group", "Name": "Grouped", "Type": "Movie", "MediaSources": [{"Id": "group"}, {"Id": "alternate"}]}
     single = {"Id": "single", "Name": "Single", "Type": "Movie", "MediaSources": [{"Id": "single"}]}

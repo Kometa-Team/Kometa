@@ -12,9 +12,10 @@ from modules.meta import DataFile, MetadataFile
 from modules.silo import SiloClient, SiloCollection
 from modules.util import BuilderValidationError, Failed
 from tests.conftest import FakeLogger, FakeRequests, FakeResponse
-from tests.factories import make_builder
-from tests.test_meta import make_datafile
-from tests.test_silo import FakeSession, _library, _server
+from tests.factories import make_builder, make_datafile
+from tests.server_fakes import SiloSession as FakeSession
+from tests.server_fakes import silo_library as _library
+from tests.server_fakes import silo_server as _server
 
 
 @pytest.fixture(autouse=True)

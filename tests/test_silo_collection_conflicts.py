@@ -6,7 +6,8 @@ import modules.builder  # noqa: F401 - break circular imports
 from modules.silo import SiloClient, SiloHTTPError
 from modules.util import Failed
 from tests.conftest import FakeLogger, FakeResponse
-from tests.test_silo import FakeSession, _server
+from tests.server_fakes import SiloSession as FakeSession
+from tests.server_fakes import silo_server as _server
 
 
 @pytest.fixture(autouse=True)

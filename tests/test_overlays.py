@@ -648,7 +648,7 @@ class TestOverlayText:
 @pytest.mark.parametrize("mod,expected", [("", "12000"), ("H", "24000"), ("L", "6000")])
 def test_bitrate_text_uses_server_sources(kind, level, mod, expected):
     from modules.mediabrowser import MediaBrowserItem
-    from tests.test_mediabrowser import _library
+    from tests.server_fakes import browser_library as _library
 
     if kind == "plex":
         library = Plex.__new__(Plex)
@@ -663,7 +663,7 @@ def test_bitrate_text_uses_server_sources(kind, level, mod, expected):
 @pytest.mark.parametrize("kind", ["plex", "jellyfin", "emby"])
 def test_missing_bitrate_is_an_overlay_warning(kind):
     from modules.mediabrowser import MediaBrowserItem
-    from tests.test_mediabrowser import _library
+    from tests.server_fakes import browser_library as _library
 
     if kind == "plex":
         library = Plex.__new__(Plex)
@@ -678,7 +678,7 @@ def test_missing_bitrate_is_an_overlay_warning(kind):
 
 def test_bitrate_loads_missing_native_sources():
     from modules.mediabrowser import MediaBrowserItem
-    from tests.test_mediabrowser import _library
+    from tests.server_fakes import browser_library as _library
 
     library = _library(MagicMock())
     item = MediaBrowserItem({"Id": "one", "Type": "Movie"}, library)

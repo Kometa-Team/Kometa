@@ -17,7 +17,7 @@ from modules.mediabrowser import MediaBrowserClient, MediaBrowserItem
 from modules.overlays import Overlays
 from modules.silo import SiloClient, SiloItem
 from modules.util import Failed, PosterHasOverlay
-from tests import test_mediabrowser, test_plex, test_silo
+from tests import factories, server_fakes
 from tests.conftest import FakeLogger, FakeResponse
 
 KINDS = ["jellyfin", "emby", "silo"]
@@ -26,8 +26,8 @@ SHOW_ID = "f27caa37e5142225cceded48f6553502"
 
 def _library(kind, session=None):
     if kind == "silo":
-        return test_silo._library(SiloClient(test_silo._server(), session=session or test_silo.FakeSession([])))
-    return test_mediabrowser._library(MediaBrowserClient(test_mediabrowser._server(kind)), kind=kind)
+        return server_fakes.silo_library(SiloClient(server_fakes.silo_server(), session=session or server_fakes.SiloSession([])))
+    return server_fakes.browser_library(MediaBrowserClient(server_fakes.browser_server(kind)), kind=kind)
 
 
 def _item(library, kind, identity, item_type="movie", show=None, **data):
@@ -137,7 +137,7 @@ def _uploads(session):
 
 @pytest.mark.parametrize("extension,backup", [("png", "one.png"), ("jpeg", "one.jpg")])
 def test_silo_asset_poster_is_uploaded_once_and_can_be_removed(tmp_path, logger, extension, backup):
-    session = test_silo.FakeSession([])
+    session = server_fakes.SiloSession([])
     engine, library, item = _silo_run(tmp_path, session)
     asset = tmp_path / f"asset.{extension}"
     Image.new("RGB", (10, 15), "green").save(asset)
@@ -171,7 +171,7 @@ def test_silo_asset_poster_is_uploaded_once_and_can_be_removed(tmp_path, logger,
 
 
 def test_silo_reset_overlays_never_downloads_the_current_poster(tmp_path, logger):
-    session = test_silo.FakeSession([])
+    session = server_fakes.SiloSession([])
     engine, library, item = _silo_run(tmp_path, session)
     downloads = []
 
@@ -194,7 +194,7 @@ def test_silo_reset_overlays_never_downloads_the_current_poster(tmp_path, logger
 
 
 def test_reset_overlays_leaves_asset_posters_alone(tmp_path, logger):
-    session = test_silo.FakeSession([])
+    session = server_fakes.SiloSession([])
     engine, library, item = _silo_run(tmp_path, session)
     asset = tmp_path / "asset.png"
     Image.new("RGB", (10, 15), "green").save(asset)
@@ -253,7 +253,7 @@ def test_original_poster_uses_the_requested_source(kind):
         ("tmdb://poster/abc.jpg", "https://image.tmdb.org/t/p/w300/abc.jpg", "https://image.tmdb.org/t/p/original/abc.jpg"),
         ("tvdb://banners/v4/series/1/posters/abc.jpg", "https://artworks.thetvdb.com/banners/v4/series/1/posters/abc_t.jpg", "https://artworks.thetvdb.com/banners/v4/series/1/posters/abc.jpg"),
         ("https://provider.example/poster.png", "https://provider.example/preview.png", "https://provider.example/poster.png"),
-        ("file:///media/poster.png", "/api/v2/artwork/poster.webp?sig=1", f"{test_silo._server().url.rstrip('/')}/api/v2/artwork/poster.webp?sig=1"),
+        ("file:///media/poster.png", "/api/v2/artwork/poster.webp?sig=1", f"{server_fakes.silo_server().url.rstrip('/')}/api/v2/artwork/poster.webp?sig=1"),
     ],
 )
 def test_silo_image_references_become_downloadable_addresses(original_url, url, expected):
@@ -262,7 +262,7 @@ def test_silo_image_references_become_downloadable_addresses(original_url, url, 
         {"type": "poster", "original_url": "upload://sha256:overlaid", "url": "/api/v2/artwork/local.webp", "provider_id": "local"},
         {"type": "poster", "original_url": original_url, "url": url},
     ]
-    library = _library("silo", test_silo.FakeSession([FakeResponse({"items": choices})]))
+    library = _library("silo", server_fakes.SiloSession([FakeResponse({"items": choices})]))
     assert library.item_posters(_item(library, "silo", "one"), providers=["plex"]) == expected
 
 
@@ -338,7 +338,7 @@ def test_current_poster_is_an_original_only_without_the_overlay_marker(tmp_path,
 
 def _overlaid_library(kind, tmp_path, sources, marked):
     """A library whose downloads carry the overlay marker for every URL in ``marked``."""
-    library = _library(kind) if kind != "plex" else test_plex.make_plex()
+    library = _library(kind) if kind != "plex" else factories.make_plex()
     library.overlay_backup = str(tmp_path)
     library.replace_overlaid_posters = sources
     library.session = None
@@ -432,7 +432,7 @@ def test_replace_overlaid_posters_leaves_clean_posters_and_other_failures_alone(
 
 @pytest.mark.parametrize("tmdb", ["https://image.tmdb.org/poster.png", None])
 def test_plex_does_not_offer_an_overlaid_upload_as_an_original(tmp_path, tmdb):
-    library = test_plex.make_plex()
+    library = factories.make_plex()
     library.overlay_backup = str(tmp_path)
     library.check_image_for_overlay = MagicMock(side_effect=PosterHasOverlay("overlaid"))
     library.find_poster_url = lambda _: tmdb

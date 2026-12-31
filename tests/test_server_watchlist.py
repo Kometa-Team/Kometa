@@ -13,14 +13,15 @@ from modules.plex import Plex
 from modules.silo import SiloClient
 from modules.util import Failed
 from tests.conftest import FakeLogger
-from tests.test_builder import TestDeprecatedBuilderNames as BuilderFactory
-from tests.test_silo import _library, _server
+from tests.factories import make_library_builder
+from tests.server_fakes import silo_library as _library
+from tests.server_fakes import silo_server as _server
 
 
 @pytest.mark.parametrize("sort", ["title.asc", "release.desc", "critic_rating.desc", "added.asc"])
 def test_watchlist_builder_registered_and_dispatched(monkeypatch, sort):
     monkeypatch.setattr(builder_module, "logger", FakeLogger())
-    builder = BuilderFactory.build(monkeypatch, {"server_watchlist": sort, "collection_order": "custom"})
+    builder = make_library_builder(monkeypatch, {"server_watchlist": sort, "collection_order": "custom"})
     assert builder.builders == [("server_watchlist", sort)]
     assert is_library_method("server_watchlist")
     assert "server_watchlist" in custom_sort_builders

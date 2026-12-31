@@ -31,7 +31,9 @@ why a non-obvious case matters.
 
 Shared `FakeLogger`, `FakeRequests`, `FakeResponse`, and `FakeCache` live in
 `conftest.py`. Shared builder, Plex, and `Requests` factories live in `factories.py`;
-do not import helpers from another `test_*.py` file.
+do not import helpers from another `test_*.py` file. Silo, Jellyfin and
+Emby fakes live in `server_fakes.py`, and `ConfigFile` isolation in
+`config_fakes.py`.
 
 The factories bypass constructors intentionally for isolated method tests.
 Use real construction for initialization regressions and tests spanning the

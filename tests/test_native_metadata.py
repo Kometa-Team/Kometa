@@ -125,7 +125,7 @@ def test_native_backup_uses_regular_metadata_and_excludes_configured_fields(kind
 def test_native_operations_resolve_sources_and_combine_updates(kind, monkeypatch):
     from modules import operations as operations_module
     from modules.operations import Operations
-    from tests.test_operations import make_mass_edit_library
+    from tests.factories import make_mass_edit_library
 
     context, item = native_item(kind, **({"content_rating": "R", "original_title": "Old"} if kind == "silo" else {"OfficialRating": "R", "OriginalTitle": "Old"}))
     library = make_mass_edit_library([item], mass_genre_update=[["Comedy"]], mass_content_rating_update=["PG"], mass_original_title_update=["tmdb"], mass_studio_update=["Example Studio"], mass_originally_available_update=[datetime(2020, 1, 2)])
@@ -214,7 +214,7 @@ def test_native_backup_includes_children_without_title_collisions(kind):
 def test_episode_rating_operations_use_native_item_writes(kind, monkeypatch):
     from modules import operations as operations_module
     from modules.operations import Operations
-    from tests.test_operations import make_mass_edit_library
+    from tests.factories import make_mass_edit_library
 
     context, show = native_item(kind, Id="show", Type="Series")
     _, episode = native_item(kind, Id="episode", Type="Episode", IndexNumber=2, ParentIndexNumber=1)
@@ -270,7 +270,7 @@ def test_rating_and_original_title_locks_match_native_server_enum(kind):
 def test_native_stored_rating_sources_run_through_operations_without_provider_requests(kind, episodes, monkeypatch):
     from modules import operations as operations_module
     from modules.operations import Operations
-    from tests.test_operations import make_mass_edit_library
+    from tests.factories import make_mass_edit_library
 
     context, item = native_item(kind, CommunityRating=7.2, Type="Episode" if episodes else "Movie")
     root = native_item(kind, Type="Series")[1] if episodes else item
@@ -294,7 +294,7 @@ def test_native_stored_rating_sources_run_through_operations_without_provider_re
 def test_movie_tvdb_lookup_uses_native_provider_id_without_plex_guids(kind, monkeypatch):
     from modules import operations as operations_module
     from modules.operations import Operations
-    from tests.test_operations import make_mass_edit_library
+    from tests.factories import make_mass_edit_library
 
     context, item = native_item(kind, ProviderIds={"Tvdb": "34"})
     library = make_mass_edit_library([item], mass_genre_update=["tvdb"])
@@ -312,7 +312,7 @@ def test_movie_tvdb_lookup_uses_native_provider_id_without_plex_guids(kind, monk
 def test_missing_provider_ids_are_reported_with_operation_names(kind, monkeypatch):
     from modules import operations as operations_module
     from modules.operations import Operations
-    from tests.test_operations import make_mass_edit_library
+    from tests.factories import make_mass_edit_library
 
     context, item = native_item(kind)
     library = make_mass_edit_library(
