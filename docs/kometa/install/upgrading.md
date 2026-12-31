@@ -4,7 +4,7 @@ Kometa 3.0 adds support for Jellyfin, Emby and Silo alongside Plex. Your existin
 
 ## Update your install
 
-- **Docker:** pull the new image and recreate your container. The image already includes a supported Python.
+- **Docker:** pull the new image and recreate your container. The image already includes a supported Python. To get every 3.x update without being moved to 4.0 automatically later, you can use the `kometateam/kometa:v3` tag. See [Docker Images](images.md).
 - **Local:** Kometa now needs Python 3.12 or newer and will not start on an older version. 3.0 also adds new packages, so run `git pull` followed by `uv sync`.
 
 ## Check your config first
@@ -22,6 +22,7 @@ Kometa 3.0 adds support for Jellyfin, Emby and Silo alongside Plex. Your existin
 - Titles starting with `The`, `A` or `An` are re-sorted where `sort_title` uses `<<title>>`, including in the default collections.
 - A `db_cache` above 1024 is now treated as 1024, one from 1 to 7 as 8, and a negative one is a config error. Restart Plex after Kometa changes the setting.
 - People Posters for actors, directors, producers and writers are now generated on your machine and cached in `cache/people_posters` next to your config file.
+- With `auto_sort_hubs`, sorted collections now stay below Continue Watching instead of sometimes appearing above it.
 
 ## Old builder names
 
