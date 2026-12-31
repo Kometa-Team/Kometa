@@ -48,6 +48,7 @@ Kometa requires Silo with the December 1, 2026 episode image upload support ([Si
 | `profile_name` | The display name of the profile to use. Choose this or `profile_id`. | :fontawesome-solid-right-left:{ .orange title="Exactly one of profile_name or profile_id is required" } |
 | `profile_id` | The ID of the profile to use. Choose this or `profile_name`. | :fontawesome-solid-right-left:{ .orange title="Exactly one of profile_name or profile_id is required" } |
 | `pace_requests` | `true` to space requests and help reduce rate limiting. Default: `false`. | :fontawesome-solid-circle-xmark:{ .red } |
+| `collection_scope` | `library` (default) or `shared`. See [sharing collections](silo_collections.md#collections-shared-between-libraries). | :fontawesome-solid-circle-xmark:{ .red } |
 | `timeout` | How many seconds to wait for Silo. Default: `60`. | :fontawesome-solid-circle-xmark:{ .red } |
 | `verify_ssl` | `true` or `false` to control SSL certificate verification for this server, or leave blank. | :fontawesome-solid-circle-xmark:{ .red } |
 

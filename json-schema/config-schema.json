@@ -511,10 +511,9 @@
           "type": ["boolean", "string"]
         },
         "collection_scope": {
-          "description": "Jellyfin or Emby only. How libraries on this server share collections with the same name: shared (one collection; each library manages only its own items in it) or library (each library keeps its own collection, named '<name> (<library>)').",
+          "description": "Jellyfin, Emby or Silo only. How libraries on this server share collections with the same name: shared (one collection; each library manages only its own items in it) or library (each library keeps its own collection; on Jellyfin and Emby it is named '<name> (<library>)'). Defaults to shared on Jellyfin and Emby, and to library on Silo.",
           "type": "string",
-          "enum": ["shared", "library"],
-          "default": "shared"
+          "enum": ["shared", "library"]
         }
       },
       "required": ["type", "url", "token"],

@@ -14,6 +14,7 @@ Use `library_all` to select every item and `library_search` to search the librar
 | :--- | :--- |
 | Smart collections | Silo accepts its own query documents under `smart_filter`. Supported rules can create native smart collections. Rules requiring local evaluation become ordinary collections rebuilt on Kometa runs, with the fallback logged. |
 | Plex smart-filter addresses | Not accepted. Use native query documents or supported metadata rules. |
+| Collections with the same name in several libraries | Each library keeps its own collection by default. Set `collection_scope: shared` to use one collection for all of them. See [sharing collections](silo_collections.md#collections-shared-between-libraries). |
 | Item labels | No equivalent is exposed by the adapter. Label-based selectors and writes are unavailable. |
 | Collection sort titles and labels | These options warn and skip; supported metadata and artwork continue. |
 | Collection visibility | `visible_library` manages a library section, `visible_home` manages the acting profile's Home row, and `visible_shared` manages the default Home row for other profiles. Personal overrides remain in effect. See [promotion settings](silo_layout.md#collection-promotion). |

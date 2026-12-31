@@ -90,7 +90,7 @@ class CollectionVisibility:
             result.append({key: deepcopy(value) for key, value in row.items() if key in OVERRIDE_FIELDS})
         return result
 
-    def _personal_id(self, collection):
+    def _personal_id(self, collection, library_id=None):
         profile_id = self.client.server.profile_id or getattr(self.client, "_section_profile_id", None)
         if not profile_id:
             profiles = self._list("/profiles", {})
@@ -99,13 +99,26 @@ class CollectionVisibility:
                 raise Failed("Silo Error: Cannot identify the acting primary profile for Home visibility; configure profile_id")
             profile_id = primary[0]
             self.client._section_profile_id = profile_id
-        return str(uuid5(NAMESPACE_URL, f"kometa:silo:home:{profile_id}:{self.library_id}:{collection.id}"))
+        return str(uuid5(NAMESPACE_URL, f"kometa:silo:home:{profile_id}:{library_id or self.library_id}:{collection.id}"))
 
-    def remove(self, collection):
+    def _managed_ids(self, collection, overrides):
+        """The identifiers Kometa can have given this collection's personal Home row.
+
+        They include the library that made the row, and a shared collection has one row for all its libraries.
+        """
+        personal_id = self._personal_id(collection)
+        own_rows = [value for value in overrides if value.get("is_user_added") and str((value.get("user_config") or {}).get("library_collection_id")) == str(collection.id)]
+        if not own_rows or any(value.get("id") == personal_id for value in overrides):
+            return {personal_id}
+        return {personal_id, *(self._personal_id(collection, library.get("id")) for library in self.client.list_libraries())}
+
+    def remove(self, collection, library_only=False):
         """Removes the sections that show a collection, which Silo requires before the collection can be deleted.
 
         Deletes each administrator Home or library row that shows it, then drops the acting profile's Home overrides for
         those rows and any row the profile added for the collection. Returns the number of rows deleted.
+
+        ``library_only`` removes only this library's row, for a collection that other libraries keep.
         """
         data, _ = self.client.request("GET", f"/admin/collections/{quote(str(collection.id), safe='')}/sections")
         rows = data.get("items") if isinstance(data, dict) else data
@@ -117,11 +130,15 @@ class CollectionVisibility:
             current, headers = self.client.request("GET", path)
             if not isinstance(current, dict) or str((current.get("config") or {}).get("library_collection_id", collection.id)) != str(collection.id):
                 raise Failed(f"Silo Error: Section {row['id']} no longer shows collection '{collection.title}'; refusing to delete it")
+            if library_only and (current.get("scope") != "library" or str(current.get("library_id")) != self.library_id):
+                continue
             etag = headers.get("ETag") or headers.get("Etag")
             if not etag:
                 raise Failed("Silo Error: Section response has no ETag; refusing to delete it")
             self.client.request("DELETE", path, headers={"If-Match": etag})
             removed.add(str(row["id"]))
+        if library_only:
+            return len(removed)
         before = self._overrides()
         overrides = [value for value in before if str(value.get("section_id")) not in removed and str((value.get("user_config") or {}).get("library_collection_id")) != str(collection.id)]
         if overrides != before:
@@ -143,7 +160,8 @@ class CollectionVisibility:
         before = self._overrides()
         overrides = deepcopy(before)
         personal_id = self._personal_id(collection)
-        personal = next((value for value in overrides if value.get("id") == personal_id), None)
+        managed_ids = self._managed_ids(collection, overrides)
+        personal = next((value for value in overrides if value.get("id") in managed_ids), None)
         if personal and (not personal.get("is_user_added") or personal.get("user_section_type") != "collection" or str((personal.get("user_config") or {}).get("library_collection_id")) != str(collection.id)):
             raise Failed("Silo Error: Managed Home section identifier belongs to another row")
         admin_overrides = [value for value in overrides if row and value.get("section_id") == row["id"]]

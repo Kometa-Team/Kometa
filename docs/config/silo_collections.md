@@ -12,6 +12,47 @@ Supported `smart_filter` rules become Silo queries. If a supported condition can
 
 See [search and filtering](silo_filtering.md) for supported fields, native queries, and episode selection.
 
+## Collections shared between libraries
+
+A Silo collection can belong to several libraries. When two libraries on the same server use the same collection name, `collection_scope` decides what happens:
+
+* **`library`** (the default): each library creates its own collection, so you get one `Alien` collection with movies and another with shows.
+* **`shared`**: the first library creates the collection, and the others join it.
+
+```yaml
+media_servers:
+  Shelf:
+    type: silo
+    url: http://192.168.1.12:8090
+    token: YOUR_SILO_TOKEN
+    profile_name: Home
+    collection_scope: shared
+```
+
+In a shared collection:
+
+* Each library only counts, adds and removes its own items, so a TV run never removes the movies.
+* When a library would delete the collection, for example because it's below `minimum_items`, that library and its items are taken out. The collection is deleted when no other library's items are left in it.
+* `collection_order: custom` orders each library's items around the others'.
+* The poster, summary and sort order are shared, so the last library to run sets them. Shelves and `visible_library` stay separate for each library.
+
+These protections also apply when you attach a second library to a collection in Silo yourself, whichever `collection_scope` you use.
+
+### Combine existing collections
+
+Setting `collection_scope: shared` doesn't merge collections you already have. A library that has its own collection keeps using it. To combine two, delete one of them in Silo and run Kometa: that library then joins the remaining collection.
+
+If several other collections have the name, or the existing one is a different type, Kometa logs a warning and creates a separate collection.
+
+### Shared smart collections
+
+Libraries share a smart collection when their filter, sort and limit are the same. Its rules then select from all of those libraries.
+
+* If the rules differ when a library first runs, Kometa logs a warning and creates a separate collection.
+* Once a collection is shared, its rules apply to every library in it. If you later give the libraries different rules, the last one to run sets them.
+* `limit` applies to the whole collection: `limit: 50` means 50 items in total, not 50 for each library.
+* A query document you write yourself is not changed. Libraries share it only if the whole query is the same, including `library_ids`.
+
 ## Collection order
 
 | Setting | What viewers see |

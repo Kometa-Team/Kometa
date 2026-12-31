@@ -27,7 +27,7 @@ from modules import util
 from modules.library import Library
 from modules.local_search import episode_boolean_values, video_resolution
 from modules.local_sort import sort_items, sort_metadata, validate_sort
-from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, register_media_server
+from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, parse_collection_scope, register_media_server
 from modules.mediabrowser_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_media
 from modules.mediabrowser_search import values as search_values
 from modules.native_metadata import NativeItemMetadata
@@ -72,7 +72,6 @@ COUNTRY_RATING_EXCEPTIONS = {"PG-13", "NC-17", "MA-17"}
 # Jellyfin and Emby collections belong to the whole server, not one library, and the server allows only one collection per name (#3920).
 # shared: libraries using the same collection name share one collection, and each manages only its own items in it.
 # library: each library keeps its own collection, named "<name> (<library>)" and recorded under this ProviderIds key with the library's ID.
-COLLECTION_SCOPES = ("shared", "library")
 COLLECTION_OWNER_KEY = "KometaLibrary"
 LOCK_FIELDS = {"Genres": "Genres", "Studios": "Studios", "Tags": "Tags", "Name": "Name", "Overview": "Overview", "OfficialRating": "OfficialRating"}
 # Item fields the server returns but never reads from POST /Items/{id}. Jellyfin 12 can't even deserialize Trickplay on input and answers 500 (#3919).
@@ -147,10 +146,7 @@ class JellyfinMediaServer(MediaServer):
     def __init__(self, url, token, timeout=60, verify_ssl=None, db_cache=None, name=None, user_id=None, collection_scope=None):
         super().__init__(url=url, token=token, timeout=timeout, verify_ssl=verify_ssl, db_cache=db_cache, name=name)
         self.user_id = str(user_id).strip() if user_id else None
-        scope = "shared" if collection_scope is None else str(collection_scope).strip().lower()
-        if scope not in COLLECTION_SCOPES:
-            raise Failed(f"Config Error: {self.type_label} collection_scope must be one of {', '.join(COLLECTION_SCOPES)}, not {collection_scope}")
-        self.collection_scope = scope
+        self.collection_scope = parse_collection_scope(collection_scope, self.type_label, default="shared")
 
     @property
     def capabilities(self) -> CapabilityMatrix:

@@ -436,6 +436,17 @@ class PlexMediaServer(MediaServer):
 _SERVER_CLASSES = {PlexMediaServer.type_name: PlexMediaServer}
 
 
+# How libraries on one server use collections with the same name: share one, or keep one each.
+COLLECTION_SCOPES = ("shared", "library")
+
+
+def parse_collection_scope(value, type_label, default):
+    scope = default if value is None else str(value).strip().lower()
+    if scope not in COLLECTION_SCOPES:
+        raise Failed(f"Config Error: {type_label} collection_scope must be one of {', '.join(COLLECTION_SCOPES)}, not {value}")
+    return scope
+
+
 def register_media_server(server_class):
     """Register a media server class so config type names can construct it."""
     _SERVER_CLASSES[server_class.type_name] = server_class
@@ -484,6 +495,7 @@ def build_media_server(name, data):
 
         payload["pace_requests"] = data.get("pace_requests", False)
         payload["profile_name"] = data.get("profile_name")
+        payload["collection_scope"] = data.get("collection_scope")
         return SiloMediaServer.from_config(payload, name=str(name), profile_id=data.get("profile_id"))
     if server_type in ("jellyfin", "emby"):
         from modules.mediabrowser import EmbyMediaServer, JellyfinMediaServer
