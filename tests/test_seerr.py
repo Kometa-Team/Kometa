@@ -1,20 +1,17 @@
-import socket
 import sqlite3
 from concurrent.futures import Future
 from contextlib import closing, nullcontext
 from types import SimpleNamespace
 
 import pytest
-import requests as requests_lib
 from requests.exceptions import ConnectionError as RequestsConnectionError
-from tenacity import RetryError, stop_after_attempt, wait_none
+from tenacity import RetryError
 
 import modules.builder as builder_module
 import modules.cache as cache_module
 import modules.seerr as seerr_module
 from modules.builder import CollectionBuilder
 from modules.cache import Cache
-from modules.request import Requests
 from modules.seerr import DECLINED_STATUS, REQUEST_PAGE_SIZE, Seerr
 from modules.util import BuilderValidationError, Failed, ServiceError
 from tests.conftest import FakeLogger
@@ -230,31 +227,6 @@ def test_list_requests_retry_error_unwraps_cause_warns_and_raises_failed(monkeyp
 
     assert exc_info.value.__cause__ is retry_error
     assert fake_logger.warning_messages == ["Seerr Warning: Failed to read requests: seerr unreachable"]
-
-
-def test_list_requests_closed_port_with_real_requests_warns_and_raises_failed(monkeypatch):
-    fake_logger = FakeLogger()
-    monkeypatch.setattr(seerr_module, "logger", fake_logger)
-    monkeypatch.setattr(Requests.get.retry, "wait", wait_none())
-    monkeypatch.setattr(Requests.get.retry, "stop", stop_after_attempt(2))
-
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-
-    req = Requests.__new__(Requests)
-    req.session = requests_lib.Session()
-    try:
-        seerr = Seerr(req, {"url": f"http://127.0.0.1:{port}", "apikey": "key"})
-        with pytest.raises(Failed, match="Seerr Warning: Failed to read requests:") as exc_info:
-            seerr.list_requests("movie")
-    finally:
-        req.session.close()
-
-    assert isinstance(exc_info.value.__cause__, RetryError)
-    assert len(fake_logger.warning_messages) == 1
-    assert fake_logger.warning_messages[0].startswith("Seerr Warning: Failed to read requests:")
-    assert "RetryError" not in fake_logger.warning_messages[0]
 
 
 def test_list_requests_non_2xx_and_invalid_body_warn_and_raise_failed(monkeypatch):

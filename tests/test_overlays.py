@@ -605,38 +605,36 @@ class TestOverlayText:
             library.fetch_overlay_value.return_value = rating
         return make_overlays(library=library)
 
-    @pytest.mark.parametrize("rating", [6.751, 6.758, 6.7])
-    def test_rating_changes_below_the_shown_precision_give_the_same_text(self, rating):
-        text_overlay = SimpleNamespace(name="text(<<tmdb_rating%>>%)", level="movie")
-        assert self._overlays(rating)._overlay_text(SimpleNamespace(), "Movie", text_overlay) == "67%"
+    @pytest.mark.parametrize(
+        ("name", "rating", "attributes", "expected"),
+        [
+            # Changes below the shown precision give the same text, visible changes give new text.
+            ("text(<<tmdb_rating%>>%)", 6.751, {}, "67%"),
+            ("text(<<tmdb_rating%>>%)", 6.758, {}, "67%"),
+            ("text(<<tmdb_rating%>>%)", 6.7, {}, "67%"),
+            ("text(<<imdb_rating>>)", 7.3, {}, "7.3"),
+            ("text(<<imdb_rating>>)", 7.4, {}, "7.4"),
+            ("text(<<user_rating>>/10)", None, {"userRating": 6.4}, "6.4/10"),
+            ("text(EN)", None, {}, "EN"),
+        ],
+    )
+    def test_text_is_what_the_overlay_shows(self, name, rating, attributes, expected):
+        text_overlay = SimpleNamespace(name=name, level="movie")
+        assert self._overlays(rating)._overlay_text(SimpleNamespace(**attributes), "Movie", text_overlay) == expected
 
-    def test_rating_change_that_shows_gives_new_text(self):
-        text_overlay = SimpleNamespace(name="text(<<imdb_rating>>)", level="movie")
-        assert self._overlays(7.3)._overlay_text(SimpleNamespace(), "Movie", text_overlay) == "7.3"
-        assert self._overlays(7.4)._overlay_text(SimpleNamespace(), "Movie", text_overlay) == "7.4"
-
-    def test_missing_rating_fails(self):
-        text_overlay = SimpleNamespace(name="text(<<mdb_tomatoes_rating%>>%)", level="movie")
-        with pytest.raises(Failed, match="No 'mdb_tomatoes_rating' found for 'Movie'"):
-            self._overlays(None)._overlay_text(SimpleNamespace(), "Movie", text_overlay)
-
-    def test_rating_lookup_error_fails(self):
-        text_overlay = SimpleNamespace(name="text(<<tmdb_rating>>)", level="movie")
-        with pytest.raises(Failed):
-            self._overlays(error=Failed("TMDb Error"))._overlay_text(SimpleNamespace(), "Movie", text_overlay)
-
-    def test_plex_attribute(self):
-        text_overlay = SimpleNamespace(name="text(<<user_rating>>/10)", level="movie")
-        assert self._overlays()._overlay_text(SimpleNamespace(userRating=6.4), "Movie", text_overlay) == "6.4/10"
-
-    def test_missing_plex_attribute_fails(self):
-        text_overlay = SimpleNamespace(name="text(<<user_rating>>)", level="movie")
-        with pytest.raises(Failed):
-            self._overlays()._overlay_text(SimpleNamespace(userRating=None), "Movie", text_overlay)
-
-    def test_static_text(self):
-        text_overlay = SimpleNamespace(name="text(EN)", level="movie")
-        assert self._overlays()._overlay_text(SimpleNamespace(), "Movie", text_overlay) == "EN"
+    @pytest.mark.parametrize(
+        ("name", "error", "attributes", "message"),
+        [
+            ("text(<<mdb_tomatoes_rating%>>%)", None, {}, "No 'mdb_tomatoes_rating' found for 'Movie'"),
+            ("text(<<tmdb_rating>>)", Failed("TMDb Error"), {}, None),
+            ("text(<<user_rating>>)", None, {"userRating": None}, None),
+        ],
+        ids=["missing-rating", "lookup-error", "missing-plex-attribute"],
+    )
+    def test_unavailable_value_fails(self, name, error, attributes, message):
+        text_overlay = SimpleNamespace(name=name, level="movie")
+        with pytest.raises(Failed, match=message):
+            self._overlays(error=error)._overlay_text(SimpleNamespace(**attributes), "Movie", text_overlay)
 
     def test_values_are_not_written_to_the_value_cache(self):
         overlays = self._overlays(7.3)
