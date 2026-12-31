@@ -4,10 +4,9 @@ import time
 from requests.exceptions import ConnectionError as RequestsConnectionError
 from requests.exceptions import ConnectTimeout, ReadTimeout, Timeout
 from tenacity import RetryError, retry, retry_if_exception, stop_after_attempt, wait_fixed
-from tmdbapis import Movie
-from tmdbapis import NotFound as TMDbNotFound
-from tmdbapis import TMDbAPIs, TMDbException
+from tmdbapis import Movie, TMDbAPIs, TMDbException
 from tmdbapis.api4 import API4
+from tmdbapis.exceptions import NotFound as TMDbNotFound
 from tmdbapis.objs.reload import Configuration
 
 from modules import util

@@ -63,6 +63,13 @@ target-version = ["py312"]
 profile = "black"
 line_length = 256
 
+# Ruff is for editors only (CI runs isort); these settings keep its import order the same as isort's.
+[tool.ruff]
+line-length = 256
+
+[tool.ruff.lint.isort]
+known-third-party = ["kometa_docs"]
+
 [tool.bandit]
 exclude_dirs = ["tests", "config", ".venv", "test_venv", ".direnv"]
 skips = ["B101"]
