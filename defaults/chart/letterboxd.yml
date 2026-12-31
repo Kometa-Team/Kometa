@@ -33,7 +33,9 @@ collections:
         summary: <<summary_<<key>>>>
       - name: arr
       - name: custom
-    delete_collections_named: "Letterboxd Top 250"
+    delete_collections_named:
+      - "Letterboxd Top 250"
+      - translation_key: letterboxd_top_250
 
   "Box Office Mojo All Time 100":
     variables:
@@ -154,7 +156,9 @@ collections:
         summary: <<summary_<<key>>>>
       - name: arr
       - name: custom
-    delete_collections_named: "Top 100 Black-Directed"
+    delete_collections_named:
+      - "Top 100 Black-Directed"
+      - translation_key: top_100_black_directed
 
   "Top 250 Most Fans":
     variables:
@@ -200,7 +204,9 @@ collections:
         summary: <<summary_<<key>>>>
       - name: arr
       - name: custom
-    delete_collections_named: "Top 100 Animation"
+    delete_collections_named:
+      - "Top 100 Animation"
+      - translation_key: top_100_animation
 
   "Top 250 Horror":
     variables:

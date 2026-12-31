@@ -13478,7 +13478,11 @@
             {
               "type": "array",
               "items": {
-                "type": "string"
+                "oneOf": [
+                  { "type": "string" },
+                  { "type": "object", "anyOf": [{ "required": ["key_name"] }, { "required": ["translation_key"] }], "additionalProperties": false,
+                    "properties": { "key_name": { "type": "string", "pattern": "\\S" }, "translation_key": { "type": "string", "pattern": "\\S" }, "translation_prefix": { "type": "string" } } }
+                ]
               }
             }
           ]
@@ -13727,6 +13731,9 @@
       "required": [],
       "dependentRequired": {},
       "patternProperties": {
+        "^delete_collections_named_.+$": {
+          "$ref": "#/definitions/streaming-template-vars/properties/delete_collections_named"
+        },
         "^use_(?!all$).+$": {
           "description": "Disable a specific collection by key. Set to false to turn off.",
           "type": "boolean"
@@ -15265,7 +15272,11 @@
             {
               "type": "array",
               "items": {
-                "type": "string"
+                "oneOf": [
+                  { "type": "string" },
+                  { "type": "object", "anyOf": [{ "required": ["key_name"] }, { "required": ["translation_key"] }], "additionalProperties": false,
+                    "properties": { "key_name": { "type": "string", "pattern": "\\S" }, "translation_key": { "type": "string", "pattern": "\\S" }, "translation_prefix": { "type": "string" } } }
+                ]
               }
             }
           ]

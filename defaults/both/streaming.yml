@@ -191,15 +191,20 @@ dynamic_collections:
         channel4:
           - All 4 Movies
           - All 4 Shows
+          - key_name: All 4
         paramount:
           - Showtime Movies
           - Showtime Shows
+          - key_name: Showtime
         itvx:
           - BritBox Movies
           - BritBox Shows
+          - key_name: BritBox
         hbomax:
           - Max Movies
           - Max Shows
+          - key_name: Max
         appletv:
           - Apple TV+ Movies
           - Apple TV+ Shows
+          - key_name: Apple TV+

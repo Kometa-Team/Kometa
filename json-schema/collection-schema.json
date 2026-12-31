@@ -225,9 +225,17 @@
                 "default_percent": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Default percent for episode/season/track/album special filters." },
                 "delete_below_minimum": { "type": "boolean" },
                 "delete_collections_named": {
-                    "description": "Delete Plex collections with these names.",
-                    "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                    "description": "Delete collections by exact name. Translation entries reuse existing name patterns in English and the selected language, with an optional legacy key_name, translation_key, or translation_prefix.",
+                    "oneOf": [
+                        { "type": "string" },
+                        { "type": "array", "items": { "oneOf": [
+                            { "type": "string" },
+                            { "type": "object", "anyOf": [{ "required": ["key_name"] }, { "required": ["translation_key"] }], "additionalProperties": false,
+                              "properties": { "key_name": { "type": "string", "pattern": "\\S" }, "translation_key": { "type": "string", "pattern": "\\S" }, "translation_prefix": { "type": "string" } } }
+                        ] } }
+                    ]
                 },
+                "translation_key": { "type": "string", "minLength": 1, "description": "Existing collection translation pattern used for the name and summary." },
                 "delete_not_scheduled": { "type": "boolean" },
                 "hub_priority": { "type": "integer", "minimum": 1, "description": "Priority position for this collection's Recommendation Hub row. Lower numbers appear first." },
                 "ignore_blank_results": { "type": "boolean" },
