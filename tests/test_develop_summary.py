@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.error import URLError
 
 import pytest
@@ -26,6 +29,15 @@ def _commit(repo, path, subject):
     (repo / path).write_text(subject)
     _git(repo, "add", path)
     _git(repo, "commit", "-m", subject)
+
+
+@pytest.fixture(autouse=True)
+def git_bash(monkeypatch):
+    # On Windows, "bash" on PATH can be WSL's, which cannot run a script at a drive path.
+    if sys.platform == "win32":
+        bash = Path(shutil.which("git")).parents[1] / "bin" / "bash.exe"
+        if bash.is_file():
+            monkeypatch.setattr(summary, "shutil", SimpleNamespace(which=lambda name: str(bash)))
 
 
 @pytest.fixture
