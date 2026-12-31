@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import re
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -26,6 +27,12 @@ KOMETA_PY = REPO_ROOT / "kometa.py"
 def _module_ast() -> ast.Module:
     """Parse kometa.py once and return its AST."""
     return ast.parse(KOMETA_PY.read_text(encoding="utf-8"))
+
+
+def test_startup_python_minimum_matches_requires_python():
+    requires = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["requires-python"]
+    major, minor = re.search(r"sys\.version_info < \((\d+), (\d+)\)", KOMETA_PY.read_text(encoding="utf-8")).groups()
+    assert requires == f">={major}.{minor}"
 
 
 @pytest.mark.parametrize("mode", ["added(1d)", "diff", "index(A-F)", "items(tmdb:101)", "items(plex:1)"])
