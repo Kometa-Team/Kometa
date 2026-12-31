@@ -5,6 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 import modules.builder  # noqa: F401 — pre-import to break circular deps
 import modules.plex as plex_module
 from tests.factories import make_plex
@@ -32,124 +34,31 @@ def _move_urls(hubs: list[SimpleNamespace], *, is_movie: bool = True, is_show: b
 
 
 class TestSortCollectionHubs:
-    def test_movie_custom_hubs_sort_after_continue_watching(self):
-        section_key = 1
-        hubs = [
-            _hub("movie.recentlyadded", "Recently Added"),
-            _custom(section_key, 101, "Bravo"),
-            _custom(section_key, 202, "Alpha"),
-            _hub("movie.inprogress", "Continue Watching"),
-        ]
+    # A number is a custom collection hub: 202 is "Alpha" and 101 is "Bravo", so 202 sorts first.
+    @pytest.mark.parametrize(
+        ("is_movie", "is_show", "section_key", "layout", "anchor"),
+        [
+            pytest.param(True, False, 1, ["movie.recentlyadded", 101, 202, "movie.inprogress"], "movie.inprogress", id="movie-after-continue-watching"),
+            pytest.param(True, False, 1, ["movie.inprogress.4", 202, 101], "movie.inprogress.4", id="movie-suffixed-continue-watching"),
+            pytest.param(True, False, 1, ["movie.inprogress.4", "movie.inprogress", 202, 101], "movie.inprogress", id="movie-exact-id-beats-suffixed"),
+            pytest.param(False, True, 2, ["tv.recentlyadded", "tv.inprogress", 101, 202, "tv.ondeck"], "tv.ondeck", id="show-after-on-deck"),
+            pytest.param(False, True, 2, ["tv.inprogress", 202, 101], "tv.inprogress", id="show-inprogress-without-on-deck"),
+            pytest.param(False, True, 2, ["tv.ondeck.9", "tv.inprogress.7", 202, 101], "tv.inprogress.7", id="show-suffixed-ids"),
+            pytest.param(False, False, 3, ["artist.recent.added", 101, 202], None, id="music-has-no-anchor"),
+            pytest.param(True, False, 1, ["movie.recentlyadded", 101, 202], None, id="movie-without-continue-watching"),
+            pytest.param(False, True, 2, ["tv.recentlyadded", 202, 101], None, id="show-without-continue-watching"),
+        ],
+    )
+    def test_custom_hubs_are_placed_in_title_order_after_the_anchor(self, is_movie, is_show, section_key, layout, anchor):
+        titles = {101: "Bravo", 202: "Alpha"}
+        hubs = [_hub(entry) if isinstance(entry, str) else _custom(section_key, entry, titles[entry]) for entry in layout]
+        manage = f"/hubs/sections/{section_key}/manage"
+        first = f"custom.collection.{section_key}.202"
+        after = f"?after={anchor}" if anchor else ""
 
-        assert _move_urls(hubs, section_key=section_key) == [
-            "/hubs/sections/1/manage/custom.collection.1.202/move?after=movie.inprogress",
-            "/hubs/sections/1/manage/custom.collection.1.101/move?after=custom.collection.1.202",
-        ]
-
-    def test_movie_uses_suffixed_continue_watching_when_exact_id_is_absent(self):
-        section_key = 1
-        hubs = [
-            _hub("movie.inprogress.4", "Continue Watching"),
-            _custom(section_key, 202, "Alpha"),
-            _custom(section_key, 101, "Bravo"),
-        ]
-
-        assert _move_urls(hubs, section_key=section_key) == [
-            "/hubs/sections/1/manage/custom.collection.1.202/move?after=movie.inprogress.4",
-            "/hubs/sections/1/manage/custom.collection.1.101/move?after=custom.collection.1.202",
-        ]
-
-    def test_movie_prefers_exact_continue_watching_over_a_suffixed_id(self):
-        section_key = 1
-        hubs = [
-            _hub("movie.inprogress.4", "Continue Watching"),
-            _hub("movie.inprogress", "Continue Watching"),
-            _custom(section_key, 202, "Alpha"),
-        ]
-
-        assert _move_urls(hubs, section_key=section_key) == [
-            "/hubs/sections/1/manage/custom.collection.1.202/move?after=movie.inprogress",
-        ]
-
-    def test_show_custom_hubs_sort_after_on_deck(self):
-        section_key = 2
-        hubs = [
-            _hub("tv.recentlyadded", "Recently Added"),
-            _hub("tv.inprogress", "Continue Watching"),
-            _custom(section_key, 101, "Bravo"),
-            _custom(section_key, 202, "Alpha"),
-            _hub("tv.ondeck", "On Deck"),
-        ]
-
-        assert _move_urls(hubs, is_movie=False, is_show=True, section_key=section_key) == [
-            "/hubs/sections/2/manage/custom.collection.2.202/move?after=tv.ondeck",
-            "/hubs/sections/2/manage/custom.collection.2.101/move?after=custom.collection.2.202",
-        ]
-
-    def test_show_uses_inprogress_when_on_deck_is_absent(self):
-        section_key = 2
-        hubs = [
-            _hub("tv.inprogress", "Continue Watching"),
-            _custom(section_key, 202, "Alpha"),
-            _custom(section_key, 101, "Bravo"),
-        ]
-
-        assert _move_urls(hubs, is_movie=False, is_show=True, section_key=section_key) == [
-            "/hubs/sections/2/manage/custom.collection.2.202/move?after=tv.inprogress",
-            "/hubs/sections/2/manage/custom.collection.2.101/move?after=custom.collection.2.202",
-        ]
-
-    def test_show_uses_suffixed_inprogress_when_exact_ids_are_absent(self):
-        section_key = 2
-        hubs = [
-            _hub("tv.ondeck.9", "On Deck"),
-            _hub("tv.inprogress.7", "Continue Watching"),
-            _custom(section_key, 202, "Alpha"),
-            _custom(section_key, 101, "Bravo"),
-        ]
-
-        assert _move_urls(hubs, is_movie=False, is_show=True, section_key=section_key) == [
-            "/hubs/sections/2/manage/custom.collection.2.202/move?after=tv.inprogress.7",
-            "/hubs/sections/2/manage/custom.collection.2.101/move?after=custom.collection.2.202",
-        ]
-
-    def test_music_first_custom_hub_has_no_after(self):
-        section_key = 3
-        hubs = [
-            _hub("artist.recent.added", "Recently Added"),
-            _custom(section_key, 101, "Bravo"),
-            _custom(section_key, 202, "Alpha"),
-        ]
-
-        assert _move_urls(hubs, is_movie=False, is_show=False, section_key=section_key) == [
-            "/hubs/sections/3/manage/custom.collection.3.202/move",
-            "/hubs/sections/3/manage/custom.collection.3.101/move?after=custom.collection.3.202",
-        ]
-
-    def test_movie_without_continue_watching_leaves_the_first_move_without_after(self):
-        section_key = 1
-        hubs = [
-            _hub("movie.recentlyadded", "Recently Added"),
-            _custom(section_key, 101, "Bravo"),
-            _custom(section_key, 202, "Alpha"),
-        ]
-
-        assert _move_urls(hubs, section_key=section_key) == [
-            "/hubs/sections/1/manage/custom.collection.1.202/move",
-            "/hubs/sections/1/manage/custom.collection.1.101/move?after=custom.collection.1.202",
-        ]
-
-    def test_show_without_continue_watching_leaves_the_first_move_without_after(self):
-        section_key = 2
-        hubs = [
-            _hub("tv.recentlyadded", "Recently Added"),
-            _custom(section_key, 202, "Alpha"),
-            _custom(section_key, 101, "Bravo"),
-        ]
-
-        assert _move_urls(hubs, is_movie=False, is_show=True, section_key=section_key) == [
-            "/hubs/sections/2/manage/custom.collection.2.202/move",
-            "/hubs/sections/2/manage/custom.collection.2.101/move?after=custom.collection.2.202",
+        assert _move_urls(hubs, is_movie=is_movie, is_show=is_show, section_key=section_key) == [
+            f"{manage}/{first}/move{after}",
+            f"{manage}/custom.collection.{section_key}.101/move?after={first}",
         ]
 
     def test_failed_move_is_logged_and_the_next_hub_still_follows_that_custom_hub(self):

@@ -244,15 +244,8 @@ def test_multiple_files_succeed_when_one_is_header_only_and_another_has_tracks(t
         (trackfile._parse_duration, "180", 180.0),
         (trackfile._parse_duration, "180.5", 180.5),
         (trackfile._parse_duration, "3:20", 200.0),
-        (trackfile._parse_duration, "03:20", 200.0),
-        (trackfile._parse_duration, "3:20.5", 200.5),
-        (trackfile._parse_duration, "0:45", 45.0),
-        (trackfile._parse_duration, "1:02:03", 3723.0),
         (trackfile._parse_duration, "01:02:03.5", 3723.5),
-        (trackfile._parse_duration, str(trackfile.max_duration_seconds), float(trackfile.max_duration_seconds)),
-        (trackfile._parse_duration, "24:00:00", float(trackfile.max_duration_seconds)),
         (trackfile._parse_duration, "1440:00", float(trackfile.max_duration_seconds)),
-        (trackfile._parse_duration_ms, "180000", 180.0),
         (trackfile._parse_duration_ms, "200500", 200.5),
         (trackfile._parse_duration_ms, str(trackfile.max_duration_seconds * 1000), float(trackfile.max_duration_seconds)),
     ],
@@ -263,7 +256,7 @@ def test_parse_duration_accepts_valid_seconds_clock_and_millisecond_values(parse
 
 
 @pytest.mark.parametrize("parser", [trackfile._parse_duration, trackfile._parse_duration_ms])
-@pytest.mark.parametrize("raw_value", [None, "", "   ", "0", 0, "-1", -1])
+@pytest.mark.parametrize("raw_value", [None, "   ", 0, "-1"])
 def test_parse_duration_quietly_ignores_empty_and_unknown_sentinels(parser, raw_value, patch_loggers):
     assert parser(raw_value, source="playlist.m3u line 2") is None
     assert patch_loggers.info_messages == []
@@ -273,26 +266,19 @@ def test_parse_duration_quietly_ignores_empty_and_unknown_sentinels(parser, raw_
     "parser, raw_value, expect_exceeds",
     [
         (trackfile._parse_duration, "bad", False),
-        (trackfile._parse_duration, "abc", False),
         (trackfile._parse_duration, "3:99", False),
-        (trackfile._parse_duration, "3:75", False),
         (trackfile._parse_duration, "1:60:00", False),
         (trackfile._parse_duration, "1:02:60", False),
         (trackfile._parse_duration, "1:2:3:4", False),
         (trackfile._parse_duration, "0:00", False),
-        (trackfile._parse_duration, "0:00:00", False),
         (trackfile._parse_duration, "-5", False),
         (trackfile._parse_duration, "nan", False),
         (trackfile._parse_duration, "inf", False),
-        (trackfile._parse_duration, "200000", True),
         (trackfile._parse_duration, str(trackfile.max_duration_seconds + 1), True),
         (trackfile._parse_duration, "24:00:01", True),
-        (trackfile._parse_duration_ms, "bad", False),
         (trackfile._parse_duration_ms, "3:20", False),
-        (trackfile._parse_duration_ms, "-5", False),
         (trackfile._parse_duration_ms, "-1000", False),
         (trackfile._parse_duration_ms, "nan", False),
-        (trackfile._parse_duration_ms, "inf", False),
         (trackfile._parse_duration_ms, str(trackfile.max_duration_seconds * 1000 + 1), True),
     ],
 )

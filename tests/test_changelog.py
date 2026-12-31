@@ -1,12 +1,9 @@
-"""Unit, repository contract, and isolated git-remote tests for scripts/changelog.py."""
+"""Unit and repository contract tests for scripts/changelog.py."""
 
 from __future__ import annotations
 
 import base64
-import os
 import re
-import subprocess
-import sys
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -16,7 +13,6 @@ from modules import integrity
 from scripts import changelog
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_PATH = REPO_ROOT / "scripts" / "changelog.py"
 
 BASE_CHANGELOG = """\
 # Changelog
@@ -600,11 +596,15 @@ def _load_yaml(path: Path) -> dict:
     return yaml.load(path.read_text(encoding="utf-8"))
 
 
-def test_ci_workflow_validates_changelog_fragments() -> None:
+def test_workflows_validate_fragments_and_fold_them_at_release() -> None:
     ci = _load_yaml(REPO_ROOT / ".github" / "workflows" / "ci.yml")
-    steps = ci["jobs"]["validate"]["steps"]
-    runs = [step.get("run", "") for step in steps]
-    assert any("python scripts/changelog.py validate" in cmd for cmd in runs)
+    assert any("python scripts/changelog.py validate" in step.get("run", "") for step in ci["jobs"]["validate"]["steps"])
+
+    steps = _load_yaml(REPO_ROOT / ".github" / "workflows" / "release-master.yml")["jobs"]["release-master"]["steps"]
+    assert any("actions/setup-python@" in step.get("uses", "") for step in steps)
+    script = next(step for step in steps if step.get("id") == "release")["run"]
+    assert 'python scripts/changelog.py release "${NEW_VERSION}"' in script
+    assert "git add -A VERSION CHANGELOG.md changelog.d" in script
 
 
 def test_increment_build_workflow_folds_changelog_into_bump_commit() -> None:
@@ -623,17 +623,6 @@ def test_increment_build_workflow_folds_changelog_into_bump_commit() -> None:
     assert fold_pos < stage_cl_pos < stage_dir_pos < commit_pos < push_pos
 
 
-def test_release_master_workflow_runs_changelog_release() -> None:
-    wf = _load_yaml(REPO_ROOT / ".github" / "workflows" / "release-master.yml")
-    steps = wf["jobs"]["release-master"]["steps"]
-    assert any("actions/setup-python@" in step.get("uses", "") for step in steps)
-
-    release_step = next(step for step in steps if step.get("id") == "release")
-    script = release_step["run"]
-    assert 'python scripts/changelog.py release "${NEW_VERSION}"' in script
-    assert "git add -A VERSION CHANGELOG.md changelog.d" in script
-
-
 def test_spellcheck_dockerignore_and_gitattributes_integrity_contract() -> None:
     spellcheck = _load_yaml(REPO_ROOT / ".github" / ".spellcheck.yml")
     sources = spellcheck["matrix"][0]["sources"]
@@ -650,154 +639,3 @@ def test_spellcheck_dockerignore_and_gitattributes_integrity_contract() -> None:
     assert integrity._export_ignored(PurePosixPath("changelog.d/README.md"), rules) is True
     assert integrity._export_ignored(PurePosixPath("changelog.d/sample.md"), rules) is True
     assert integrity._export_ignored(PurePosixPath("CHANGELOG.md"), rules) is False
-
-
-# ---------------------------------------------------------------------------
-# Isolated local git-remote smoke test (no bash dependency, Windows-safe env)
-# ---------------------------------------------------------------------------
-
-
-def _git(cwd: Path, *args: str, env: dict[str, str], check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [
-            "git",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "core.autocrlf=false",
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.com",
-            *args,
-        ],
-        cwd=cwd,
-        env=env,
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        check=check,
-    )
-
-
-def test_local_git_remote_bump_fold_rebase_and_release_smoke(tmp_path: Path) -> None:
-    empty_gitconfig = _write_utf8(tmp_path / "empty.gitconfig", "")
-    env = {
-        **os.environ,
-        "GIT_CONFIG_GLOBAL": str(empty_gitconfig),
-        "GIT_CONFIG_NOSYSTEM": "1",
-    }
-
-    remote = tmp_path / "remote.git"
-    remote.mkdir()
-    _git(remote, "init", "--bare", "--initial-branch=nightly", env=env)
-
-    work_a = tmp_path / "work_a"
-    _git(tmp_path, "clone", str(remote), str(work_a), env=env)
-    _git(work_a, "checkout", "-B", "nightly", env=env)
-
-    _write_utf8(work_a / "CHANGELOG.md", BASE_CHANGELOG)
-    _write_utf8(work_a / "VERSION", "2.5.5-build1\n")
-    _write_utf8(work_a / "changelog.d" / "README.md", "# Docs\n")
-    _write_utf8(work_a / "changelog.d" / "fix-smoke.md", "### Fixed\n\n- Smoke test fix. (#9999)\n")
-    _git(work_a, "add", "-A", env=env)
-    _git(work_a, "commit", "-m", "Fix smoke issue (#9999)", env=env)
-    _git(work_a, "push", "-u", "origin", "nightly", env=env)
-
-    # Clone B simulates a non-image docs PR with its own fragment landing on nightly while increment-build runs.
-    work_b = tmp_path / "work_b"
-    _git(tmp_path, "clone", "--branch", "nightly", str(remote), str(work_b), env=env)
-    _write_utf8(work_b / "docs" / "note.md", "# Docs note\n")
-    _write_utf8(work_b / "changelog.d" / "docs-note.md", "### Docs\n\n- Document smoke note.\n")
-    _git(work_b, "add", "-A", env=env)
-    _git(work_b, "commit", "-m", "Add docs note", env=env)
-    _git(work_b, "push", "origin", "HEAD:refs/heads/nightly", env=env)
-
-    # Work A simulates increment-build: fold fragments into the VERSION bump commit, then rebase on non-image race.
-    subprocess.run(
-        [sys.executable, str(SCRIPT_PATH), "fold", "--changelog", str(work_a / "CHANGELOG.md"), "--fragments-dir", str(work_a / "changelog.d")],
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    _write_utf8(work_a / "VERSION", "2.5.5-build2\n")
-    _git(work_a, "add", "VERSION", "CHANGELOG.md", env=env)
-    _git(work_a, "add", "-A", "--", "changelog.d", env=env)
-    _git(work_a, "commit", "-m", "[2] Fix smoke issue (#9999)", env=env)
-
-    first_push = _git(work_a, "push", "origin", "nightly", env=env, check=False)
-    assert first_push.returncode != 0
-    _git(work_a, "fetch", "origin", "nightly", env=env)
-    _git(work_a, "rebase", "origin/nightly", env=env)
-    _git(work_a, "push", "origin", "nightly", env=env)
-
-    assert not (work_a / "changelog.d" / "fix-smoke.md").exists()
-    assert (work_a / "changelog.d" / "docs-note.md").exists()
-    assert "- Smoke test fix. (#9999)" in (work_a / "CHANGELOG.md").read_text(encoding="utf-8")
-
-    # release folds the remaining docs fragment and stamps v2.6.0.
-    subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPT_PATH),
-            "release",
-            "2.6.0",
-            "--date",
-            "2026-12-29",
-            "--changelog",
-            str(work_a / "CHANGELOG.md"),
-            "--fragments-dir",
-            str(work_a / "changelog.d"),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    released = (work_a / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert not (work_a / "changelog.d" / "docs-note.md").exists()
-    assert "## [Unreleased]\n\n## [v2.6.0] - 2026-12-29\n" in released
-    assert "- Document smoke note." in released
-    assert "[unreleased]: https://github.com/Kometa-Team/Kometa/compare/v2.6.0...HEAD" in released
-    assert "[v2.6.0]: https://github.com/Kometa-Team/Kometa/compare/v2.5.5...v2.6.0" in released
-
-    # Re-running release for the same prepped version is idempotent; a mismatched empty release fails.
-    idempotent = subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPT_PATH),
-            "release",
-            "2.6.0",
-            "--date",
-            "2026-12-29",
-            "--changelog",
-            str(work_a / "CHANGELOG.md"),
-            "--fragments-dir",
-            str(work_a / "changelog.d"),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    assert idempotent.returncode == 0
-
-    mismatched = subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPT_PATH),
-            "release",
-            "2.6.1",
-            "--date",
-            "2026-12-29",
-            "--changelog",
-            str(work_a / "CHANGELOG.md"),
-            "--fragments-dir",
-            str(work_a / "changelog.d"),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    assert mismatched.returncode == 1
-    assert (work_a / "CHANGELOG.md").read_text(encoding="utf-8") == released

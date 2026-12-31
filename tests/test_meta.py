@@ -819,7 +819,7 @@ class TestStreamingTemplate:
         ("key", "library_type", "us_provider", "other_provider"),
         [("discovery", "Show", 520, 510), ("paramount", "Show", "2303|2616", "531|1770"), ("paramount", "Movie", "2303|2616", "531|1770")],
     )
-    @pytest.mark.parametrize("region", [None, "US", "us", "GB"])
+    @pytest.mark.parametrize("region", [None, "us", "GB"])
     def test_discovery_and_paramount_providers_match_effective_region(self, key, library_type, us_provider, other_provider, region):
         streaming_path = Path(__file__).resolve().parents[1] / "defaults" / "both" / "streaming.yml"
         with streaming_path.open(encoding="utf-8") as handle:

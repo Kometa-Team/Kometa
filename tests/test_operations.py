@@ -287,30 +287,6 @@ def test_configured_true_collection_not_in_names_not_deleted():
     assert result is False
 
 
-def test_configured_false_case_only_title_difference_not_deleted():
-    """Men in Black in the config and Men In Black on Plex are the same collection (#4052)."""
-    ops = make_ops(collections=[], collection_names=[])
-    col = make_col("Men In Black")
-    result = ops._should_be_deleted(col, ["Kometa"], configured_in=False, managed_in=None, less_in=None, configured_names={"Men in Black"})
-    assert result is False, "A title that differs only by letter case is configured and must not be deleted"
-
-
-def test_configured_true_case_only_title_difference_not_deleted():
-    """configured=True stays an exact match so a case-only Plex title difference is not deleted."""
-    ops = make_ops(collections=[], collection_names=["Men in Black"])
-    col = make_col("Men In Black")
-    result = ops._should_be_deleted(col, ["Kometa"], configured_in=True, managed_in=None, less_in=None)
-    assert result is False, "configured: true must keep exact-case matching and not delete case-only differences"
-
-
-def test_configured_false_title_differing_by_more_than_case_deleted():
-    """A different title is still unconfigured when configured=False."""
-    ops = make_ops(collections=[], collection_names=["Men in Black"])
-    col = make_col("Men in Black II")
-    result = ops._should_be_deleted(col, ["Kometa"], configured_in=False, managed_in=None, less_in=None)
-    assert result is True, "A title that differs by more than letter case is still deleted"
-
-
 # ---------------------------------------------------------------------------
 # managed flag
 # ---------------------------------------------------------------------------

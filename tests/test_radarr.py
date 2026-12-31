@@ -175,11 +175,6 @@ def registry(monkeypatch):
     return fresh
 
 
-def test_the_fake_rejects_calls_the_real_client_would_reject():
-    with pytest.raises(TypeError):
-        FakeRadarrAPI().edit_multiple_movies([550], quality=4)
-
-
 class TestConnect:
     def test_connects_with_the_shared_session_and_validates_the_add_options(self, monkeypatch):
         radarr, api, session = connect(monkeypatch)

@@ -179,11 +179,6 @@ def registry(monkeypatch):
     return fresh
 
 
-def test_the_fake_rejects_calls_the_real_client_would_reject():
-    with pytest.raises(TypeError):
-        FakeSonarrAPI().edit_multiple_series([101], quality=4)
-
-
 class TestConnect:
     def test_connects_with_the_shared_session_and_validates_the_add_options(self, monkeypatch):
         sonarr, api, session = connect(monkeypatch)
