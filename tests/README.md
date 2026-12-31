@@ -18,7 +18,7 @@ minimum) and 3.13 (the Docker image's version), including schema validation,
 regression cases, fresh-process imports, per-test timeouts, and duration reporting.
 CLI smoke checks separately verify `--help` and the expected missing-config
 error on the same matrix. Line coverage is measured on Ubuntu with Python 3.13,
-which enforces a 48% floor (measured coverage is about 51%); raise the floor in
+which enforces a 69% floor (measured coverage is about 71%); raise the floor in
 `.github/workflows/test.yml` when coverage rises. Coverage is a guard against
 accidental losses, not a reason to add tests that repeat implementation details.
 
