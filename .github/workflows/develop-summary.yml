@@ -41,7 +41,7 @@ jobs:
       - name: Post Develop Summary
         env:
           DEVELOP_WEBHOOK: ${{ secrets.DEVELOP_WEBHOOK }}
-          DEVELOP_ROLE: ${{ vars.DEVELOP_ROLE }}
+          DEVELOP_DAILY_ROLE: ${{ vars.DEVELOP_DAILY_ROLE }}
           NAME: ${{ vars.NAME }}
           REPO_NAME: ${{ vars.REPO_NAME }}
           BOT_NAME: ${{ vars.BOT_NAME }}

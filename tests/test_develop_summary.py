@@ -14,7 +14,7 @@ spec = importlib.util.spec_from_file_location("develop_summary", SCRIPT)
 summary = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(summary)
 
-ENV = {key: "1" for key in ("DEVELOP_WEBHOOK", "DEVELOP_ROLE", "NAME", "REPO_NAME", "BOT_NAME", "BOT_IMAGE", "RELEASE_IMAGE", "COLOR_SUCCESS")}
+ENV = {key: "1" for key in ("DEVELOP_WEBHOOK", "DEVELOP_DAILY_ROLE", "NAME", "REPO_NAME", "BOT_NAME", "BOT_IMAGE", "RELEASE_IMAGE", "COLOR_SUCCESS")}
 
 
 def _git(repo, *args):
@@ -46,6 +46,13 @@ def repo(tmp_path):
 
 def test_only_merges_that_change_the_build_are_listed(repo):
     assert summary.pending_changes(repo, "v1.0.0", "HEAD") == ["fix a (#1)"]
+
+
+def test_summary_pings_only_the_daily_role():
+    env = {**ENV, "DEVELOP_ROLE": "per-build", "DEVELOP_DAILY_ROLE": "daily"}
+    assert summary.payload(env, ["a"], "1.0.0", "a", "b")["content"].startswith("daily - ")
+    env["DEVELOP_DAILY_ROLE"] = ""
+    assert summary.payload(env, ["a"], "1.0.0", "a", "b")["content"].startswith("Updates")
 
 
 def test_marker_moves_only_when_discord_accepts_the_post(repo, monkeypatch):
