@@ -13,10 +13,6 @@ on:
         description: Commit on nightly to publish to develop (default is the nightly tip)
         required: false
         type: string
-  # Remove this push trigger once increment-build.yml's release-develop job is on master (pull_request_target runs master's copy).
-  push:
-    branches: [nightly]
-    paths: [VERSION]
 
 concurrency:
   group: release-develop
