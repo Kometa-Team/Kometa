@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v3.0.0] - 2026-12-31
+
 ### Added
 
 - Add Jellyfin and Emby as media servers alongside Plex and Silo, with collections, playlists, metadata, artwork and overlays. Add a `media_servers` entry with `type: jellyfin` or `type: emby` and select it on a library with `server`. Plex remains the default, existing `plex:` configuration is unchanged, and the root `plex` block is no longer required. Libraries that use the same collection name share one server-wide collection and each only changes its own items; set `collection_scope: library` on the server to give each library its own. (#3351)
@@ -110,6 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker source integrity checks no longer report unmodified images as `MODIFIED`.
 - Fix the People-Images poster of the `actor`, `director`, `producer` and `writer` defaults for people whose name starts with a digit or punctuation, such as 50 Cent. The `key_name_first_letter` template variable is now the name's first character uppercased, matching the repositories' folders, instead of `#`.
 - The cache now drops the old `mal_data3` and `overlay_special_text` tables on startup. A missing comma had joined their names, so neither was dropped.
+- `--ignore-schedules` no longer overrides `range.not(...)` during its excluded dates, on its own or inside `all[...]`. With `delete_not_scheduled: true`, such a collection is now deleted on those dates in a run with the flag, like one with a missed `range(...)`.
 
 ### Requirements
 
@@ -696,7 +699,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Prior history is captured in [GitHub Releases](https://github.com/Kometa-Team/Kometa/releases).
 
-[unreleased]: https://github.com/Kometa-Team/Kometa/compare/v2.5.5...HEAD
+[unreleased]: https://github.com/Kometa-Team/Kometa/compare/v3.0.0...HEAD
+[v3.0.0]: https://github.com/Kometa-Team/Kometa/compare/v2.5.5...v3.0.0
 [v2.5.5]: https://github.com/Kometa-Team/Kometa/compare/v2.5.4...v2.5.5
 [v2.5.4]: https://github.com/Kometa-Team/Kometa/compare/v2.5.3...v2.5.4
 [v2.5.3]: https://github.com/Kometa-Team/Kometa/compare/v2.5.2...v2.5.3
