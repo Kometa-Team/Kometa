@@ -176,6 +176,14 @@ class TestNonExistingSchedules:
             schedule_check("schedule", "all[weekly(sunday), range(12/01-12/31)]", current_time, 0)
         assert isinstance(error.value, NotScheduledRange) is outside_range
 
+    @pytest.mark.parametrize("schedule", ["range.not(12/01-12/31)", "all[daily, range.not(12/01-12/31)]"])
+    def test_excluded_range_is_reported_as_a_missed_range(self, schedule):
+        from modules.util import NotScheduledRange, schedule_check
+
+        schedule_check("schedule", schedule, datetime(2026, 1, 5), 0)
+        with pytest.raises(NotScheduledRange):
+            schedule_check("schedule", schedule, datetime(2026, 12, 7), 0)
+
     def test_non_existing_alone_only_runs_for_missing_object(self):
         from modules.util import NotScheduled, schedule_check
 
