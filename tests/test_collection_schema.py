@@ -530,3 +530,43 @@ def test_lidarr_add_missing_in_collection_schema(collection_schema):
     validate({"collections": {"Albums": {"builder_level": "album", "library_all": True, "lidarr_add_missing": False}}}, collection_schema)
     with pytest.raises(ValidationError):
         validate({"collections": {"Albums": {"builder_level": "album", "library_all": True, "lidarr_add_missing": "yes"}}}, collection_schema)
+
+
+@pytest.mark.parametrize("names", ["Old Movies", ["Old Movies", {"key_name": "Max"}], [{"key_name": "Apple TV+"}], [{"translation_key": "top_100_black_directed"}], [{"key_name": "Christmas", "translation_prefix": "🎅 "}]])
+def test_translated_deletion_names(collection_schema, names):
+    validate({"collections": {"Test": {"translation_key": "streaming", "delete_collections_named": names}}}, collection_schema)
+
+
+@pytest.mark.parametrize("entry", [{"key_name": ""}, {"key_name": " "}, {"key_name": 1}, {"key_name": "Max", "extra": True}, {}, {"translation_key": " "}, {"translation_prefix": "🎅 "}, {"key_name": "Christmas", "translation_prefix": 1}])
+def test_invalid_translated_deletion_names(collection_schema, entry):
+    with pytest.raises(ValidationError):
+        validate({"collections": {"Test": {"translation_key": "streaming", "delete_collections_named": [entry]}}}, collection_schema)
+
+
+@pytest.fixture(scope="module", params=["streaming", "seasonal"])
+def deletion_template_schema(request):
+    path = os.path.join(os.path.dirname(__file__), "..", "json-schema", "config-schema.json")
+    with open(path, encoding="utf-8") as handle:
+        schema = json.load(handle)
+    return {"$ref": f"#/definitions/{request.param}-template-vars", "definitions": schema["definitions"]}
+
+
+@pytest.mark.parametrize("field", ["delete_collections_named", "delete_collections_named_hbomax"])
+@pytest.mark.parametrize(
+    "names,valid",
+    [
+        ("Old Movies", True),
+        (["Old Movies", {"key_name": "Max"}], True),
+        ([{"translation_key": "top_100_black_directed"}], True),
+        ([{"key_name": "Christmas", "translation_prefix": "🎅 "}], True),
+        ([{"key_name": " "}], False),
+        ([{"key_name": "Max", "extra": True}], False),
+        ([{"translation_prefix": "🎅 "}], False),
+    ],
+)
+def test_defaults_deletion_template_schema(deletion_template_schema, field, names, valid):
+    if valid:
+        validate({field: names}, deletion_template_schema)
+    else:
+        with pytest.raises(ValidationError):
+            validate({field: names}, deletion_template_schema)

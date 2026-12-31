@@ -236,25 +236,86 @@ dynamic_collections:
         black_history:
           - https://letterboxd.com/mardarrius/list/black-is-beautiful/
       delete_collections_named:
-        years: 🎊 New Year's Day Movies
-        valentine: 💘 Valentine's Day Movies
-        patrick: ☘ St. Patrick's Day Movies
-        easter: 🐰 Easter Movies
-        mother: 🤱 Mother's Day Movies
-        memorial: 🪖 Memorial Day Movies
-        father: 👨 Father's Day Movies
-        independence: 🎆 Independence Day Movies
-        labor: ⚒ Labor Day Movies
-        halloween: 🎃 Halloween Movies
-        veteran: 🎖 Veteran's Day Movies
-        thanksgiving: 🦃 Thanksgiving Movies
-        christmas: 🎅 Christmas Movies
-        aapi: 🌊🌺 Asian American Pacific Islander Movies
-        disabilities: ♿ Disability Month Movies
-        black_history: ✊🏿 Black History Month Movies
-        lgbtq: 🏳️‍🌈 LGBTQ Month Movies
-        latinx: 🪅 National Hispanic Heritage Movies
-        women: 🚺 Women's History Month Movies
+        years:
+          - 🎊 New Year's Day Movies
+          - translation_key: seasonal
+            translation_prefix: "🎊 "
+        valentine:
+          - 💘 Valentine's Day Movies
+          - translation_key: seasonal
+            translation_prefix: "💘 "
+        patrick:
+          - ☘ St. Patrick's Day Movies
+          - translation_key: seasonal
+            translation_prefix: "☘ "
+        easter:
+          - 🐰 Easter Movies
+          - translation_key: seasonal
+            translation_prefix: "🐰 "
+        mother:
+          - 🤱 Mother's Day Movies
+          - translation_key: seasonal
+            translation_prefix: "🤱 "
+        memorial:
+          - 🪖 Memorial Day Movies
+          - translation_key: seasonal
+            translation_prefix: "🪖 "
+        father:
+          - 👨 Father's Day Movies
+          - translation_key: seasonal
+            translation_prefix: "👨 "
+        independence:
+          - 🎆 Independence Day Movies
+          - translation_key: seasonal
+            translation_prefix: "🎆 "
+        labor:
+          - ⚒ Labor Day Movies
+          - translation_key: seasonal
+            translation_prefix: "⚒ "
+        halloween:
+          - 🎃 Halloween Movies
+          - translation_key: seasonal
+            translation_prefix: "🎃 "
+        veteran:
+          - 🎖 Veteran's Day Movies
+          - translation_key: seasonal
+            translation_prefix: "🎖 "
+          - translation_key: seasonal
+            translation_prefix: "🎖"
+        thanksgiving:
+          - 🦃 Thanksgiving Movies
+          - translation_key: seasonal
+            translation_prefix: "🦃 "
+        christmas:
+          - 🎅 Christmas Movies
+          - translation_key: seasonal
+            translation_prefix: "🎅 "
+        aapi:
+          - 🌊🌺 Asian American Pacific Islander Movies
+          - translation_key: seasonal
+            translation_prefix: "🌊🌺 "
+        disabilities:
+          - ♿ Disability Month Movies
+          - translation_key: seasonal
+            translation_prefix: "♿ "
+        black_history:
+          - ✊🏿 Black History Month Movies
+          - translation_key: seasonal
+            translation_prefix: "✊🏿 "
+          - translation_key: seasonal
+            translation_prefix: "✊ 🏿 "
+        lgbtq:
+          - 🏳️‍🌈 LGBTQ Month Movies
+          - translation_key: seasonal
+            translation_prefix: "🏳️‍🌈 "
+        latinx:
+          - 🪅 National Hispanic Heritage Movies
+          - translation_key: seasonal
+            translation_prefix: "🪅 "
+        women:
+          - 🚺 Women's History Month Movies
+          - translation_key: seasonal
+            translation_prefix: "🚺 "
       visible_home:
         default: true
       visible_shared:

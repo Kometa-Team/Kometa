@@ -121,7 +121,7 @@ or `false`; names, IDs, and paths use the value forms indicated.
 | `only_filter_missing` | Boolean | Inherited | Apply filters only to missing items. |
 | `delete_below_minimum` | Boolean | Inherited | Delete when results fall below the minimum. |
 | `delete_not_scheduled` | Boolean | Inherited | Delete when skipped because the definition is not scheduled. |
-| `delete_collections_named` | YAML list of names | - | Delete Plex collections with the given names. |
+| `delete_collections_named` | YAML list of names or translation entries | - | Delete collections with the given exact names, excluding the current collection. An entry such as `key_name: Max` substitutes a legacy key into the collection's existing `translation_key`. An entry with `translation_key` uses that existing legacy translation instead. Entries may also set `translation_prefix` to restore an old prefix, such as a seasonal emoji. Names use the existing English and selected-language translations and fallback behavior. Plain strings are never translated or interpolated. |
 
 ### Reports, artwork, and server actions
 

@@ -1324,6 +1324,13 @@ class CollectionBuilder:
                 raise Failed(f"{self.Type} Error: hub_priority attribute is blank")
             self.hub_priority = util.parse(self.Type, "hub_priority", self.data[methods["hub_priority"]], datatype="int", minimum=1)
 
+        def translated_key_name(key_name):
+            if self.builder_language != "en":
+                for key, value in english["key_names"].items():
+                    if key_name == value:
+                        return translations["key_names"].get(key, key_name)
+            return key_name
+
         en_key = None
         trans_key = None
         if "key_name" in methods:
@@ -1334,15 +1341,7 @@ class CollectionBuilder:
             if not self.data[methods["key_name"]]:
                 raise BuilderValidationError(f"{self.Type} Error: 'key_name' attribute is blank")
             en_key = str(self.data[methods["key_name"]])
-            trans_key = en_key
-            if self.builder_language != "en":
-                key_name_key = None
-                for k, v in english["key_names"].items():
-                    if en_key == v:
-                        key_name_key = k
-                        break
-                if key_name_key and key_name_key in translations["key_names"]:
-                    trans_key = translations["key_names"][key_name_key]
+            trans_key = translated_key_name(en_key)
             logger.debug(f"Value: {trans_key}")
         self.key_name = trans_key
 
@@ -1378,7 +1377,8 @@ class CollectionBuilder:
                 en_name = f"{self.data[methods['translation_prefix']]}{en_name}"
                 trans_name = f"{self.data[methods['translation_prefix']]}{trans_name}"
 
-        if self.name or en_name or trans_name:
+        delete_names = util.parse(self.Type, "delete_collections_named", self.data, datatype="list", methods=methods) if "delete_collections_named" in methods else []
+        if self.name or en_name or trans_name or any(isinstance(entry, dict) for entry in delete_names):
             if not english:
                 english = self.config.GitHub.translation_yaml("en")
             if not translations:
@@ -1406,6 +1406,34 @@ class CollectionBuilder:
                 if var_limit and "<<limit>>" in input_str:
                     input_str = input_str.replace("<<limit>>", str(var_limit))
                 return input_str
+
+            # Explicit entries reuse existing name translations for legacy keys, translation keys, or prefixes.
+            # Plain strings remain exact names, including user-defined values.
+            if "delete_collections_named" in methods:
+                resolved_names = []
+                for entry in delete_names:
+                    if isinstance(entry, dict):
+                        if set(entry) - {"key_name", "translation_key", "translation_prefix"} or not ({"key_name", "translation_key"} & set(entry)):
+                            raise BuilderValidationError(f"{self.Type} Error: delete_collections_named entries require key_name or translation_key, with an optional translation_prefix")
+                        for attribute in ["key_name", "translation_key"]:
+                            if attribute in entry and (not isinstance(entry[attribute], str) or not entry[attribute].strip()):
+                                raise BuilderValidationError(f"{self.Type} Error: delete_collections_named {attribute} must be a nonblank string")
+                        if "translation_prefix" in entry and not isinstance(entry["translation_prefix"], str):
+                            raise BuilderValidationError(f"{self.Type} Error: delete_collections_named translation_prefix must be a string")
+                        legacy_translation = entry.get("translation_key", self.data.get(methods.get("translation_key")))
+                        if not legacy_translation or legacy_translation not in english["collections"]:
+                            raise BuilderValidationError(f"{self.Type} Error: delete_collections_named entries require a translation_key present in the English translations")
+                        legacy_key = entry.get("key_name", en_key)
+                        prefix = entry.get("translation_prefix", self.data.get(methods.get("translation_prefix")) or "")
+                        for language, variables, key_name in [(english, en_vars, legacy_key), (translations, trans_vars, translated_key_name(legacy_key))]:
+                            pattern = language["collections"].get(legacy_translation, {}).get("name")
+                            if pattern:
+                                resolved = apply_vars(f"{prefix}{pattern}", variables, key_name, self.limit)
+                                if resolved not in resolved_names:
+                                    resolved_names.append(resolved)
+                    else:
+                        resolved_names.append(entry)
+                self.data[methods["delete_collections_named"]] = resolved_names
 
             if self.name:
                 self.name = apply_vars(self.name, trans_vars, trans_key, self.limit)
@@ -1438,7 +1466,7 @@ class CollectionBuilder:
                     self.data[methods["delete_collections_named"]].extend([d for d in delete_cols if d not in self.data[methods["delete_collections_named"]]])
 
             if not self.name:
-                self.name = trans_name if trans_name else en_name
+                self.name = trans_name or en_name or self.mapping_name
             logger.info(f"Final Name: {self.name}")
             if en_summary or trans_summary:
                 self.summaries["translation"] = trans_summary if trans_summary else en_summary
@@ -7226,6 +7254,8 @@ class CollectionBuilder:
 
     def _delete_collections_named(self, names):
         for del_col in names:
+            if self.name and del_col.casefold() == self.name.casefold():
+                continue
             try:
                 del_obj = self.library.get_collection(del_col, force_search=True)
                 # False: a Jellyfin or Emby collection kept for another library's items (collection_scope: shared), which delete_collection logs.
