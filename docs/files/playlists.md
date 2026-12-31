@@ -185,6 +185,8 @@ NOTE: these lists are references for collections and playlists, not everything a
 | `libraries`       | Determine which libraries the playlist will be built from.<br>**Default:** All libraries processed as part of the run.<br>**Options:** Comma-separated string or list :material-information-outline:{ data-tooltip data-tooltip-id="tippy-yaml-lists" } of library mapping names defined in the `libraries` attribute in the base of your [Configuration File](../config/overview.md).                                                                          |  :fontawesome-solid-circle-xmark:{ .red }  |
 | `sync_to_users`   | Determine which Users have the playlist synced.<br>This will override the global [`playlist_sync_to_users` Setting](../config/settings.md).<br>**Options:** Comma-separated string or list :material-information-outline:{ data-tooltip data-tooltip-id="tippy-yaml-lists" } of users, `all` for every user who has server access, or leave blank for just the server owner.                        |  :fontawesome-solid-circle-xmark:{ .red }  |
 
+`sync_to_users` and `exclude_users` are supported only on Plex. On Jellyfin and Emby, Kometa logs a warning and ignores these options, including values inherited from the global `playlist_sync_to_users` and `playlist_exclude_users` settings. Playlists are still created and updated for the user configured under `media_servers`.
+
 * Any defined playlist will be always be visible by The Plex Media Server owner, so it doesn't need to be defined within `sync_to_users`.
 
 ## Example playlists
