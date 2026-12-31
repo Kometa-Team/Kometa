@@ -1,14 +1,13 @@
 name: Docker Version Build
 
 on:
-  create:
+  push:
     tags:
-      - v*
+      - 'v*.*.*'
 
 jobs:
 
   docker-build-version:
-    if: ${{ startsWith(github.ref, 'refs/tags/v1') || startsWith(github.ref, 'refs/tags/v2') }}
     runs-on: ubuntu-latest
     steps:
 
@@ -50,6 +49,22 @@ jobs:
             --tag ${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}:${{ steps.get_version.outputs.VERSION }} \
             --push \
             .
+
+      # Tags are re-read after the build so that an older release can never move v3 (or v4) backwards.
+      - name: Move Major Version Tag
+        env:
+          IMAGE: ${{ vars.DOCKER_TEAM }}/${{ vars.DOCKER_REPO }}
+          VERSION: ${{ steps.get_version.outputs.VERSION }}
+        run: |
+          MAJOR="${VERSION%%.*}"
+          git fetch --tags --force origin
+          NEWEST="$(git tag --list "${MAJOR}.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+          if [ "${VERSION}" = "${NEWEST}" ]; then
+            docker buildx imagetools create --tag "${IMAGE}:${MAJOR}" "${IMAGE}:${VERSION}"
+          else
+            echo "${IMAGE}:${MAJOR} not moved: ${VERSION} is not the newest ${MAJOR} release (${NEWEST})."
+          fi
+
       - name: Discord Success Notification
         uses: Kometa-Team/discord-notifications@ebdc80b9493882fd5b5985763b0fb8785e34857e # master
         if: success()
