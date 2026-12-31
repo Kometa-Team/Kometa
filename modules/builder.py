@@ -7357,8 +7357,18 @@ class CollectionBuilder:
                 self.collection_assets_configured = True
 
     def _resolve_playlist_users(self):
+        from modules.media_server import MediaServer
+
         self.exclude_users = (util.get_list(self.exclude_users) or []) if self.exclude_users else []
         if not self.sync_to_users and not self.exclude_users:
+            return
+
+        server = getattr(self.library, "server", None)
+        if isinstance(server, MediaServer) and server.type_name != "plex":
+            logger.warning(f"Playlist Warning: sync_to_users and exclude_users are only supported on Plex and will be ignored on {server.type_label}. The playlist will use the configured server user")
+            self.sync_to_users = None
+            self.exclude_users = []
+            self.valid_users = []
             return
 
         plex_users = self.library.users + [self.library.account.username]

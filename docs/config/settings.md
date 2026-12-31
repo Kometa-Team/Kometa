@@ -709,6 +709,8 @@ The available setting attributes which can be set at each level are outlined bel
 
     <div id="playlist-sync-to-users" />Set the default playlist `sync_to_users`. To Sync a playlist to only yourself leave `playlist_sync_to_users` blank.
 
+    `playlist_sync_to_users` and `playlist_exclude_users` apply only to Plex playlists. Jellyfin and Emby ignore these settings with a warning and continue building playlists for the configured server user.
+
     ???+ note
 
         sharing playlists with other users will not share any posters associated with the playlist, this is a Plex limitation.
