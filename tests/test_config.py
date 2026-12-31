@@ -929,6 +929,15 @@ plex:
         assert cf.config_path == str(custom)
 
 
+@pytest.mark.parametrize("extra, expected", [("", ["http://global"]), ("      collection_addition: http://library\n", ["http://library"])])
+def test_blank_library_change_webhook_is_ignored(tmp_path, monkeypatch, extra, expected):
+    constructor = MagicMock(wraps=config_module.Plex)
+    monkeypatch.setattr(config_module, "Plex", constructor)
+    config_yaml = BASE_CONFIG.replace("libraries:\n  Movies:", f"webhooks:\n  changes: http://global\nlibraries:\n  Movies:\n    webhooks:\n      collection_creation:\n{extra}")
+    make_config(tmp_path, config_yaml=config_yaml)
+    assert constructor.call_args.args[1]["changes_webhooks"] == expected
+
+
 @pytest.mark.parametrize("level", ["unset", "global", "library"])
 def test_collection_asset_directory_settings_inheritance(tmp_path, monkeypatch, level):
     global_root = tmp_path / "global_collections"

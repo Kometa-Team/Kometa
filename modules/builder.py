@@ -1236,6 +1236,8 @@ class CollectionBuilder:
             logger.separator("Building Definition From Templates", space=False, border=False)
             logger.debug("")
             named_templates = []
+            if self.data[methods["template"]] is None:
+                raise BuilderValidationError(f"{self.Type} Error: 'template' attribute is blank")
             for original_variables in util.get_list(self.data[methods["template"]], split=False):
                 if not isinstance(original_variables, dict):
                     raise BuilderValidationError(f"{self.Type} Error: 'template' attribute is not a dictionary")
