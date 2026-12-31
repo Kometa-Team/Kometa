@@ -21,8 +21,7 @@ from modules.plex import Plex
 from modules.silo import SiloItem
 from modules.util import Failed, OverlayError
 from tests.conftest import FakeLogger
-from tests.test_mediabrowser import _library as browser_library
-from tests.test_silo import _library as silo_library
+from tests.server_fakes import browser_library, silo_library
 
 SERVERS = ("plex", "jellyfin", "emby", "silo")
 PLEX_CLASSES = {"movie": Movie, "show": Show, "season": Season, "episode": Episode, "artist": Artist, "album": Album, "track": Track}

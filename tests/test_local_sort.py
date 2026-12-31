@@ -8,8 +8,7 @@ import modules.builder  # noqa: F401 -- break circular imports
 from modules.mediabrowser import MediaBrowserItem
 from modules.silo import SiloItem
 from modules.util import Failed
-from tests.test_mediabrowser import _library as browser_library
-from tests.test_silo import _library as silo_library
+from tests.server_fakes import browser_library, silo_library
 
 
 @pytest.fixture(params=["jellyfin", "emby", "silo"])

@@ -24,7 +24,7 @@ import modules.builder as builder_module
 from modules.builder import CollectionBuilder, _items_to_move, custom_sort_builders, parts_collection_valid, playlist_attributes
 from modules.util import Failed, ServiceError
 from tests.conftest import FakeLogger
-from tests.factories import make_builder, make_plex
+from tests.factories import make_builder, make_library_builder, make_plex
 
 # ═══════════════════════════════════════════════════════════════════════
 # Shared fakes
@@ -4226,10 +4226,7 @@ class TestDeleteNotScheduled:
 def test_native_overlay_resolution_search_uses_builder_level(kind, level, wrapped):
     from modules.mediabrowser import MediaBrowserClient, MediaBrowserItem
     from modules.silo import SiloClient, SiloItem
-    from tests.test_mediabrowser import _library as browser_library
-    from tests.test_mediabrowser import _server as browser_server
-    from tests.test_silo import _library as silo_library
-    from tests.test_silo import _server as silo_server
+    from tests.server_fakes import browser_library, browser_server, silo_library, silo_server
 
     if kind == "silo":
         library = silo_library(SiloClient(silo_server()), is_movie=False, is_show=True, type="Show")
@@ -4254,27 +4251,7 @@ def test_native_overlay_resolution_search_uses_builder_level(kind, level, wrappe
 
 
 class TestDeprecatedBuilderNames:
-    @staticmethod
-    def build(monkeypatch, data, config=None, path="config/Movies.yml", template=None, is_show=False):
-        library = MagicMock()
-        library.is_movie, library.is_show, library.is_music = not is_show, is_show, False
-        library.type = "Show" if is_show else "Movie"
-        library.mass_collection_mode = None
-        library.minimum_items = 1
-        library.collection_order = "release"
-        library.sync_mode = "sync"
-        library.default_collection_order = None
-        library.split.side_effect = lambda key: (key, "", key)
-        if config is None:
-            config = MagicMock()
-            config.no_report = True
-            config.no_missing = True
-            config.deprecated_builder_warnings = set()
-        monkeypatch.setattr(CollectionBuilder, "build_filter", lambda *args, **kwargs: (1, "Search", "?genre=1"))
-        metadata = MagicMock()
-        metadata.path = path
-        metadata.apply_template.return_value = template or {}
-        return CollectionBuilder(config, metadata, "Picks", data, library=library)
+    build = staticmethod(make_library_builder)
 
     @pytest.mark.parametrize(
         "old, new, value, expected",

@@ -17,8 +17,8 @@ from modules.library_config import expand_libraries
 from modules.plex import Plex
 from modules.util import Failed
 from scripts import validate_multi_server as harness
+from tests.config_fakes import _patch_everything, make_config  # noqa: F401 - reuse API isolation fixture
 from tests.factories import make_builder
-from tests.test_config import _patch_everything, make_config  # noqa: F401 - reuse API isolation fixture
 
 FIXTURES = Path(__file__).parent / "fixtures" / "multi_server"
 

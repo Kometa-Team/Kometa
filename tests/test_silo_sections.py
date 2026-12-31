@@ -11,7 +11,9 @@ from modules.silo import SiloClient, SiloCollection, SiloHTTPError
 from modules.silo_sections import CollectionVisibility
 from modules.util import Failed
 from tests.conftest import FakeLogger, FakeResponse
-from tests.test_silo import FakeSession, _library, _server
+from tests.server_fakes import SiloSession as FakeSession
+from tests.server_fakes import silo_library as _library
+from tests.server_fakes import silo_server as _server
 
 
 class SectionClient:

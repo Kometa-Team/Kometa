@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.test_meta import make_datafile
+from tests.factories import make_datafile
 
 STREAMING_FILE = Path(__file__).resolve().parent.parent / "defaults" / "overlays" / "streaming.yml"
 
