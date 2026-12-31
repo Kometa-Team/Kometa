@@ -1459,10 +1459,14 @@ class CollectionBuilder:
             else:
                 playlist_libraries = self._playlist_libraries(config, self.data, methods)
                 logger.debug(f"Value: {', '.join(playlist_libraries)}")
+                server_filtered = getattr(config, "server_filtered_libraries", ())
                 for pl_library in playlist_libraries:
-                    if str(pl_library) not in config.library_map:
+                    if str(pl_library) not in config.library_map and str(pl_library) not in server_filtered:
                         raise BuilderValidationError(f"Playlist Error: Library '{pl_library}' not defined. Libraries must be defined within `libraries` section of Configuration File to be usable with playlists")
-                    self.libraries.append(config.library_map[pl_library])
+                filtered = [str(name) for name in playlist_libraries if str(name) not in config.library_map and str(name) in server_filtered]
+                if filtered:
+                    raise NotScheduled(f"Skipped playlist because required libraries were excluded by server filters: {', '.join(filtered)}")
+                self.libraries.extend(config.library_map[str(name)] for name in playlist_libraries)
             self.library = self.libraries[0]
             for playlist_library in self.libraries:
                 self._validate_smart_server(playlist_library, methods)

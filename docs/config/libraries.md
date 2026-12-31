@@ -45,7 +45,7 @@ python kometa.py -rl "Movies" --run-servers "my-silo"
 
 `--plex-only`, `--silo-only`, `--emby-only`, and `--jellyfin-only` select a server type; use only one at a time. `--run-servers` (`-rs`) selects exact names from `media_servers`, with `|` separating multiple names. Type and name filters intersect with library selection. For example, two Silo servers both match `--silo-only`, while `--run-servers my-silo` selects just that named connection. `--plex-only` also includes legacy Plex libraries without a named server. Unknown names and filters that select no libraries produce an error before library connections begin.
 
-Playlist library references must use the target mapping name; existing playlist server restrictions still apply.
+Playlist library references must use the target mapping name; existing playlist server restrictions still apply. Playlists that explicitly require a library excluded by a server filter are skipped with an info message. The entire playlist is skipped, including playlists that also reference selected libraries, so a run does not replace a complete playlist with partial content. Undefined library names still produce an error.
 Each target runs against its own catalog and supports the features available through its server adapter.
 
 ## Attributes

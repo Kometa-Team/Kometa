@@ -12,6 +12,8 @@ of the [Playlist Files](../files/playlists.md) that the user wants Kometa to act
 If a playlist defines the `libraries` attribute, those libraries must be defined under the `libraries` attribute of the [Configuration File](overview.md).
 If a playlist does not define `libraries`, Kometa uses every library processed as part of the run.
 
+When a server filter such as `--plex-only` or `--run-servers` excludes a library explicitly required by a playlist, Kometa skips the entire playlist with an info message. This preserves its existing content. A library name that is not defined in the configuration still produces an error.
+
 ```yaml title="config.yml Playlists sample"
 playlist_files:
   - file: config/playlists.yml

@@ -1647,9 +1647,10 @@ class ConfigFile:
             # Libraries whose connection failed; reports that must see every library check this.
             self.failed_libraries = []
             self.run_libraries = []
+            self.server_filtered_libraries = set()
             libs = check_for_attribute(self.data, "libraries", throw=True)
 
-            for library_name, lib in expand_libraries(libs, self.media_servers, self.requested_libraries, self.requested_servers, self.requested_server_types):
+            for library_name, lib in expand_libraries(libs, self.media_servers, self.requested_libraries, self.requested_servers, self.requested_server_types, server_filtered_libraries=self.server_filtered_libraries):
                 params = {o: None for o in library_operations}
                 params["mass_logo_update"] = None
                 params["mass_square_art_update"] = None
