@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ENV TINI_VERSION=v0.19.0
 ENV LANG=C.UTF-8
