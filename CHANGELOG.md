@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Remove obsolete localized streaming, seasonal, and Letterboxd collections by reusing existing name translations with legacy provider names, translation keys, and emoji prefixes. Keep user-defined deletion names exact and protect the current collection from deletion. (#4139)
+- Ignore Plex playlist user sync and exclusion settings on Jellyfin and Emby with a warning, including inherited global settings, so playlists continue to build for the configured server user. (#4140)
 
 ## [v3.0.0] - 2026-12-31
 
