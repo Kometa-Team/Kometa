@@ -15,6 +15,12 @@ kometateam/kometa
 All the examples in the wiki are assuming the use of this image, and many do not work with non-official 
 Docker images due to differences in how the authors have chosen to construct their images.
 
+## Version tags
+
+Starting with 3.0.0, each major version has a tag of its own, such as `kometateam/kometa:v3`. It always points to the newest
+3.x release, so you get every 3.x update without being moved to 4.0 automatically. Use `latest` to always follow the newest
+release, or a full version such as `v3.0.0` to stay on that exact release.
+
 ## Alternate images
 
 Generally speaking, we suggest you use the official image instead of these alternates, unless you have a specific reason to use one of these over the official. 
