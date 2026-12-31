@@ -55,10 +55,9 @@ This guide provides step-by-step instructions to install Kometa on TrueNAS Scale
       kometa:
         image: kometateam/kometa:latest
         environment:
-          - TZ=America/New York
+          - TZ=America/New_York
           - KOMETA_CONFIG=/config/config.yml
-        network
-          mode: host
+        network_mode: host
         restart: unless-stopped
         user: "568:568"
         volumes:
