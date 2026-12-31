@@ -58,10 +58,12 @@ def describe(subjects, repo_url):
 def payload(env, subjects, version, since, tip):
     repo_url = f"https://github.com/Kometa-Team/{env['REPO_NAME']}"
     number, _, build = version.partition("-build")
+    # No role set means no ping, never a fallback to the per-build role.
+    mention = f"{env['DEVELOP_DAILY_ROLE']} - " if env.get("DEVELOP_DAILY_ROLE") else ""
     return {
         "username": env["BOT_NAME"],
         "avatar_url": env["BOT_IMAGE"],
-        "content": f"{env['DEVELOP_ROLE']} - Updates to {env['NAME']} have been published and are available to users of the **develop** branch.",
+        "content": f"{mention}Updates to {env['NAME']} have been published and are available to users of the **develop** branch.",
         "embeds": [
             {
                 "title": f"{env['NAME']} {number} Build {build}" if build else f"{env['NAME']} {number}",
