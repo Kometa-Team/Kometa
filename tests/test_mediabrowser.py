@@ -2337,6 +2337,15 @@ def test_overlay_cleanup_uses_cached_tags_and_backup_records(tmp_path, monkeypat
     cache.connection.close()
 
 
+@pytest.mark.parametrize("kind,expected", [("jellyfin", "false"), ("emby", None)])
+def test_item_pages_ignore_group_into_collections_display_setting(kind, expected):
+    pages = [FakeResponse({"Items": [{"Id": item_id}], "TotalRecordCount": 2}) for item_id in ("one", "two")]
+    session = FakeSession(pages)
+    client = MediaBrowserClient(_server(kind), session=session)
+    assert [row["Id"] for row in client.items({"parentId": "library", "includeItemTypes": "Movie", "limit": 1})] == ["one", "two"]
+    assert [call["params"].get("collapseBoxSetItems") for call in session.calls] == [expected, expected]
+
+
 def test_native_request_logging_includes_tag_filter(monkeypatch):
     logger = MagicMock()
     logger.log_requests = True
