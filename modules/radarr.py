@@ -1,10 +1,7 @@
-import re
-import unicodedata
-
 from arrapi import RadarrAPI
 from arrapi.exceptions import ArrException
 
-from modules import timings, util
+from modules import arr_tags, timings, util
 from modules.util import Continue, Failed
 
 logger = util.logger
@@ -15,27 +12,6 @@ monitor_translation = {"movie": "movieOnly", "collection": "movieAndCollection",
 apply_tags_translation = {"": "add", "sync": "replace", "remove": "remove"}
 availability_descriptions = {"announced": "For Announced", "cinemas": "For In Cinemas", "released": "For Released", "db": "For PreDB"}
 monitor_descriptions = {"movie": "Monitor Only the Movie", "collection": "Monitor the Movie and Collection", "none": "Do not Monitor"}
-latin_replacements = str.maketrans({"æ": "ae", "đ": "d", "ð": "d", "ł": "l", "ø": "o", "œ": "oe", "þ": "th"})
-
-
-def normalize_tags(tags):
-    if tags is None:
-        return None
-    normalized = []
-    for tag in tags:
-        original = str(tag)
-        unaccented = "".join(character for character in unicodedata.normalize("NFKD", original.casefold()) if not unicodedata.combining(character)).translate(latin_replacements)
-        if any(character.isalnum() and not character.isascii() for character in unaccented):
-            raise Failed(f"Radarr Error: Tag {original!r} contains letters or numbers that cannot be converted to a Radarr tag")
-        unaccented = unaccented.replace("'", "").replace("’", "")
-        cleaned = re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]+", "-", unaccented)).strip("-")
-        if not cleaned:
-            raise Failed(f"Radarr Error: Tag {original!r} has no characters Radarr accepts (a-z, 0-9, -)")
-        if cleaned != original:
-            logger.warning(f"Radarr Warning: Tag {original!r} normalized to {cleaned!r}")
-        if cleaned not in normalized:
-            normalized.append(cleaned)
-    return normalized
 
 
 class Radarr:
@@ -91,7 +67,7 @@ class Radarr:
         monitor = options["monitor"] if "monitor" in options else self.monitor
         availability = availability_translation[options["availability"] if "availability" in options else self.availability]
         quality_profile = options["quality"] if "quality" in options else self.quality_profile
-        tags = normalize_tags(options["tag"] if "tag" in options else self.tag)
+        tags = arr_tags.normalize_tags(options["tag"] if "tag" in options else self.tag, "Radarr", logger)
         search = options["search"] if "search" in options else self.search
         logger.trace(f"Upgrade Existing: {upgrade_existing}")
         logger.trace(f"Monitor Existing: {monitor_existing}")
@@ -253,7 +229,7 @@ class Radarr:
         return added
 
     def edit_tags(self, tmdb_ids, tags, apply_tags):
-        tags = normalize_tags(tags)
+        tags = arr_tags.normalize_tags(tags, "Radarr", logger)
         logger.info("")
         logger.info(f"{apply_tags_translation[apply_tags].capitalize()} Radarr Tags: {tags}")
 
@@ -271,7 +247,7 @@ class Radarr:
                 logger.info(f"TMDb ID Not in Radarr | {tmdb_id}")
 
     def remove_all_with_tags(self, tags):
-        lower_tags = normalize_tags(tags)
+        lower_tags = arr_tags.normalize_tags(tags, "Radarr", logger)
         if not lower_tags:
             return
         remove_items = []
@@ -289,7 +265,7 @@ class Radarr:
 
     def get_tmdb_ids(self, method, data):
         ids = []
-        requested_tags = (normalize_tags(data or []) or []) if method == "radarr_taglist" else []
+        requested_tags = (arr_tags.normalize_tags(data or [], "Radarr", logger) or []) if method == "radarr_taglist" else []
         allowed = [t.id for t in self.api.all_tags() if t.label.lower() in requested_tags] if method == "radarr_taglist" else []
         for movie in self.api.all_movies():
             append = False

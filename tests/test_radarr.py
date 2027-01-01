@@ -276,7 +276,7 @@ class TestEditTags:
     def test_rejects_tag_that_would_be_empty_before_editing(self, make_radarr):
         radarr, api = make_radarr()
 
-        with pytest.raises(Failed, match="has no characters Radarr accepts"):
+        with pytest.raises(Failed, match="has no characters accepted by Radarr"):
             radarr.edit_tags([550], ["&:"], "sync")
 
         assert api.sent("edit_multiple_movies") == []
@@ -389,7 +389,7 @@ class TestAddTmdb:
     def test_rejects_tag_that_would_be_empty_before_adding(self, adding):
         radarr, api = adding(tag=["&:"])
 
-        with pytest.raises(Failed, match="has no characters Radarr accepts"):
+        with pytest.raises(Failed, match="has no characters accepted by Radarr"):
             radarr.add_tmdb([550])
 
         assert api.sent("add_multiple_movies") == []
