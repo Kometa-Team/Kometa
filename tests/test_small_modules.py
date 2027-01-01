@@ -564,6 +564,51 @@ class TestTracearr:
         assert adapter.get_rating_keys({"list_type": "history", "list_size": 10, "list_days": 365, "list_minimum": 0}) == [(121594, "ratingKey")]
         adapter.library.search.assert_called_once_with(title="Hello, Dolly!", libtype="movie")
 
+    def test_v2_show_fallback_ignores_episode_provider_ids(self, adapter):
+        adapter.library.is_movie = False
+        adapter.library.is_show = True
+        adapter.library.Plex.key = 7
+        adapter.library.fetch_item.side_effect = Failed("old show key missing")
+        adapter.library.exact_search.return_value = [MagicMock(ratingKey=500)]
+        adapter._fetch_history = MagicMock(
+            return_value=[
+                {
+                    "server_id": self.SERVER_ID,
+                    "media_type": "episode",
+                    "media_id": "episode-id",
+                    "show_media_id": "show-id",
+                    "media_title": "Pilot",
+                    "show_title": "Example Show",
+                    "library_id": "7",
+                    "grandparent_rating_key": "400",
+                    "tmdb_id": 123,
+                    "imdb_id": "tt1234567",
+                    "watched": True,
+                    "user": {"id": "user-1"},
+                }
+            ]
+        )
+
+        assert adapter.get_rating_keys({"list_type": "watched", "list_size": 10, "list_days": 365, "list_minimum": 0}) == [(500, "ratingKey")]
+        adapter.library.get_ids.assert_not_called()
+
+    def test_v1_exact_search_keeps_first_match(self, adapter):
+        adapter.history_version = 1
+        adapter.library.exact_search.return_value = [MagicMock(ratingKey=101), MagicMock(ratingKey=202)]
+        adapter._fetch_history = MagicMock(return_value=[{"mediaType": "movie", "mediaTitle": "Same Title", "year": 2024, "watched": True, "user": {"id": "user-1"}}])
+
+        assert adapter.get_rating_keys({"list_type": "watched", "list_size": 10, "list_days": 365, "list_minimum": 0}) == [(101, "ratingKey")]
+
+    def test_standard_search_reports_ambiguous_title(self, adapter):
+        from modules import tracearr
+
+        adapter.library.exact_search.return_value = []
+        adapter.library.search.return_value = [MagicMock(ratingKey=101, title="Same Title", year=2024), MagicMock(ratingKey=202, title="Same Title", year=2024)]
+        adapter._fetch_history = MagicMock(return_value=[{"media_type": "movie", "media_title": "Same Title", "year": 2024, "watched": True, "user": {"id": "user-1"}}])
+
+        assert adapter.get_rating_keys({"list_type": "watched", "list_size": 10, "list_days": 365, "list_minimum": 0}) == []
+        assert any("multiple matching Plex items" in message for message in tracearr.logger.error_messages)
+
     def test_v2_history_excludes_items_watched_in_another_plex_library(self, adapter):
         adapter.library.Plex.key = 7
         adapter._request = MagicMock(

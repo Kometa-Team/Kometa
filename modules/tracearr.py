@@ -156,6 +156,7 @@ class Tracearr:
                 logger.error(Failed(f"Tracearr Error: No Plex rating key found for episode {title}"))
                 seen.add(dedupe_key)
                 continue
+            ambiguous = False
             for search_library in matching_libraries:
                 plex_item = None
                 for candidate_key in item.get("rating_keys", [rating_key]):
@@ -170,12 +171,17 @@ class Tracearr:
                     new_items = search_library.exact_search(title, libtype=libtype, year=year if media_type == "movie" else None)
                     if new_items:
                         verified = list(new_items)
+                        exact_match = True
                     else:
                         new_items = search_library.search(title=title, libtype=libtype)
                         verified = [candidate for candidate in new_items if str(getattr(candidate, "title", "")).casefold() == str(title).casefold() and (year is None or str(getattr(candidate, "year", "")) == str(year))]
-                    if item.get("tmdb_id") or item.get("imdb_id"):
+                        exact_match = False
+                    if media_type == "movie" and (item.get("tmdb_id") or item.get("imdb_id")):
                         verified = [candidate for candidate in verified if self._matches_provider_ids(search_library, candidate, item)]
-                    if len(verified) != 1:
+                    if len(verified) > 1 and (not exact_match or (media_type == "movie" and (item.get("tmdb_id") or item.get("imdb_id")))):
+                        ambiguous = True
+                        continue
+                    if not verified:
                         continue
                     plex_item = verified[0]
                 if is_playlist:
@@ -197,7 +203,8 @@ class Tracearr:
                 break
             if not matched:
                 display_year = f" ({year})" if year else ""
-                logger.error(Failed(f"Tracearr Error: {title}{display_year} not found in Plex"))
+                reason = "has multiple matching Plex items" if ambiguous else "not found in Plex"
+                logger.error(Failed(f"Tracearr Error: {title}{display_year} {reason}"))
 
         return rating_keys
 
