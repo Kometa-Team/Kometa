@@ -493,6 +493,77 @@ class TestTracearr:
         adapter.library.exact_search.assert_not_called()
         assert adapter._request.call_args.kwargs["api"] == adapter.history_api
 
+    def test_v2_watched_reconciles_old_key_and_missing_library(self, adapter):
+        adapter.library.Plex.key = 1
+        current = MagicMock(ratingKey=121594, title="Hello, Dolly!", year=1969)
+        adapter.library.fetch_item.side_effect = lambda key: current if str(key) == "121594" else (_ for _ in ()).throw(Failed("missing"))
+        records = [
+            {
+                "server_id": self.SERVER_ID,
+                "media_type": "movie",
+                "media_id": "canonical-movie",
+                "media_title": "Hello, Dolly!",
+                "year": 1969,
+                "rating_key": "121594" if index < 3 else "44941",
+                "library_id": "1" if index < 3 else None,
+                "tmdb_id": 14030 if index < 3 else None,
+                "imdb_id": "tt0064418" if index < 3 else None,
+                "watched": index < 10,
+                "stopped_at": "2026-07-30T12:00:00Z",
+                "user": {"id": "user-1"},
+            }
+            for index in range(12)
+        ]
+        adapter._fetch_history = MagicMock(return_value=records)
+
+        result = adapter.get_rating_keys({"list_type": "watched", "list_size": 100, "list_days": 36500, "list_minimum": 5})
+
+        assert result == [(121594, "ratingKey")]
+        assert adapter._aggregate_history(adapter._reconcile_history(records, [adapter.library]), "watched", 5)[0]["completed_sessions"] == 10
+
+    def test_v2_watched_keeps_two_live_editions_separate(self, adapter):
+        adapter.library.Plex.key = 7
+        adapter.library.fetch_item.side_effect = lambda key: MagicMock(ratingKey=int(key))
+        records = [
+            {"server_id": self.SERVER_ID, "media_type": "movie", "media_id": "same-canonical", "media_title": "Two Editions", "year": 2024, "rating_key": key, "library_id": "7", "watched": True, "user": {"id": "user-1"}}
+            for key in ["101"] * 3 + ["202"] * 4
+        ]
+        adapter._fetch_history = MagicMock(return_value=records)
+
+        assert adapter.get_rating_keys({"list_type": "watched", "list_size": 10, "list_days": 365, "list_minimum": 5}) == []
+
+    def test_v2_history_does_not_assign_unknown_library_when_playlist_has_two_movie_libraries(self, adapter):
+        adapter.library.Plex.key = 7
+        second_library = MagicMock(is_movie=True, is_show=False)
+        second_library.Plex.key = 8
+        records = [
+            {"media_type": "movie", "media_id": "same-canonical", "rating_key": "101", "library_id": "7"},
+            {"media_type": "movie", "media_id": "same-canonical", "rating_key": "202", "library_id": None},
+        ]
+
+        reconciled = adapter._reconcile_history(records, [adapter.library, second_library])
+
+        assert all("_kometa_identity" not in record for record in reconciled)
+        adapter.library.fetch_item.assert_not_called()
+        second_library.fetch_item.assert_not_called()
+
+    def test_v2_history_uses_verified_standard_search_after_exact_search_misses(self, adapter):
+        adapter.library.Plex.key = 7
+        adapter.library.fetch_item.side_effect = Failed("missing")
+        adapter.library.exact_search.return_value = []
+        wrong_year = MagicMock(ratingKey=1, title="Hello, Dolly!", year=2019)
+        correct = MagicMock(ratingKey=121594, title="Hello, Dolly!", year=1969)
+        adapter.library.search.return_value = [wrong_year, correct]
+        adapter.library.get_ids.return_value = (14030, None, "tt0064418")
+        adapter._fetch_history = MagicMock(
+            return_value=[
+                {"server_id": self.SERVER_ID, "media_type": "movie", "media_id": "canonical-movie", "media_title": "Hello, Dolly!", "year": 1969, "rating_key": "44941", "library_id": "7", "tmdb_id": 14030, "watched": True, "user": {"id": "user-1"}}
+            ]
+        )
+
+        assert adapter.get_rating_keys({"list_type": "history", "list_size": 10, "list_days": 365, "list_minimum": 0}) == [(121594, "ratingKey")]
+        adapter.library.search.assert_called_once_with(title="Hello, Dolly!", libtype="movie")
+
     def test_v2_history_excludes_items_watched_in_another_plex_library(self, adapter):
         adapter.library.Plex.key = 7
         adapter._request = MagicMock(

@@ -119,6 +119,8 @@ class Tracearr:
         search_libraries = libraries if libraries else [self.library]
         library_ids = {str(search_library.Plex.key) for search_library in search_libraries} if is_playlist else None
         items = self._filter_history(self._fetch_history(params), data, user_id, library_ids=library_ids)
+        if self.history_version == 2 and list_type != "in_progress":
+            items = self._reconcile_history(items, search_libraries)
         aggregated = self._aggregate_history(items, list_type, int(data["list_minimum"]))
         rating_keys = []
         seen = set()
@@ -156,16 +158,26 @@ class Tracearr:
                 continue
             for search_library in matching_libraries:
                 plex_item = None
-                if rating_key:
+                for candidate_key in item.get("rating_keys", [rating_key]):
+                    if not candidate_key:
+                        continue
                     try:
-                        plex_item = search_library.fetch_item(rating_key)
+                        plex_item = search_library.fetch_item(candidate_key)
+                        break
                     except Failed as e:
                         logger.debug(e)
                 if plex_item is None:
                     new_items = search_library.exact_search(title, libtype=libtype, year=year if media_type == "movie" else None)
-                    if not new_items:
+                    if new_items:
+                        verified = list(new_items)
+                    else:
+                        new_items = search_library.search(title=title, libtype=libtype)
+                        verified = [candidate for candidate in new_items if str(getattr(candidate, "title", "")).casefold() == str(title).casefold() and (year is None or str(getattr(candidate, "year", "")) == str(year))]
+                    if item.get("tmdb_id") or item.get("imdb_id"):
+                        verified = [candidate for candidate in verified if self._matches_provider_ids(search_library, candidate, item)]
+                    if len(verified) != 1:
                         continue
-                    plex_item = new_items[0]
+                    plex_item = verified[0]
                 if is_playlist:
                     item_id = self._playlist_item_id(search_library, plex_item, media_type)
                     if item_id:
@@ -188,6 +200,58 @@ class Tracearr:
                 logger.error(Failed(f"Tracearr Error: {title}{display_year} not found in Plex"))
 
         return rating_keys
+
+    @staticmethod
+    def _matches_provider_ids(library, plex_item, history_item):
+        tmdb_id, _, imdb_id = library.get_ids(plex_item)
+        return bool((history_item.get("tmdb_id") and str(tmdb_id) == str(history_item["tmdb_id"])) or (history_item.get("imdb_id") and str(imdb_id) == str(history_item["imdb_id"])))
+
+    def _reconcile_history(self, items, libraries):
+        """Join old keys to one live copy of a canonical item, without merging editions."""
+        by_canonical = defaultdict(list)
+        for item in items:
+            media_type = str(self._field(item, "media_type", "mediaType") or "").lower()
+            canonical_id = self._field(item, "media_id", "mediaId") if media_type == "movie" else self._field(item, "show_media_id", "showMediaId") if media_type == "episode" else None
+            if canonical_id:
+                by_canonical[(media_type, str(canonical_id))].append(item)
+
+        reconciled = {id(item): dict(item) for item in items}
+        key_cache = {}
+        for (media_type, _), records in by_canonical.items():
+            known_libraries = {str(value) for item in records if (value := self._field(item, "library_id", "libraryId")) is not None}
+            if len(known_libraries) > 1:
+                continue
+            library_id = next(iter(known_libraries), None)
+            type_libraries = [library for library in libraries if library.is_movie] if media_type == "movie" else [library for library in libraries if library.is_show]
+            if any(self._field(item, "library_id", "libraryId") is None for item in records) and len(type_libraries) != 1:
+                continue
+            eligible = [library for library in type_libraries if library_id is None or str(library.Plex.key) == library_id]
+            if len(eligible) != 1:
+                continue
+            library = eligible[0]
+            keys = list(dict.fromkeys(str(key) for item in records if (key := self._field(item, "rating_key", "ratingKey") if media_type == "movie" else self._field(item, "grandparent_rating_key", "grandparentRatingKey"))))
+            if len(keys) <= 1 and library_id is not None:
+                continue
+            live_keys = []
+            for key in keys:
+                cache_key = (id(library), key)
+                if cache_key not in key_cache:
+                    try:
+                        key_cache[cache_key] = library.fetch_item(key)
+                    except Failed:
+                        key_cache[cache_key] = None
+                if key_cache[cache_key] is not None:
+                    live_keys.append(key)
+            if len(live_keys) > 1:
+                continue
+            chosen_key = live_keys[0] if live_keys else None
+            for item in records:
+                copy = reconciled[id(item)]
+                copy["_kometa_identity"] = (str(library.Plex.key), chosen_key or str(self._field(item, "media_id", "mediaId") if media_type == "movie" else self._field(item, "show_media_id", "showMediaId")))
+                copy["_kometa_rating_keys"] = [chosen_key] + [key for key in keys if key != chosen_key] if chosen_key else keys
+                if self._field(item, "library_id", "libraryId") is None:
+                    copy["library_id"] = library.Plex.key
+        return [reconciled[id(item)] for item in items]
 
     def _get_watched_media_rating_keys(self, data, is_playlist=False, libraries=None):
         endpoint = "/api/v2/public/watched-media"
@@ -541,6 +605,7 @@ class Tracearr:
                 "year": None,
                 "library_id": None,
                 "rating_key": None,
+                "rating_keys": [],
                 "total_sessions": 0,
                 "completed_sessions": 0,
                 "unique_users": set(),
@@ -581,13 +646,19 @@ class Tracearr:
             rating_key = self._field(item, "rating_key", "ratingKey") if media_type in {"movie", "episode"} else self._field(item, "grandparent_rating_key", "grandparentRatingKey")
             canonical_id = self._field(item, "media_id", "mediaId") if media_type in {"movie", "episode"} else self._field(item, "show_media_id", "showMediaId")
             media_identity = rating_key or canonical_id or (title, year)
-            key = (media_type, str(library_id) if library_id is not None else None, media_identity)
+            key = (media_type, *(item["_kometa_identity"] if "_kometa_identity" in item else (str(library_id) if library_id is not None else None, media_identity)))
             entry = grouped[key]
             entry["media_type"] = media_type
             entry["title"] = title
             entry["year"] = year
             entry["library_id"] = library_id
-            entry["rating_key"] = rating_key
+            if item.get("_kometa_rating_keys"):
+                for candidate_key in item["_kometa_rating_keys"]:
+                    if candidate_key not in entry["rating_keys"]:
+                        entry["rating_keys"].append(candidate_key)
+            elif rating_key and rating_key not in entry["rating_keys"]:
+                entry["rating_keys"].append(rating_key)
+            entry["rating_key"] = entry["rating_keys"][0] if entry["rating_keys"] else rating_key
             entry["tmdb_id"] = entry["tmdb_id"] or self._field(item, "tmdb_id", "tmdbId")
             entry["imdb_id"] = entry["imdb_id"] or self._field(item, "imdb_id", "imdbId")
             entry["total_sessions"] += 1
@@ -605,7 +676,7 @@ class Tracearr:
                 season_number = self._field(item, "season_number", "seasonNumber")
                 episode_number = self._field(item, "episode_number", "episodeNumber")
                 episode_rating_key = self._field(item, "rating_key", "ratingKey")
-                episode_key = episode_rating_key or ((season_number, episode_number) if season_number is not None or episode_number is not None else self._field(item, "media_title", "mediaTitle"))
+                episode_key = self._field(item, "media_id", "mediaId") or episode_rating_key or ((season_number, episode_number) if season_number is not None or episode_number is not None else self._field(item, "media_title", "mediaTitle"))
                 if episode_key:
                     entry["watched_episodes_by_user"][str(user_id)].add(episode_key)
             if self._field(item, "is_transcode", "isTranscode") is True or str(self._field(item, "video_decision", "videoDecision") or "").lower() == "transcode" or str(self._field(item, "audio_decision", "audioDecision") or "").lower() == "transcode":
