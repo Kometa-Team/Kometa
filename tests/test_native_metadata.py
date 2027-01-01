@@ -412,6 +412,32 @@ def test_regular_metadata_reader_restores_browser_backup(kind, monkeypatch):
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_browser_edition_filter_and_metadata_update_do_not_require_plex_pass(kind, monkeypatch):
+    from modules import meta as meta_module
+    from modules.meta import MetadataFile
+
+    library, matching = native_item(kind, Id="matching", EditionName="Director's Cut")
+    _, other = native_item(kind, Id="other", EditionName="Theatrical")
+    library.is_music = False
+    library.is_movie = True
+    library.is_show = False
+    library.movie_map = {28: ["matching", "other"]}
+    library.imdb_map = {}
+    library.fetch_item = lambda key: matching if key == "matching" else other
+    library.reload = lambda item: item
+    metadata_file = MetadataFile.__new__(MetadataFile)
+    metadata_file.library = library
+    metadata_file.type_str = "Metadata File"
+    metadata_file.metadata = {"Apocalypse Now": {"match": {"mapping_id": 28, "edition_contains": "Director's Cut"}, "edition": "Director's Cut"}}
+    monkeypatch.setattr(meta_module, "logger", MagicMock())
+
+    metadata_file.update_metadata()
+
+    library.client.update_item.assert_called_once()
+    assert library.client.update_item.call_args.args == ("matching", {"EditionName": "Director's Cut"})
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 def test_browser_restore_rejects_invalid_fields_before_writes(kind):
     from modules.native_metadata import restore_browser_metadata
     from modules.util import Failed

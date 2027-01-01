@@ -1997,11 +1997,12 @@ class MetadataFile(DataFile):
                     new_item = []
                     logger.trace("")
                     logger.trace("Edition Filtering: ")
-                    if not self.library.plex_pass:
+                    native_editions = getattr(getattr(self.library, "server", None), "type_name", None) in ("silo", "jellyfin", "emby")
+                    if not native_editions and not self.library.plex_pass:
                         logger.warning("Plex Warning: Plex Pass is required to use the Edition Field scanning filenames instead")
                     for i in item:
                         i = self.library.reload(i)
-                        if self.library.plex_pass:
+                        if native_editions or self.library.plex_pass:
                             check = i.editionTitle if i.editionTitle else ""
                         else:
                             values = [loc for loc in i.locations if loc]
