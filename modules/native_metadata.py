@@ -476,14 +476,17 @@ def restore_native_metadata(library, item, metadata, logger):
         "audience_rating": "audienceRating",
         "user_rating": "userRating",
     }
-    known = set(scalar_fields) | {f"{tag}{suffix}" for tag in ("genre", "label", "country", "director", "writer", "producer") for suffix in ("", ".sync", ".remove")}
+    artwork = {f"{source}_{kind}" for source in ("file", "url") for kind in ("poster", "background", "logo")}
+    known = set(scalar_fields) | artwork | {"sort_title"} | {f"{tag}{suffix}" for tag in ("genre", "label", "country", "director", "writer", "producer") for suffix in ("", ".sync", ".remove")}
     browser = library.server.type_name != "silo"
     if not browser:
         scalar_fields.pop("critic_rating")
         scalar_fields.pop("audience_rating")
     tag_fields = {"genre": "Genres", "label": "Tags", "country": "ProductionLocations"} if browser else {"genre": "genres", "country": "countries"}
     people_roles = {"director", "writer", "producer"} if browser else set()
-    allowed = set(scalar_fields) | {"match", "mapping_id", "year", "seasons", "episodes"}
+    allowed = set(scalar_fields) | artwork | {"match", "mapping_id", "year", "seasons", "episodes"}
+    if browser:
+        allowed.add("sort_title")
     allowed.update(f"{tag}{suffix}" for tag in set(tag_fields) | people_roles for suffix in ("", ".sync", ".remove"))
     metadata = {str(key).lower(): value for key, value in metadata.items()}
     for attribute in sorted((set(metadata) - allowed) & known):
@@ -509,6 +512,9 @@ def restore_native_metadata(library, item, metadata, logger):
         elif value is None:
             raise Failed(f"Metadata Error: {name} attribute is blank")
         fields[field] = value
+    sort_title = metadata.get("sort_title")
+    if sort_title is not None and (not isinstance(sort_title, str) or not sort_title.strip()):
+        raise Failed("Metadata Error: sort_title attribute is blank")
     payload = {}
     people = list(item.data.get("People") or [])
     for name in set(tag_fields) | people_roles:
@@ -548,6 +554,12 @@ def restore_native_metadata(library, item, metadata, logger):
         library.client.set_user_rating(item.content_id, value)
         item.data["user_rating"] = value
         item.apply({})
+    if sort_title is not None:
+        item.editSortTitle(sort_title)
+    for kind in ("poster", "background", "logo"):
+        source = next((name for name in (f"file_{kind}", f"url_{kind}") if metadata.get(name)), None)
+        if source:
+            getattr(library, f"upload_{kind}")(item, metadata[source], url=source.startswith("url_"))
     library.__dict__.get("_native_rating_details", {}).pop(item.ratingKey, None)
     logger.info(f"{item.title} Metadata Update Successful")
     for section, children in (("seasons", item.seasons if item.type == "show" else None), ("episodes", item.episodes if item.type == "season" else None)):

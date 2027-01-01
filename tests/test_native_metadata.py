@@ -412,6 +412,39 @@ def test_regular_metadata_reader_restores_browser_backup(kind, monkeypatch):
 
 
 @pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_browser_metadata_applies_sort_title_and_artwork(kind):
+    from modules.native_metadata import restore_native_metadata
+
+    library, item = native_item(kind)
+    library.client.get_item.return_value = {"ForcedSortName": "Example 01", "SortName": "Example 01"}
+    library.upload_poster = MagicMock()
+    library.upload_background = MagicMock()
+    library.upload_logo = MagicMock()
+    restore_native_metadata(
+        library,
+        item,
+        {"sort_title": "Example 01", "url_poster": "https://example.com/poster.jpg", "file_background": "/images/background.jpg", "url_logo": "https://example.com/logo.png"},
+        MagicMock(),
+    )
+    assert item.titleSort == "Example 01"
+    assert library.client.update_item.call_args_list[0].args[1]["ForcedSortName"] == "Example 01"
+    library.upload_poster.assert_called_once_with(item, "https://example.com/poster.jpg", url=True)
+    library.upload_background.assert_called_once_with(item, "/images/background.jpg", url=False)
+    library.upload_logo.assert_called_once_with(item, "https://example.com/logo.png", url=True)
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
+def test_browser_metadata_rejects_blank_sort_title_before_writing(kind):
+    from modules.native_metadata import restore_native_metadata
+    from modules.util import Failed
+
+    library, item = native_item(kind)
+    with pytest.raises(Failed, match="sort_title attribute is blank"):
+        restore_native_metadata(library, item, {"summary": "Saved", "sort_title": " "}, MagicMock())
+    library.client.update_item.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["jellyfin", "emby"])
 def test_browser_restore_rejects_invalid_fields_before_writes(kind):
     from modules.native_metadata import restore_browser_metadata
     from modules.util import Failed
