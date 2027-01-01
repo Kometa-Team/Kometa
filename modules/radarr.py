@@ -289,7 +289,7 @@ class Radarr:
 
     def get_tmdb_ids(self, method, data):
         ids = []
-        requested_tags = normalize_tags(data or []) if method == "radarr_taglist" else []
+        requested_tags = (normalize_tags(data or []) or []) if method == "radarr_taglist" else []
         allowed = [t.id for t in self.api.all_tags() if t.label.lower() in requested_tags] if method == "radarr_taglist" else []
         for movie in self.api.all_movies():
             append = False
