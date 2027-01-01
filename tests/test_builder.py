@@ -2584,7 +2584,7 @@ class TestGatherIdsCache:
         for item in library._all_items:
             shows[item.title] = MagicMock(spec=Show)
             shows[item.title].ratingKey = item.ratingKey
-        library.Plex.search.side_effect = lambda libtype=None, **terms: [shows[terms["title="]]]
+        library.Plex.search.side_effect = lambda libtype=None, **terms: [shows[terms.get("title=", terms.get("title"))]]
         return library
 
     @pytest.mark.parametrize(

@@ -28,6 +28,11 @@ All builders support custom sorting and playlists; collection support varies bel
 Use `collection_order: custom` to preserve returned order and `sync_mode: sync`
 to keep membership synchronized on Kometa runs.
 
+For Public API v2 history, Kometa combines plays with the same Tracearr media ID
+when they resolve to one current Plex item, even if an older rating key no longer
+exists. It keeps separate current Plex copies and libraries distinct. Tracearr
+application 3.x also uses Public API v2.
+
 ## History options {#tracearr-history}
 
 These options apply to the history builders; `tracearr_watched_media` has its own
