@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Skip playlists that require libraries excluded by server filters instead of reporting those libraries as undefined. Keep existing playlist content intact and continue to report invalid library names as errors. (#4141)
 - Count Tracearr plays across replaced Plex rating keys when they belong to one current item, and use verified title search when exact Plex search misses. (#4148)
 - Convert Radarr tag names with spaces, accents, or punctuation to valid tags before adding or editing movies, avoiding 400 responses. `radarr_taglist` and `radarr_remove_by_tag` now match those converted names, including when removing movies. (#4146)
+- Convert Sonarr tag names with spaces, accents, or punctuation before adding or editing series, and use the same names for tag lookups and removals.
 
 ## [v3.0.0] - 2026-12-31
 
