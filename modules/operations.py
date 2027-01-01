@@ -1959,12 +1959,18 @@ class Operations:
             logger.info("")
             logger.separator(f"Radarr Remove {len(self.library.radarr_remove_by_tag)} Movies with Tags: {', '.join(self.library.radarr_remove_by_tag)}", space=False, border=False)
             logger.info("")
-            self.library.Radarr.remove_all_with_tags(self.library.radarr_remove_by_tag)
+            try:
+                self.library.Radarr.remove_all_with_tags(self.library.radarr_remove_by_tag)
+            except Failed as e:
+                logger.error(e)
         if self.library.sonarr_remove_by_tag:
             logger.info("")
             logger.separator(f"Sonarr Remove {len(self.library.sonarr_remove_by_tag)} Shows with Tags: {', '.join(self.library.sonarr_remove_by_tag)}", space=False, border=False)
             logger.info("")
-            self.library.Sonarr.remove_all_with_tags(self.library.sonarr_remove_by_tag)
+            try:
+                self.library.Sonarr.remove_all_with_tags(self.library.sonarr_remove_by_tag)
+            except Failed as e:
+                logger.error(e)
         if self.library.lidarr_remove_by_tag:
             logger.info("")
             logger.separator(f"Lidarr Remove Artists with Tags: {', '.join(self.library.lidarr_remove_by_tag)}", space=False, border=False)

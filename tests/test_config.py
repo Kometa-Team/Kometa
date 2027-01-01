@@ -1420,6 +1420,12 @@ def test_remove_by_tag_removes_nothing_when_a_value_is_unclear(operation, value,
     assert len(errors) == 1 and errors[0].startswith(f"Config Error: {operation} skipped, nothing is removed.")
 
 
+def test_unconvertible_radarr_remove_tag_logs_error_without_aborting_operations(tmp_path, monkeypatch):
+    deleted, _ = removed_by_tag("radarr_remove_by_tag", "進撃の巨人", tmp_path, monkeypatch)
+    assert deleted == []
+    assert any("Radarr Error: Tag '進撃の巨人'" in error for error in config_module.logger.error_messages)
+
+
 @pytest.mark.parametrize("operation", REMOVE_BY_TAG)
 @pytest.mark.parametrize("scheduled", [False, True])
 def test_remove_by_tag_schema_accepts_a_list_a_string_or_off(operation, scheduled):
