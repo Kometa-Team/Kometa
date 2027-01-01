@@ -15,6 +15,7 @@ monitor_translation = {"movie": "movieOnly", "collection": "movieAndCollection",
 apply_tags_translation = {"": "add", "sync": "replace", "remove": "remove"}
 availability_descriptions = {"announced": "For Announced", "cinemas": "For In Cinemas", "released": "For Released", "db": "For PreDB"}
 monitor_descriptions = {"movie": "Monitor Only the Movie", "collection": "Monitor the Movie and Collection", "none": "Do not Monitor"}
+latin_replacements = str.maketrans({"æ": "ae", "đ": "d", "ð": "d", "ł": "l", "ø": "o", "œ": "oe", "þ": "th"})
 
 
 def normalize_tags(tags):
@@ -23,12 +24,15 @@ def normalize_tags(tags):
     normalized = []
     for tag in tags:
         original = str(tag)
-        unaccented = "".join(character for character in unicodedata.normalize("NFKD", original.casefold()) if not unicodedata.combining(character))
+        unaccented = "".join(character for character in unicodedata.normalize("NFKD", original.casefold()) if not unicodedata.combining(character)).translate(latin_replacements)
+        if any(character.isalnum() and not character.isascii() for character in unaccented):
+            raise Failed(f"Radarr Error: Tag {original!r} contains letters or numbers that cannot be converted to a Radarr tag")
+        unaccented = unaccented.replace("'", "").replace("’", "")
         cleaned = re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]+", "-", unaccented)).strip("-")
         if not cleaned:
             raise Failed(f"Radarr Error: Tag {original!r} has no characters Radarr accepts (a-z, 0-9, -)")
         if cleaned != original:
-            logger.warning(f"Radarr Warning: Tag {original!r} will be sent as {cleaned!r}")
+            logger.warning(f"Radarr Warning: Tag {original!r} normalized to {cleaned!r}")
         if cleaned not in normalized:
             normalized.append(cleaned)
     return normalized
@@ -267,7 +271,9 @@ class Radarr:
                 logger.info(f"TMDb ID Not in Radarr | {tmdb_id}")
 
     def remove_all_with_tags(self, tags):
-        lower_tags = [_t.lower() for _t in tags]
+        lower_tags = normalize_tags(tags)
+        if not lower_tags:
+            return
         remove_items = []
         for movie in self.api.all_movies():
             tag_strs = [_t.label.lower() for _t in movie.tags]
@@ -283,7 +289,8 @@ class Radarr:
 
     def get_tmdb_ids(self, method, data):
         ids = []
-        allowed = [t.id for t in self.api.all_tags() if t.label.lower() in data] if method == "radarr_taglist" else []
+        requested_tags = normalize_tags(data or []) if method == "radarr_taglist" else []
+        allowed = [t.id for t in self.api.all_tags() if t.label.lower() in requested_tags] if method == "radarr_taglist" else []
         for movie in self.api.all_movies():
             append = False
             if method == "radarr_all":

@@ -1403,6 +1403,8 @@ def removed_by_tag(operation, value, tmp_path, monkeypatch):
     ],
 )
 def test_remove_by_tag_removes_items_with_every_tag(operation, value, expected, tmp_path, monkeypatch):
+    if operation == "radarr_remove_by_tag" and value == '[" mytag1 "]':
+        expected = ["both", "first"]  # Radarr lookup uses the same tag normalization as writes.
     assert removed_by_tag(operation, value, tmp_path, monkeypatch) == (expected, [])
 
 
