@@ -24,6 +24,7 @@ BROWSER_FIELDS = {
     "audienceRating": "CommunityRating",
     "rating": "CriticRating",
     "label": "Tags",
+    "editionTitle": "EditionName",
 }
 BROWSER_LOCKABLE = {"Name", "OriginalTitle", "Overview", "Genres", "Studios", "OfficialRating", "CommunityRating", "CriticRating", "Tags"}
 JELLYFIN_LOCKABLE = BROWSER_LOCKABLE - {"OriginalTitle", "CommunityRating", "CriticRating"}
@@ -476,7 +477,9 @@ def restore_native_metadata(library, item, metadata, logger):
         "audience_rating": "audienceRating",
         "user_rating": "userRating",
     }
-    known = set(scalar_fields) | {f"{tag}{suffix}" for tag in ("genre", "label", "country", "director", "writer", "producer") for suffix in ("", ".sync", ".remove")}
+    if library.server.type_name != "silo":
+        scalar_fields["edition"] = "editionTitle"
+    known = set(scalar_fields) | {"edition"} | {f"{tag}{suffix}" for tag in ("genre", "label", "country", "director", "writer", "producer") for suffix in ("", ".sync", ".remove")}
     browser = library.server.type_name != "silo"
     if not browser:
         scalar_fields.pop("critic_rating")
