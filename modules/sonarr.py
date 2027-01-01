@@ -1,7 +1,7 @@
 from arrapi import SonarrAPI
 from arrapi.exceptions import ArrException
 
-from modules import timings, util
+from modules import arr_tags, timings, util
 from modules.util import Continue, Failed
 
 logger = util.logger
@@ -82,7 +82,7 @@ class Sonarr:
         language_profile = language_profile if self.api._raw.v3 else 1  # noqa
         series_type = options["series"] if "series" in options else self.series_type
         season = options["season"] if "season" in options else self.season_folder
-        tags = options["tag"] if "tag" in options else self.tag
+        tags = arr_tags.normalize_tags(options["tag"] if "tag" in options else self.tag, "Sonarr", logger)
         search = options["search"] if "search" in options else self.search
         cutoff_search = options["cutoff_search"] if "cutoff_search" in options else self.cutoff_search
         logger.trace(f"Upgrade Existing: {upgrade_existing}")
@@ -246,6 +246,7 @@ class Sonarr:
         return added
 
     def edit_tags(self, tvdb_ids, tags, apply_tags):
+        tags = arr_tags.normalize_tags(tags, "Sonarr", logger)
         logger.info("")
         logger.info(f"{apply_tags_translation[apply_tags].capitalize()} Sonarr Tags: {tags}")
 
@@ -263,7 +264,9 @@ class Sonarr:
                 logger.info(f"TVDb ID Not in Sonarr | {tvdb_id}")
 
     def remove_all_with_tags(self, tags):
-        lower_tags = [_t.lower() for _t in tags]
+        lower_tags = arr_tags.normalize_tags(tags, "Sonarr", logger)
+        if not lower_tags:
+            return
         remove_items = []
         for series in self.api.all_series():
             tag_strs = [_t.label.lower() for _t in series.tags]
@@ -279,7 +282,8 @@ class Sonarr:
 
     def get_tvdb_ids(self, method, data):
         ids = []
-        allowed = [t.id for t in self.api.all_tags() if t.label.lower() in data] if method == "sonarr_taglist" else []
+        requested_tags = (arr_tags.normalize_tags(data or [], "Sonarr", logger) or []) if method == "sonarr_taglist" else []
+        allowed = [t.id for t in self.api.all_tags() if t.label.lower() in requested_tags] if method == "sonarr_taglist" else []
         for series in self.api.all_series():
             append = False
             if method == "sonarr_all":

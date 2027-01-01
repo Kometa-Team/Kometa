@@ -1405,6 +1405,8 @@ def removed_by_tag(operation, value, tmp_path, monkeypatch):
 def test_remove_by_tag_removes_items_with_every_tag(operation, value, expected, tmp_path, monkeypatch):
     if operation == "radarr_remove_by_tag" and value == '[" mytag1 "]':
         expected = ["both", "first"]  # Radarr lookup uses the same tag normalization as writes.
+    if operation == "sonarr_remove_by_tag" and value == '[" mytag1 "]':
+        expected = ["both", "first"]  # Sonarr lookups use the same tag normalization as writes.
     assert removed_by_tag(operation, value, tmp_path, monkeypatch) == (expected, [])
 
 
@@ -1424,6 +1426,12 @@ def test_unconvertible_radarr_remove_tag_logs_error_without_aborting_operations(
     deleted, _ = removed_by_tag("radarr_remove_by_tag", "進撃の巨人", tmp_path, monkeypatch)
     assert deleted == []
     assert any("Radarr Error: Tag '進撃の巨人'" in error for error in config_module.logger.error_messages)
+
+
+def test_unconvertible_sonarr_remove_tag_logs_error_without_aborting_operations(tmp_path, monkeypatch):
+    deleted, _ = removed_by_tag("sonarr_remove_by_tag", "進撃の巨人", tmp_path, monkeypatch)
+    assert deleted == []
+    assert any("Sonarr Error: Tag '進撃の巨人'" in error for error in config_module.logger.error_messages)
 
 
 @pytest.mark.parametrize("operation", REMOVE_BY_TAG)
