@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The Docker image now runs Python 3.15 instead of 3.13. Local installs still need Python 3.12 or newer.
+
 ### Fixed
 
 - Remove obsolete localized streaming, seasonal, and Letterboxd collections by reusing existing name translations with legacy provider names, translation keys, and emoji prefixes. Keep user-defined deletion names exact and protect the current collection from deletion. (#4139)
