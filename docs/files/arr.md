@@ -150,6 +150,13 @@ These correspond to the options available when adding a movie in Radarr.
 | `sonarr_tags` | YAML list or comma-separated tag string | Override the service's `tag` setting |
 | `sonarr_cutoff_search` | Boolean | Search for episodes with an unmet quality cutoff |
 
+When adding or editing Sonarr tags, Kometa converts names to characters accepted
+by Sonarr (`a-z`, `0-9`, and `-`). For example, `PMM-The Conjuring` becomes
+`pmm-the-conjuring`, and `Amélie & Friends` becomes `amelie-friends`. Names that
+contain letters or numbers that cannot be converted are rejected, so different
+names cannot collapse to the same shortened tag. Tag lookups with
+`sonarr_taglist` and removal with `sonarr_remove_by_tag` use the same conversion.
+
 Use the exact profile names, including spaces and capitalization, from your
 service configuration.
 

@@ -239,6 +239,13 @@ class TestGetTvdbIds:
         sonarr, _ = tagged
         assert sonarr.get_tvdb_ids("sonarr_taglist", ["missing"]) == []
 
+    def test_taglist_normalizes_configured_names(self, tagged):
+        sonarr, api = tagged
+        api.tags.append(tag(12, "pmm-the-conjuring"))
+        api.series.append(series(404, "The Conjuring", tags=[tag(12, "pmm-the-conjuring")]))
+
+        assert sonarr.get_tvdb_ids("sonarr_taglist", ["PMM-The Conjuring"]) == [(404, "tvdb")]
+
     def test_empty_when_sonarr_has_no_series(self, make_sonarr):
         sonarr, _ = make_sonarr()
         assert sonarr.get_tvdb_ids("sonarr_all", True) == []
@@ -261,6 +268,38 @@ class TestEditTags:
         assert "1 Series edited in Sonarr" in logger.info_messages
         assert "TVDb ID Not in Sonarr | 999" in logger.info_messages
 
+    @pytest.mark.parametrize("mode", ["", "sync", "remove"])
+    def test_normalizes_collection_tags_before_sending(self, make_sonarr, logger, mode):
+        sonarr, api = make_sonarr()
+
+        sonarr.edit_tags([101], ["PMM-The Conjuring", "Amélie & Friends: 2026", "pmm-the-conjuring"], mode)
+
+        assert api.sent("edit_multiple_series")[0]["tags"] == ["pmm-the-conjuring", "amelie-friends-2026"]
+        assert "Sonarr Warning: Tag 'PMM-The Conjuring' normalized to 'pmm-the-conjuring'" in logger.warning_messages
+
+    def test_rejects_non_latin_word_before_editing(self, make_sonarr):
+        sonarr, api = make_sonarr()
+
+        with pytest.raises(Failed, match="cannot be converted"):
+            sonarr.edit_tags([101], ["pmm-進撃の巨人"], "remove")
+
+        assert api.sent("edit_multiple_series") == []
+
+    def test_rejects_empty_normalized_tag_before_editing(self, make_sonarr):
+        sonarr, api = make_sonarr()
+
+        with pytest.raises(Failed, match="no characters accepted"):
+            sonarr.edit_tags([101], ["&:"], "sync")
+
+        assert api.sent("edit_multiple_series") == []
+
+    def test_transliterates_latin_letters_and_drops_apostrophes(self, make_sonarr):
+        sonarr, api = make_sonarr()
+
+        sonarr.edit_tags([101], ["Bjørn's Ocean"], "")
+
+        assert api.sent("edit_multiple_series")[0]["tags"] == ["bjorns-ocean"]
+
 
 class TestRemoveAllWithTags:
     def test_removes_only_series_with_every_tag_and_keeps_their_files(self, make_sonarr):
@@ -274,6 +313,23 @@ class TestRemoveAllWithTags:
         sonarr, api = make_sonarr()
         api.series = [series(101, "Severance", tags=[tag(KOMETA, "kometa")])]
         sonarr.remove_all_with_tags(["kometa", "missing"])
+        assert api.sent("delete_multiple_series") == []
+
+    def test_remove_by_tag_normalizes_configured_name(self, make_sonarr):
+        sonarr, api = make_sonarr()
+        tagged_series = series(101, "The Conjuring", tags=[tag(12, "pmm-the-conjuring")])
+        api.series = [tagged_series, series(202, "Other Show")]
+
+        sonarr.remove_all_with_tags(["PMM-The Conjuring"])
+
+        assert api.sent("delete_multiple_series")[0]["ids"] == [tagged_series]
+
+    def test_empty_remove_by_tag_does_not_remove_every_series(self, make_sonarr):
+        sonarr, api = make_sonarr()
+        api.series = [series(101, "Severance")]
+
+        sonarr.remove_all_with_tags([])
+
         assert api.sent("delete_multiple_series") == []
 
 
@@ -330,6 +386,23 @@ class TestAddTvdb:
             "series_type": "anime",
             "tags": ["kometa"],
         }
+
+    def test_normalizes_default_and_override_tags_before_adding(self, adding):
+        sonarr, api = adding(tag=["PMM-The Conjuring"])
+        sonarr.add_tvdb([101])
+        assert api.sent("add_multiple_series")[0]["tags"] == ["pmm-the-conjuring"]
+
+        api.calls.clear()
+        sonarr.add_tvdb([101], tag=["Amélie & Friends: 2026"])
+        assert api.sent("add_multiple_series")[0]["tags"] == ["amelie-friends-2026"]
+
+    def test_rejects_empty_normalized_tag_before_adding(self, adding):
+        sonarr, api = adding(tag=["&:"])
+
+        with pytest.raises(Failed, match="no characters accepted"):
+            sonarr.add_tvdb([101])
+
+        assert api.sent("add_multiple_series") == []
 
     @pytest.mark.parametrize(("monitor", "expected"), [("latest", "latestSeason"), ("pilot", "pilot"), ("none", "none")])
     def test_monitor_names_are_translated_for_sonarr(self, adding, monitor, expected):
