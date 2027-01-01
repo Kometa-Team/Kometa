@@ -7,9 +7,9 @@
 #   lint  — formatting, lint, and security checks (ubuntu)
 #   test  — full suite, run in parallel (pytest-xdist), including schemas,
 #           fresh-process imports, regressions, per-test timeouts and duration
-#           reporting, on Python 3.12 (the minimum) and 3.13 (the Docker image's
+#           reporting, on Python 3.12 (the minimum) and 3.15 (the Docker image's
 #           version) across ubuntu + windows; line coverage is measured and
-#           enforced once, on ubuntu with 3.13
+#           enforced once, on ubuntu with 3.15
 #   smoke — real CLI --help and an asserted missing-config diagnostic
 #           (same matrix as test)
 #
@@ -57,10 +57,10 @@ jobs:
         run: bandit -r modules/ -c pyproject.toml
 
   # ── 2. Full Test Suite ──────────────────────────────────────────────────────
-  # Matrix: ubuntu + windows on the minimum Python (3.12) and the Docker image's (3.13).
+  # Matrix: ubuntu + windows on the minimum Python (3.12) and the Docker image's (3.15).
   # The Windows legs exist to catch OS-specific failures (path handling, FD APIs,
   # subprocess differences). Coverage is measured and gated on one leg only
-  # (ubuntu, 3.13); pytest-xdist spreads each run across the runner's cores.
+  # (ubuntu, 3.15); pytest-xdist spreads each run across the runner's cores.
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})
     runs-on: ${{ matrix.os }}
@@ -69,10 +69,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python: ["3.12", "3.13"]
+        python: ["3.12", "3.15"]
         include:
           - os: ubuntu-latest
-            python: "3.13"
+            python: "3.15"
             coverage: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,7 +111,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python: ["3.12", "3.13"]
+        python: ["3.12", "3.15"]
     defaults:
       run:
         shell: bash

@@ -31,7 +31,7 @@ Kometa connects to dozens of third-party services (TMDb, IMDb, AniDB, MyAnimeLis
 | Scheduling | `schedule` |
 | Caching / DB | Custom SQLite cache in `modules/cache.py` |
 | Docs site | Zensical, hosted on Read the Docs |
-| Container runtime | Docker (`python:3.13-slim` base) |
+| Container runtime | Docker (`python:3.15-slim` base) |
 
 ### Key Runtime Dependencies
 

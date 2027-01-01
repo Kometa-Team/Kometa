@@ -14,10 +14,10 @@ uv run pytest tests/ --timeout=30 --durations=10 --durations-min=2.0
 35s on a recent laptop) and can be added to any of the other commands.
 
 CI runs the full suite in parallel on Ubuntu and Windows, on Python 3.12 (the
-minimum) and 3.13 (the Docker image's version), including schema validation,
+minimum) and 3.15 (the Docker image's version), including schema validation,
 regression cases, fresh-process imports, per-test timeouts, and duration reporting.
 CLI smoke checks separately verify `--help` and the expected missing-config
-error on the same matrix. Line coverage is measured on Ubuntu with Python 3.13,
+error on the same matrix. Line coverage is measured on Ubuntu with Python 3.15,
 which enforces a 69% floor (measured coverage is about 71%); raise the floor in
 `.github/workflows/test.yml` when coverage rises. Coverage is a guard against
 accidental losses, not a reason to add tests that repeat implementation details.
