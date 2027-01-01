@@ -1,3 +1,6 @@
+import re
+import unicodedata
+
 from arrapi import RadarrAPI
 from arrapi.exceptions import ArrException
 
@@ -12,6 +15,23 @@ monitor_translation = {"movie": "movieOnly", "collection": "movieAndCollection",
 apply_tags_translation = {"": "add", "sync": "replace", "remove": "remove"}
 availability_descriptions = {"announced": "For Announced", "cinemas": "For In Cinemas", "released": "For Released", "db": "For PreDB"}
 monitor_descriptions = {"movie": "Monitor Only the Movie", "collection": "Monitor the Movie and Collection", "none": "Do not Monitor"}
+
+
+def normalize_tags(tags):
+    if tags is None:
+        return None
+    normalized = []
+    for tag in tags:
+        original = str(tag)
+        unaccented = "".join(character for character in unicodedata.normalize("NFKD", original.casefold()) if not unicodedata.combining(character))
+        cleaned = re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]+", "-", unaccented)).strip("-")
+        if not cleaned:
+            raise Failed(f"Radarr Error: Tag {original!r} has no characters Radarr accepts (a-z, 0-9, -)")
+        if cleaned != original:
+            logger.warning(f"Radarr Warning: Tag {original!r} will be sent as {cleaned!r}")
+        if cleaned not in normalized:
+            normalized.append(cleaned)
+    return normalized
 
 
 class Radarr:
@@ -67,7 +87,7 @@ class Radarr:
         monitor = options["monitor"] if "monitor" in options else self.monitor
         availability = availability_translation[options["availability"] if "availability" in options else self.availability]
         quality_profile = options["quality"] if "quality" in options else self.quality_profile
-        tags = options["tag"] if "tag" in options else self.tag
+        tags = normalize_tags(options["tag"] if "tag" in options else self.tag)
         search = options["search"] if "search" in options else self.search
         logger.trace(f"Upgrade Existing: {upgrade_existing}")
         logger.trace(f"Monitor Existing: {monitor_existing}")
@@ -229,6 +249,7 @@ class Radarr:
         return added
 
     def edit_tags(self, tmdb_ids, tags, apply_tags):
+        tags = normalize_tags(tags)
         logger.info("")
         logger.info(f"{apply_tags_translation[apply_tags].capitalize()} Radarr Tags: {tags}")
 

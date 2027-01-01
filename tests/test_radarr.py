@@ -257,6 +257,23 @@ class TestEditTags:
         assert "2 Movies edited in Radarr" in logger.info_messages
         assert "TMDb ID Not in Radarr | 999" in logger.info_messages
 
+    @pytest.mark.parametrize("mode", ["", "sync", "remove"])
+    def test_normalizes_collection_tags_before_sending(self, make_radarr, logger, mode):
+        radarr, api = make_radarr()
+
+        radarr.edit_tags([550], ["PMM", "PMM-The Conjuring", "Amélie & Friends: 2026", "pmm-the-conjuring"], mode)
+
+        assert api.sent("edit_multiple_movies")[0]["tags"] == ["pmm", "pmm-the-conjuring", "amelie-friends-2026"]
+        assert "Radarr Warning: Tag 'PMM-The Conjuring' will be sent as 'pmm-the-conjuring'" in logger.warning_messages
+
+    def test_rejects_tag_that_would_be_empty_before_editing(self, make_radarr):
+        radarr, api = make_radarr()
+
+        with pytest.raises(Failed, match="has no characters Radarr accepts"):
+            radarr.edit_tags([550], ["&:"], "sync")
+
+        assert api.sent("edit_multiple_movies") == []
+
 
 class TestRemoveAllWithTags:
     def test_removes_only_movies_with_every_tag_and_keeps_their_files(self, make_radarr):
@@ -320,6 +337,23 @@ class TestAddTmdb:
             "minimum_availability": "released",
             "tags": ["kometa"],
         }
+
+    def test_normalizes_default_and_override_tags_before_adding(self, adding):
+        radarr, api = adding(tag=["PMM-The Conjuring"])
+        radarr.add_tmdb([550])
+        assert api.sent("add_multiple_movies")[0]["tags"] == ["pmm-the-conjuring"]
+
+        api.calls.clear()
+        radarr.add_tmdb([550], tag=["Amélie & Friends: 2026"])
+        assert api.sent("add_multiple_movies")[0]["tags"] == ["amelie-friends-2026"]
+
+    def test_rejects_tag_that_would_be_empty_before_adding(self, adding):
+        radarr, api = adding(tag=["&:"])
+
+        with pytest.raises(Failed, match="has no characters Radarr accepts"):
+            radarr.add_tmdb([550])
+
+        assert api.sent("add_multiple_movies") == []
 
     @pytest.mark.parametrize(("availability", "expected"), [("cinemas", "inCinemas"), ("db", "preDB")])
     def test_availability_names_are_translated_for_radarr(self, adding, availability, expected):
