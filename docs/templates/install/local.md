@@ -38,7 +38,7 @@ Open a new terminal after installation, then check:
 uv --version
 ```
 
-uv can download Python automatically if a compatible interpreter is not available. Kometa requires Python 3.12 or newer; the currently tested versions are 3.12 through 3.14.
+uv can download Python automatically if a compatible interpreter is not available. Kometa requires Python 3.12 or newer; the currently tested versions are 3.12 through 3.15.
 
 ---
 
@@ -200,7 +200,7 @@ This creates a `.venv` directory and installs the dependencies recorded in `uv.l
 
 !!! tip "Choosing a Python version"
 
-    If your installed Python is newer than the tested versions, use `uv sync --python 3.14` to select Python 3.14 for this environment. uv downloads it if needed.
+    If your installed Python is newer than the tested versions, use `uv sync --python 3.15` to select Python 3.15 for this environment. uv downloads it if needed.
 
 If you already use an older `kometa-venv` installation, open a new terminal and run `uv sync` from your checkout. Keep your existing `config` directory and use the `uv run` commands below for future runs. Update any scheduled tasks to match the [scheduling guide](../guides/scheduling.md).
 
