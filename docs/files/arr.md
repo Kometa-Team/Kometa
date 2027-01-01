@@ -120,6 +120,15 @@ collections:
 | `radarr_quality_profile` | Radarr quality profile | Override `quality_profile` |
 | `radarr_tags` | YAML list or comma-separated tag string | Override the service's `tag` setting |
 
+When adding or editing Radarr tags, Kometa converts names to characters accepted
+by Radarr (`a-z`, `0-9`, and `-`). For example, `PMM-The Conjuring` becomes
+`pmm-the-conjuring`, and `Amélie & Friends` becomes `amelie-friends`. Repeated
+separators become one hyphen. A tag with no usable characters is reported as an
+error instead of being sent to Radarr. Names containing letters or numbers that
+cannot be converted are also rejected, so different names cannot collapse to the
+same shortened tag. Tag lookups with `radarr_taglist` and removal with
+`radarr_remove_by_tag` use the same conversion.
+
 ### Radarr add settings
 
 These correspond to the options available when adding a movie in Radarr.

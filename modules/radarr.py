@@ -1,7 +1,7 @@
 from arrapi import RadarrAPI
 from arrapi.exceptions import ArrException
 
-from modules import timings, util
+from modules import arr_tags, timings, util
 from modules.util import Continue, Failed
 
 logger = util.logger
@@ -67,7 +67,7 @@ class Radarr:
         monitor = options["monitor"] if "monitor" in options else self.monitor
         availability = availability_translation[options["availability"] if "availability" in options else self.availability]
         quality_profile = options["quality"] if "quality" in options else self.quality_profile
-        tags = options["tag"] if "tag" in options else self.tag
+        tags = arr_tags.normalize_tags(options["tag"] if "tag" in options else self.tag, "Radarr", logger)
         search = options["search"] if "search" in options else self.search
         logger.trace(f"Upgrade Existing: {upgrade_existing}")
         logger.trace(f"Monitor Existing: {monitor_existing}")
@@ -229,6 +229,7 @@ class Radarr:
         return added
 
     def edit_tags(self, tmdb_ids, tags, apply_tags):
+        tags = arr_tags.normalize_tags(tags, "Radarr", logger)
         logger.info("")
         logger.info(f"{apply_tags_translation[apply_tags].capitalize()} Radarr Tags: {tags}")
 
@@ -246,7 +247,9 @@ class Radarr:
                 logger.info(f"TMDb ID Not in Radarr | {tmdb_id}")
 
     def remove_all_with_tags(self, tags):
-        lower_tags = [_t.lower() for _t in tags]
+        lower_tags = arr_tags.normalize_tags(tags, "Radarr", logger)
+        if not lower_tags:
+            return
         remove_items = []
         for movie in self.api.all_movies():
             tag_strs = [_t.label.lower() for _t in movie.tags]
@@ -262,7 +265,8 @@ class Radarr:
 
     def get_tmdb_ids(self, method, data):
         ids = []
-        allowed = [t.id for t in self.api.all_tags() if t.label.lower() in data] if method == "radarr_taglist" else []
+        requested_tags = (arr_tags.normalize_tags(data or [], "Radarr", logger) or []) if method == "radarr_taglist" else []
+        allowed = [t.id for t in self.api.all_tags() if t.label.lower() in requested_tags] if method == "radarr_taglist" else []
         for movie in self.api.all_movies():
             append = False
             if method == "radarr_all":
