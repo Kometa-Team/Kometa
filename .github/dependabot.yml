@@ -35,6 +35,9 @@ updates:
     target-branch: "nightly"
     assignees:
       - "meisnate12"
+    # Replaces the default labels: the docker label would start an image build, which Dependabot can't log in for.
+    labels:
+      - "dependencies"
   - package-ecosystem: github-actions
     directory: '/'
     schedule:
