@@ -1775,7 +1775,15 @@ class Cache:
                 row = cursor.fetchone()
                 if row:
                     keywords = row["keywords"] if row["keywords"] else ""
-                    imdb_dict = {k.split(":")[0]: (int(k.split(":")[1]), int(k.split(":")[2])) for k in keywords.split("|")}
+                    for entry in keywords.split("|"):
+                        if not entry:
+                            continue
+                        parts = entry.rsplit(":", 2)
+                        if len(parts) == 3:
+                            try:
+                                imdb_dict[parts[0]] = (int(parts[1]), int(parts[2]))
+                            except ValueError:
+                                continue
                     datetime_object = datetime.strptime(row["expiration_date"], "%Y-%m-%d")
                     time_between_insertion = datetime.now() - datetime_object
                     expired = time_between_insertion.days > expiration
