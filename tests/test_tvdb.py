@@ -131,3 +131,41 @@ def test_circuit_open_propagates_from_url_lookup(monkeypatch):
         t.get_id_from_url("https://www.thetvdb.com/series/example")
 
     t.requests.get.assert_not_called()
+
+
+_MOVIE_HTML = b"<html><body><li><strong>TheTVDB.com Movie ID</strong><span>107</span></li><a href='https://www.themoviedb.org/movie/120'>TheMovieDB.com</a><a href='https://www.imdb.com/title/tt0120737/'>IMDB</a></body></html>"
+
+
+@pytest.mark.parametrize("movie_id", ["107", 107])
+def test_get_tvdb_ids_movie_numeric_id_fetches_dereferrer_page(monkeypatch, movie_id):
+    monkeypatch.setattr(tvdb, "logger", MagicMock())
+    t = _make_tvdb(200, content=_MOVIE_HTML)
+
+    ids = t.get_tvdb_ids("tvdb_movie", movie_id)
+
+    assert ids == [(120, "tmdb")]
+    t.requests.get.assert_called_once()
+    assert t.requests.get.call_args.args[0] == "https://www.thetvdb.com/dereferrer/movie/107"
+
+
+def test_get_tvdb_ids_movie_url_survives_repeated_runs_with_cache(monkeypatch):
+    monkeypatch.setattr(tvdb, "logger", MagicMock())
+    stored = {}
+
+    class FakeTvdbMapCache:
+        def query_tvdb_map(self, tvdb_url, expiration):
+            return (stored[tvdb_url], False) if tvdb_url in stored else (None, None)
+
+        def update_tvdb_map(self, expired, tvdb_url, tvdb_id, expiration):
+            stored[tvdb_url] = tvdb_id
+
+    t = _make_tvdb(200, content=_MOVIE_HTML)
+    t.cache = FakeTvdbMapCache()
+    movie_url = "https://www.thetvdb.com/movies/the-lord-of-the-rings-the-fellowship-of-the-ring"
+
+    first_ids = t.get_tvdb_ids("tvdb_movie", movie_url)
+    second_ids = t.get_tvdb_ids("tvdb_movie", movie_url)
+
+    assert first_ids == [(120, "tmdb")]
+    assert second_ids == [(120, "tmdb")]
+    assert stored == {}
