@@ -2247,29 +2247,37 @@ class MetadataFile(DataFile):
         if "update_seasons" in methods and self.library.is_show:
             logger.debug("")
             logger.debug("Validating Method: update_seasons")
-            if not meta[methods["update_seasons"]]:
-                logger.warning(f"{self.type_str} Warning: update_seasons has no value and season updates will be performed")
+            raw_update_seasons = meta[methods["update_seasons"]]
+            season_values = [v for v in util.get_list(raw_update_seasons, lower=True, return_none=False) if v]
+            if not season_values:
+                logger.warning(f"{self.type_str} Warning: update_seasons has no value and season updates will {'be performed' if update_seasons else 'not be performed'}")
             else:
-                logger.debug(f"Value: {meta[methods['update_seasons']]}")
-                for library_type in util.get_list(meta[methods["run_definition"]], lower=True, return_none=False):
-                    if library_type not in ["true", "false"]:
-                        raise Failed(f"{self.type_str} Error: {library_type} is invalid. Options: true or false")
-                    elif library_type == "false":
-                        update_seasons = False
+                logger.debug(f"Value: {raw_update_seasons}")
+                parsed_seasons = True
+                for value in season_values:
+                    if value not in ["true", "false"]:
+                        raise Failed(f"{self.type_str} Error: {value} is invalid. Options: true or false")
+                    elif value == "false":
+                        parsed_seasons = False
+                update_seasons = parsed_seasons
 
         update_episodes = self.update_episodes
         if "update_episodes" in methods and self.library.is_show:
             logger.debug("")
             logger.debug("Validating Method: update_episodes")
-            if not meta[methods["update_episodes"]]:
-                logger.warning(f"{self.type_str} Warning: update_episodes has no value and episode updates will be performed")
+            raw_update_episodes = meta[methods["update_episodes"]]
+            episode_values = [v for v in util.get_list(raw_update_episodes, lower=True, return_none=False) if v]
+            if not episode_values:
+                logger.warning(f"{self.type_str} Warning: update_episodes has no value and episode updates will {'be performed' if update_episodes else 'not be performed'}")
             else:
-                logger.debug(f"Value: {meta[methods['update_episodes']]}")
-                for library_type in util.get_list(meta[methods["run_definition"]], lower=True, return_none=False):
-                    if library_type not in ["true", "false"]:
-                        raise Failed(f"{self.type_str} Error: {library_type} is invalid. Options: true or false")
-                    elif library_type == "false":
-                        update_episodes = False
+                logger.debug(f"Value: {raw_update_episodes}")
+                parsed_episodes = True
+                for value in episode_values:
+                    if value not in ["true", "false"]:
+                        raise Failed(f"{self.type_str} Error: {value} is invalid. Options: true or false")
+                    elif value == "false":
+                        parsed_episodes = False
+                update_episodes = parsed_episodes
 
         if "seasons" in methods and self.library.is_show and (update_seasons or update_episodes):
             if not meta[methods["seasons"]]:
