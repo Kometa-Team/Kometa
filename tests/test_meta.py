@@ -1355,3 +1355,134 @@ def test_dynamic_tmdb_collection_marks_only_cached_ids(monkeypatch):
     assert metadata_file.collections["Stale Franchise"]["template"][0]["tmdb_collection"] == ["999", "777"]
     assert metadata_file.collections["Stale Franchise"]["cached_tmdb_collection_ids"] == [999]
     assert "cached_tmdb_collection_ids" not in metadata_file.collections["Fresh Franchise"]
+
+
+class TestPerShowUpdateSeasonsAndEpisodes:
+    def _make_show_meta_file(self, monkeypatch, *, update_seasons=True, update_episodes=True):
+        logger = FakeLogger()
+        monkeypatch.setattr("modules.meta.logger", logger)
+        monkeypatch.setattr("modules.util.logger", logger)
+
+        episode = SimpleNamespace(title="Pilot", index=1, seasonNumber=1, episodeNumber=1, seasonEpisode="s01e01", editTitle=MagicMock(), editField=MagicMock())
+        season = SimpleNamespace(title="Season 1", index=1, seasonNumber=1, editTitle=MagicMock(), editField=MagicMock())
+        show = SimpleNamespace(title="Example Show", editTitle=MagicMock(), editField=MagicMock())
+
+        library = SimpleNamespace(
+            type="Show",
+            is_movie=False,
+            is_show=True,
+            is_music=False,
+            server=None,
+            find_item_assets=MagicMock(return_value=(None, None, None, None, None, None)),
+            item_images=MagicMock(return_value=(None, None, False)),
+            cached_item_subitems=MagicMock(side_effect=lambda obj, kind: [season] if kind == "seasons" else [episode]),
+        )
+
+        meta_file = MetadataFile.__new__(MetadataFile)
+        meta_file.library = library
+        meta_file.config = SimpleNamespace(TMDb=None)
+        meta_file.type_str = "Metadata"
+        meta_file.update_seasons = update_seasons
+        meta_file.update_episodes = update_episodes
+        meta_file.asset_directory = None
+        meta_file.style_data = {}
+        meta_file.edit_tags = MagicMock(return_value=False)
+        meta_file.update_theme = MagicMock(return_value=False)
+        return meta_file, show, season, episode, logger
+
+    def test_update_seasons_false_skips_seasons_while_update_episodes_true_runs_episodes(self, monkeypatch):
+        meta_file, show, season, episode, _ = self._make_show_meta_file(monkeypatch)
+        meta = {
+            "update_seasons": False,
+            "update_episodes": True,
+            "seasons": {1: {"title": "New Season Title", "episodes": {1: {"title": "New Episode Title"}}}},
+        }
+        methods = {k.lower(): k for k in meta}
+
+        meta_file.update_metadata_item(show, "Example Show", meta, methods)
+
+        season.editTitle.assert_not_called()
+        episode.editTitle.assert_called_once_with("New Episode Title")
+
+    def test_update_seasons_true_and_update_episodes_false_without_run_definition(self, monkeypatch):
+        meta_file, show, season, episode, _ = self._make_show_meta_file(monkeypatch)
+        meta = {
+            "update_seasons": True,
+            "update_episodes": False,
+            "seasons": {1: {"title": "New Season Title", "episodes": {1: {"title": "New Episode Title"}}}},
+        }
+        methods = {k.lower(): k for k in meta}
+
+        meta_file.update_metadata_item(show, "Example Show", meta, methods)
+
+        season.editTitle.assert_called_once_with("New Season Title")
+        episode.editTitle.assert_not_called()
+
+    def test_per_show_true_overrides_file_level_false(self, monkeypatch):
+        meta_file, show, season, episode, _ = self._make_show_meta_file(monkeypatch, update_seasons=False, update_episodes=False)
+        meta = {
+            "update_seasons": "true",
+            "update_episodes": "true",
+            "seasons": {1: {"title": "New Season Title", "episodes": {1: {"title": "New Episode Title"}}}},
+        }
+        methods = {k.lower(): k for k in meta}
+
+        meta_file.update_metadata_item(show, "Example Show", meta, methods)
+
+        season.editTitle.assert_called_once_with("New Season Title")
+        episode.editTitle.assert_called_once_with("New Episode Title")
+
+    def test_both_false_skips_seasons_and_episodes_without_warning(self, monkeypatch):
+        meta_file, show, season, episode, logger = self._make_show_meta_file(monkeypatch)
+        meta = {
+            "update_seasons": False,
+            "update_episodes": False,
+            "seasons": {1: {"title": "New Season Title", "episodes": {1: {"title": "New Episode Title"}}}},
+        }
+        methods = {k.lower(): k for k in meta}
+
+        meta_file.update_metadata_item(show, "Example Show", meta, methods)
+
+        season.editTitle.assert_not_called()
+        episode.editTitle.assert_not_called()
+        assert logger.warning_messages == []
+
+    @pytest.mark.parametrize("season_value,episode_value", [([True, False], "true, false"), (["true", "false"], ["false"])])
+    def test_list_and_comma_separated_values_fail_on_any_false(self, monkeypatch, season_value, episode_value):
+        meta_file, show, season, episode, _ = self._make_show_meta_file(monkeypatch)
+        meta = {
+            "update_seasons": season_value,
+            "update_episodes": episode_value,
+            "seasons": {1: {"title": "New Season Title", "episodes": {1: {"title": "New Episode Title"}}}},
+        }
+        methods = {k.lower(): k for k in meta}
+
+        meta_file.update_metadata_item(show, "Example Show", meta, methods)
+
+        season.editTitle.assert_not_called()
+        episode.editTitle.assert_not_called()
+
+    @pytest.mark.parametrize("blank_value", [None, "", "   ", []])
+    def test_blank_value_preserves_file_level_false_with_accurate_warning(self, monkeypatch, blank_value):
+        meta_file, show, season, episode, logger = self._make_show_meta_file(monkeypatch, update_seasons=False, update_episodes=False)
+        meta = {
+            "update_seasons": blank_value,
+            "update_episodes": blank_value,
+            "seasons": {1: {"title": "New Season Title", "episodes": {1: {"title": "New Episode Title"}}}},
+        }
+        methods = {k.lower(): k for k in meta}
+
+        meta_file.update_metadata_item(show, "Example Show", meta, methods)
+
+        season.editTitle.assert_not_called()
+        episode.editTitle.assert_not_called()
+        assert any("season updates will not be performed" in msg for msg in logger.warning_messages)
+        assert any("episode updates will not be performed" in msg for msg in logger.warning_messages)
+
+    def test_invalid_value_raises_failed(self, monkeypatch):
+        meta_file, show, _, _, _ = self._make_show_meta_file(monkeypatch)
+        meta = {"update_seasons": "maybe", "seasons": {1: {"title": "New Season Title"}}}
+        methods = {k.lower(): k for k in meta}
+
+        with pytest.raises(Failed, match="maybe is invalid"):
+            meta_file.update_metadata_item(show, "Example Show", meta, methods)
