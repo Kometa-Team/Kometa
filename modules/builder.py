@@ -7463,7 +7463,7 @@ class CollectionBuilder:
                 if current.ratingKey in collection_item_keys:
                     logger.info(f"{name} {self.Type} | = | {util.item_title(current)}")
                 else:
-                    self.library.alter_collection(current, name, smart_label_collection=self.smart_label_collection)
+                    self.library.alter_collection([current], name, smart_label_collection=self.smart_label_collection)
                     amount_added += 1
                     logger.info(f"{name} {self.Type} | + | {util.item_title(current)}")
                     if self.library.is_movie and current.ratingKey in self.library.movie_rating_key_map:

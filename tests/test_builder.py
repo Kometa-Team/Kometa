@@ -1747,6 +1747,43 @@ class TestTmdbLookupResilience:
 
         assert any("unable to load movie TMDb ID 123" in message for message in logger.warning_messages)
 
+    def test_run_collections_again_passes_item_list_to_alter_collection(self, monkeypatch):
+        logger = FakeLogger()
+        monkeypatch.setattr(builder_module, "logger", logger)
+        movie = SimpleNamespace(ratingKey=500, title="Dune", year=2021, fields=[])
+        alter_calls = []
+
+        def fake_alter_collection(items, name, smart_label_collection=False):
+            alter_calls.append((list(items), name, smart_label_collection))
+
+        library = SimpleNamespace(
+            movie_map={123: [500]},
+            movie_rating_key_map={500: 123},
+            show_map={},
+            is_movie=True,
+            is_show=False,
+            get_collection=lambda name, force_search=True: SimpleNamespace(title=name),
+            get_collection_name_and_items=lambda obj, smart_label_collection: (obj.title, []),
+            fetch_item=MagicMock(return_value=movie),
+            alter_collection=fake_alter_collection,
+        )
+        builder = make_builder(
+            library=library,
+            libraries=[library],
+            name="Test Collection",
+            Type="Collection",
+            builder_level="movie",
+            smart_label_collection=False,
+            run_again_movies=[123],
+            details={"show_missing": False},
+        )
+        builder.send_notifications = MagicMock()
+
+        builder.run_collections_again()
+
+        assert alter_calls == [([movie], "Test Collection", False)]
+        builder.send_notifications.assert_called_once()
+
 
 # ═══════════════════════════════════════════════════════════════════════
 # TVDb outage resilience
