@@ -350,7 +350,7 @@ attribute_translation = {
     "aspect": "aspectRatio",
     "channels": "audioChannels",
     "audio_codec": "audioCodec",
-    "audio_profile ": "audioProfile",
+    "audio_profile": "audioProfile",
     "video_codec": "videoCodec",
     "video_profile": "videoProfile",
     "resolution": "videoResolution",

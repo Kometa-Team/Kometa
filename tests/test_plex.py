@@ -3070,3 +3070,16 @@ class TestParentItems:
         for number in (1, 2):
             with pytest.raises(Failed, match=f"No video filepath found for Episode {number}"):
                 plex.find_item_assets(server.item(Episode, number + 10, 1, title=f"Episode {number}", parentIndex="1", index=str(number)))
+
+
+class TestAudioProfileFilter:
+    def test_audio_profile_filter_reads_media_audio_profile(self):
+        from datetime import datetime
+
+        plex = make_plex()
+        movie = MagicMock(spec=Movie)
+        movie.media = [SimpleNamespace(audioProfile="ma")]
+        plex.reload = MagicMock(return_value=movie)
+
+        assert plex.check_filter(movie, "audio_profile", "", "audio_profile", ["ma"], datetime.now()) is True
+        assert plex.check_filter(movie, "audio_profile", "", "audio_profile", ["lc"], datetime.now()) is False
