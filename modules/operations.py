@@ -1817,28 +1817,29 @@ class Operations:
                         f"{f'Adding {display_value} to ' if tag_type == 'add' else f'Removing {display_value} from ' if tag_type == 'remove' else ''}"
                         f"{total_update_items} {item_type_name}{'' if out_type or tag_type else f' updated to {display_value}'}"
                     )
+                    edit_value = update_value
+                    if display_attr == "addedAt":
+                        update_date = datetime.strptime(update_value, "%Y-%m-%d")
+                        try:
+                            edit_value = int(round(update_date.timestamp()))
+                        except (TypeError, OSError):
+                            offset = int(datetime(2000, 1, 1, tzinfo=timezone.utc).timestamp() - datetime(2000, 1, 1).timestamp())
+                            edit_value = int((update_date - epoch).total_seconds()) - offset
+                    elif isinstance(update_value, datetime):
+                        edit_value = update_value.strftime("%Y-%m-%d")
                     for batch_num, batch_items in enumerate(_item_batches(update_items, batch_size), 1):
                         if num_batches > 1:
                             logger.info(f"    Processing Batch {batch_num}/{num_batches} {len(batch_items)} {item_type_name}")
                         self.library.Plex.batchMultiEdits(batch_items)
-                        if display_attr == "addedAt":
-                            update_date = datetime.strptime(update_value, "%Y-%m-%d")
-                            try:
-                                update_value = int(round(update_date.timestamp()))
-                            except (TypeError, OSError):
-                                offset = int(datetime(2000, 1, 1, tzinfo=timezone.utc).timestamp() - datetime(2000, 1, 1).timestamp())
-                                update_value = int((update_date - epoch).total_seconds()) - offset
-                        elif isinstance(update_value, datetime):
-                            update_value = update_value.strftime("%Y-%m-%d")
                         if out_type is not None:
                             if out_type in ["remove", "reset"]:
-                                self.library.Plex.editField(update_value, None, locked=out_type == "remove")
+                                self.library.Plex.editField(edit_value, None, locked=out_type == "remove")
                             else:
-                                self.library.Plex._edit(**{f"{update_value}.locked": 1 if out_type == "lock" else 0})
+                                self.library.Plex._edit(**{f"{edit_value}.locked": 1 if out_type == "lock" else 0})
                         elif tag_type is not None:
-                            self.library.Plex.editTags(display_attr, update_value, remove=tag_type == "remove")
+                            self.library.Plex.editTags(display_attr, edit_value, remove=tag_type == "remove")
                         else:
-                            self.library.Plex.editField(display_attr, update_value)
+                            self.library.Plex.editField(display_attr, edit_value)
                         self.library._save_multi_edits_with_retry()
                         if evict_cache:
                             for batch_item in batch_items:
