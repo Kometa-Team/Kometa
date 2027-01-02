@@ -687,6 +687,35 @@ class TestImdbKeywords:
         assert result == {}
         assert expired is None
 
+    def test_round_trip_empty_keywords(self, tmp_path):
+        cache = make_cache(tmp_path)
+        cache.update_imdb_keywords(None, "tt0000001", {}, expiration=30)
+        result, expired = cache.query_imdb_keywords("tt0000001", expiration=30)
+        assert result == {}
+        assert expired is False
+
+    def test_round_trip_keyword_with_colon(self, tmp_path):
+        cache = make_cache(tmp_path)
+        keywords = {"9:11": (3, 5), "time 12:00": (1, 2), "title: subtitle": (4, 6)}
+        cache.update_imdb_keywords(None, "tt0000002", keywords, expiration=30)
+        result, expired = cache.query_imdb_keywords("tt0000002", expiration=30)
+        assert result == keywords
+        assert expired is False
+
+    def test_malformed_and_null_cached_keywords_are_skipped(self, tmp_path):
+        cache = make_cache(tmp_path)
+        with cache.connection as connection:
+            connection.execute("INSERT INTO imdb_keywords(imdb_id, keywords, expiration_date) VALUES(?, ?, ?)", ("tt0000003", "valid:2:4|bad:notint:5|truncated", datetime.now().strftime("%Y-%m-%d")))
+            connection.execute("INSERT INTO imdb_keywords(imdb_id, keywords, expiration_date) VALUES(?, ?, ?)", ("tt0000004", None, datetime.now().strftime("%Y-%m-%d")))
+
+        result, expired = cache.query_imdb_keywords("tt0000003", expiration=30)
+        assert result == {"valid": (2, 4)}
+        assert expired is False
+
+        null_result, null_expired = cache.query_imdb_keywords("tt0000004", expiration=30)
+        assert null_result == {}
+        assert null_expired is False
+
 
 class TestImdbRatings:
     def test_round_trip_including_missing_rating(self, tmp_path):
