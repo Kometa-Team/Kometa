@@ -34,6 +34,13 @@ def test_get_smart_filter_from_uri_reads_the_plex_type(key_query, expected_type)
     assert smart_type == expected_type
 
 
+@pytest.mark.parametrize("web_path", ["desktop/#!/", "web/index.html#!/", "web/#!/"])
+def test_get_smart_filter_from_uri_reads_each_plex_web_url_form(web_path):
+    plex = Plex.__new__(Plex)
+    uri = _smart_uri("type=1&sort=random").replace("desktop/#!/", web_path)
+    assert plex.get_smart_filter_from_uri(uri) == ("?type=1&sort=random", 1)
+
+
 def test_get_smart_filter_from_uri_rejects_a_missing_type():
     plex = Plex.__new__(Plex)
     with pytest.raises(ValueError):
