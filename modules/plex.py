@@ -2062,7 +2062,7 @@ class Plex(Library):
         self._query(f"/library/collections{utils.joinArgs(args)}", post=True)
 
     def get_smart_filter_from_uri(self, uri):
-        smart_filter = parse_qs(urlparse(uri.replace("/#!/", "/")).query)["key"][0]  # noqa
+        smart_filter = parse_qs(urlparse(uri.replace("#!/", "")).query)["key"][0]  # noqa
         args = smart_filter[smart_filter.index("?") :]
         smart_type = parse_qs(urlparse(args).query).get("type")
         if not smart_type:
