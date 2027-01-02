@@ -1022,6 +1022,21 @@ class TestFlushCombinedEdits:
         else:
             assert not date_calls
 
+    def test_mass_added_at_update_handles_multiple_batches(self):
+        from datetime import datetime
+
+        items = [make_mass_edit_item(1, "Movie 1"), make_mass_edit_item(2, "Movie 2"), make_mass_edit_item(3, "Movie 3")]
+        library = make_mass_edit_library(items, mass_added_at_update=[datetime(2024, 1, 15)])
+        library.plex_bulk_edit_batch_size = 2
+        config = MagicMock()
+
+        Operations(config=config, library=library).run_operations()
+
+        assert [call.args[0] for call in library.Plex.batchMultiEdits.call_args_list] == [items[:2], items[2:]]
+        expected_ts = int(round(datetime(2024, 1, 15).timestamp()))
+        assert [call.args for call in library.Plex.editField.call_args_list] == [("addedAt", expected_ts), ("addedAt", expected_ts)]
+        assert library._save_multi_edits_with_retry.call_count == 2
+
     def test_mdb_letterboxd_rating_above_ten_is_not_sent_to_plex(self):
         ops_module.logger.reset_mock()
         item = make_mass_edit_item(1, "Invalid Letterboxd Rating")
