@@ -291,8 +291,6 @@ logger = MyLogger("Kometa", default_dir, run_args["width"], run_args["divider"][
 from modules import util  # noqa: E402
 
 util.logger = logger
-if hasattr(time, "tzset"):
-    util.warn_unresolvable_tz(os.environ.get("TZ"), logger)
 from modules import timings  # noqa: E402
 
 # Must be set before modules.cache/modules.request are imported below - both read this at import/decoration time, not per-call.
@@ -502,6 +500,11 @@ def log_validate_footer(start_time, my_requests, label, integrity_report):
     logger.separator(f"Finished {label}\n{version_line}\nStart Time: {start_str}     Finished: {end_str}     Run Time: {run_time}")
 
 
+def warn_if_tz_unresolvable():
+    if hasattr(time, "tzset"):
+        util.warn_unresolvable_tz(os.environ.get("TZ"), logger)
+
+
 def start(attrs):
     try:
         if run_args["validate-file"] or run_args["validate-dir"]:
@@ -509,6 +512,7 @@ def start(attrs):
 
             logger.main_log = os.path.join(logger.log_dir, VALIDATE_LOG)
         logger.add_main_handler()
+        warn_if_tz_unresolvable()
         logger.separator()
         logger.info("")
         logger.info_center(" __  ___  ______    ___  ___   _______  __________    ___      ")
@@ -1665,6 +1669,7 @@ if __name__ == "__main__":
             exit_code = process({"collections": run_args["run-collections"], "libraries": run_args["run-libraries"], "files": run_args["run-files"]})
             sys.exit(exit_code)
         else:
+            warn_if_tz_unresolvable()  # Scheduled times follow this clock, so say so before the first run is due.
             times_to_run = util.get_list_bar_then_comma(run_args["times"]) or []
             valid_times = []
             for time_to_run in times_to_run:
