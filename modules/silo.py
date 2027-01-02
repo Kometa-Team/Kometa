@@ -1646,6 +1646,15 @@ class Silo(Library):
             level = scope if scope in ("episode", "season") else None
             items = [item for item in self._local_search_items(builder_level=level, require_details=requires_details(sort_metadata(definition, "progress"))) if predicate(item)]
             ordered = sort_items(items, definition.get("sort_by", "title.asc"), FIELD_TYPES, self._local_sort_values, self._filter_episode_children, lambda episode: self.episode_state_values(episode, "episode_unplayed"), "progress")
+            if uri_args.get("parent_level") == "show":
+                shows = {str(show.content_id): show for show in self.get_all() if show.content_id is not None}
+                parents = {}
+                for item in ordered:
+                    series_id = item.data.get("series_id")
+                    show = shows.get(str(series_id)) if series_id is not None else None
+                    if show is not None:
+                        parents.setdefault(show.content_id, show)
+                ordered = list(parents.values())
             return ordered[: definition.get("limit")]
         if isinstance(uri_args, dict) and "silo_local_search" in uri_args:
             predicate = compile_selector(uri_args["silo_local_search"], country_names=self._country_names())

@@ -2486,3 +2486,36 @@ def test_episode_upload_images_reports_skipped_artwork_without_opening_files():
     item = SiloItem({"content_id": "episode-one", "type": "episode", "title": "Episode One"}, library)
     assert library.upload_images(item, background=object(), logo=object(), square_art=object()) == (False, False, False, False)
     assert session.calls == []
+
+
+@pytest.mark.parametrize("scope,level", [("episodes", "episode"), ("seasons", "season")])
+def test_show_collection_lists_the_shows_of_matching_episodes_once(scope, level, monkeypatch):
+    from modules import builder as builder_module
+
+    monkeypatch.setattr(builder_module, "logger", FakeLogger())
+    session = FakeSession([])
+    library = _library(SiloClient(_server(), session=session))
+    library.is_movie = False
+    library.is_show = True
+    library.type = "Show"
+    shows = [SiloItem({"content_id": key, "title": key, "type": "series"}, library) for key in ("a", "b", "c")]
+    rows = [
+        SiloItem({"content_id": "a1", "title": "a1", "type": level, "series_id": "a", "release_date": "2026-11-01"}, library),
+        SiloItem({"content_id": "a2", "title": "a2", "type": level, "series_id": "a", "release_date": "2026-11-02"}, library),
+        SiloItem({"content_id": "b1", "title": "b1", "type": level, "series_id": "b", "release_date": "2026-10-01"}, library),
+        SiloItem({"content_id": "c1", "title": "c1", "type": level, "series_id": "c", "release_date": "2020-01-01"}, library),
+    ]
+    library.get_all = MagicMock(side_effect=lambda builder_level=None, **kwargs: rows if builder_level else shows)
+    data = {"smart_filter": {"type": scope, "any": {"release.after": "2025-01-01"}, "sort_by": "release.desc"}}
+    builder_module.CollectionBuilder._adapt_local_smart_filter(library, data, {"smart_filter": "smart_filter"})
+    search = library.build_local_search(data["library_search"])
+    rolled = builder_module.CollectionBuilder._roll_up_local_search("show", search)
+
+    assert [item.content_id for item in library.fetchItems(rolled[2])] == ["a", "b"]
+    limited = {**rolled[2], "local_collection_search": {**rolled[2]["local_collection_search"], "limit": 2}}
+    assert [item.content_id for item in library.fetchItems(limited)] == ["a", "b"]
+    limited_one = {**rolled[2], "local_collection_search": {**rolled[2]["local_collection_search"], "limit": 1}}
+    assert [item.content_id for item in library.fetchItems(limited_one)] == ["a"]
+    assert builder_module.CollectionBuilder._roll_up_local_search(level, search) is search
+    assert [item.content_id for item in library.fetchItems(search[2])] == ["a2", "a1", "b1"]
+    assert session.calls == []
