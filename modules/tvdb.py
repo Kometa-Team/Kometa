@@ -501,7 +501,7 @@ class TVDb:
             logger.info(f"Processing TVDb Movie: {data}")
             ids = []
             try:
-                _, tmdb_id, imdb_id = self.get_id_from_url(data)
+                _, tmdb_id, imdb_id = self.get_id_from_url(data, is_movie=True)
                 if tmdb_id:
                     ids.append((tmdb_id, "tmdb"))
                 elif imdb_id:
