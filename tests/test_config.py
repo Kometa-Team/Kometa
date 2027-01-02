@@ -1640,3 +1640,53 @@ def test_allow_smart_fallback_schema_accepts_only_booleans():
     for value in ("false", 0, None):
         with pytest.raises(ValidationError):
             validator.validate({"allow_smart_fallback": value})
+
+
+def test_tracearr_server_id_passed_to_tracearr_not_tautulli(tmp_path, monkeypatch):
+    tautulli_calls = []
+    tracearr_calls = []
+    monkeypatch.setattr(config_module, "Tautulli", lambda requests, library, params: tautulli_calls.append(params) or MagicMock())
+    monkeypatch.setattr(config_module, "Tracearr", lambda requests, library, params: tracearr_calls.append(params) or MagicMock())
+
+    global_server_id = "550e8400-e29b-41d4-a716-446655440000"
+    config_yaml = BASE_CONFIG + f"""
+tautulli:
+  url: http://tautulli:8181
+  apikey: fake-tautulli-key
+tracearr:
+  url: http://tracearr:3000
+  apikey: trr_pub_fake
+  server_id: {global_server_id}
+"""
+
+    make_config(tmp_path, config_yaml=config_yaml)
+
+    assert len(tautulli_calls) == 1
+    assert "server_id" not in tautulli_calls[0]
+    assert len(tracearr_calls) == 1
+    assert tracearr_calls[0]["server_id"] == global_server_id
+
+
+def test_tracearr_per_library_server_id_overrides_global(tmp_path, monkeypatch):
+    tracearr_calls = []
+    monkeypatch.setattr(config_module, "Tracearr", lambda requests, library, params: tracearr_calls.append(params) or MagicMock())
+
+    global_server_id = "550e8400-e29b-41d4-a716-446655440000"
+    library_server_id = "660e8400-e29b-41d4-a716-446655440001"
+    config_yaml = (
+        BASE_CONFIG.replace(
+            "    collection_files: []",
+            f"    collection_files: []\n    tracearr:\n      server_id: {library_server_id}",
+        )
+        + f"""
+tracearr:
+  url: http://tracearr:3000
+  apikey: trr_pub_fake
+  server_id: {global_server_id}
+"""
+    )
+
+    make_config(tmp_path, config_yaml=config_yaml)
+
+    assert len(tracearr_calls) == 1
+    assert tracearr_calls[0]["server_id"] == library_server_id

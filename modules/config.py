@@ -2942,14 +2942,6 @@ class ConfigFile:
                                     req_default=True,
                                     save=False,
                                 ),
-                                "server_id": check_for_attribute(
-                                    lib,
-                                    "server_id",
-                                    parent="tracearr",
-                                    default=self.general["tracearr"]["server_id"],
-                                    default_is_none=True,
-                                    save=False,
-                                ),
                             },
                         )
                     except Failed as e:
@@ -2984,6 +2976,14 @@ class ConfigFile:
                                     parent="tracearr",
                                     default=self.general["tracearr"]["apikey"],
                                     req_default=True,
+                                    save=False,
+                                ),
+                                "server_id": check_for_attribute(
+                                    lib,
+                                    "server_id",
+                                    parent="tracearr",
+                                    default=self.general["tracearr"]["server_id"],
+                                    default_is_none=True,
                                     save=False,
                                 ),
                             },
