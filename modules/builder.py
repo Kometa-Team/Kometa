@@ -5062,6 +5062,8 @@ class CollectionBuilder:
                         match, reason = get_music_matcher(music_level).match(mbid=input_id)
                         if match is None:
                             logger.warning(f"{self.Type} Warning: Music MBID: {input_id} skipped ({reason})")
+                            if music_level == "album" and self.do_missing:
+                                self._record_missing_music("album", {"name": input_id, "mbid": input_id, "reason": reason})
                             continue
                         rating_keys = match.ratingKey
                     elif id_type == "music_track" and self._is_music_only_builder():

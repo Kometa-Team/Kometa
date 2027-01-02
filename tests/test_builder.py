@@ -648,6 +648,18 @@ class TestFilterAndSaveItems:
         assert builder.missing_tracks == []
         assert any("00000000-0000-0000-0000-000000000000" in msg for msg in logger.warning_messages)
 
+    @pytest.mark.parametrize(("builder_level", "expected"), [("album", 1), ("track", 0)])
+    def test_unmatched_music_mbid_is_missing_only_for_album_collections(self, monkeypatch, builder_level, expected):
+        mbid = "00000000-0000-0000-0000-000000000000"
+        library = SimpleNamespace(name="Music", is_music=True, is_movie=False, Lidarr=None, get_all=MagicMock(return_value=[]))
+        monkeypatch.setattr(builder_module, "logger", FakeLogger())
+        builder = make_builder(library=library, libraries=[library], builder_level=builder_level, missing_albums=[], missing_tracks=[])
+
+        builder.filter_and_save_items([(mbid, "music_mbid")])
+
+        assert builder.missing_albums == [{"name": mbid, "mbid": mbid, "reason": "not found"}] * expected
+        assert builder.missing_tracks == []
+
     def test_music_plex_guid_loads_music_plex_map_and_local_track_resolves_by_rating_key(self, monkeypatch):
         from modules.library import Library
 
