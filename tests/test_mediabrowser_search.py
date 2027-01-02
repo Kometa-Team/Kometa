@@ -157,6 +157,42 @@ def test_missing_metadata_does_not_match_negative_or_zero_filters(field):
     assert not compile_selector({field: expected})(item())
 
 
+def test_resolution_and_language_count_modifiers():
+    multi = item(
+        MediaSources=[
+            {
+                "MediaStreams": [
+                    {"Type": "Video", "Width": 1920, "Height": 1080},
+                    {"Type": "Audio", "Language": "eng"},
+                ]
+            },
+            {
+                "MediaStreams": [
+                    {"Type": "Video", "Width": 3840, "Height": 2160},
+                    {"Type": "Audio", "Language": "jpn"},
+                ]
+            },
+        ]
+    )
+    single = item(
+        MediaSources=[
+            {
+                "MediaStreams": [
+                    {"Type": "Video", "Width": 1920, "Height": 1080},
+                    {"Type": "Audio", "Language": "eng"},
+                ]
+            }
+        ]
+    )
+
+    assert compile_selector({"resolution.count_gt": 1})(multi)
+    assert not compile_selector({"resolution.count_gt": 1})(single)
+    assert compile_selector({"resolution.count_lte": 1})(single)
+    assert not compile_selector({"resolution.count_lte": 1})(multi)
+    assert compile_selector({"audio_language.count_gt": 1})(multi)
+    assert not compile_selector({"audio_language.count_gt": 1})(single)
+
+
 def test_validate_is_a_control_option_and_definitions_are_not_mutated(detail):
     definition = {"validate": False, "any": {"content_rating": "R, PG-13"}}
     assert compile_selector(definition)(detail)

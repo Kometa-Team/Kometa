@@ -131,9 +131,9 @@ def compile_selector(definition, server_name="Silo", field_values=None, field_ty
             choices = [value.strip() for value in expected.split(",") if value.strip()]
         if not choices or any(value is None for value in choices):
             raise Failed(f"{server_name} Error: Search value for {key} must not be empty")
-        if field in ("audio_language", "subtitle_language", "original_language") and modifier != "regex":
+        if field in ("audio_language", "subtitle_language", "original_language") and modifier != "regex" and not modifier.startswith("count_"):
             choices = [normalize_language(value) for value in choices]
-        if field == "resolution" and modifier != "regex":
+        if field == "resolution" and modifier != "regex" and not modifier.startswith("count_"):
             choices = [{"4k": "2160p", "8k": "4320p", "2k": "1440p", "sd": "480p"}.get(str(value).lower(), f"{value}p" if str(value).isdecimal() else str(value).lower()) for value in choices]
         if kind == "number" and modifier in ("", "is", "not", "isnot", "gt", "gte", "lt", "lte") or modifier.startswith("count_"):
             try:
