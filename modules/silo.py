@@ -26,7 +26,7 @@ from modules import util
 from modules.library import Library
 from modules.local_search import episode_boolean_values, video_resolution
 from modules.local_sort import sort_items, sort_metadata, validate_sort
-from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, register_media_server
+from modules.media_server import Capability, CapabilityMatrix, MediaServer, ServerSession, log_server_connection, parse_collection_scope, register_media_server
 from modules.native_metadata import NativeItemMetadata
 from modules.silo_search import FIELD_TYPES, SORT_FIELDS, compile_selector, requires_details
 from modules.silo_search import values as search_values
@@ -39,6 +39,8 @@ LIBRARY_TYPES = {"movies": "Movie", "series": "Show"}
 TAG_FIELDS = {"genre": "genres", "studio": "studios", "network": "networks", "country": "countries"}
 PERSON_FIELDS = {"actor", "director", "writer", "producer"}
 REQUEST_INTERVAL = 0.5
+# What Silo stores as the limit of a smart collection that has none.
+UNLIMITED_ITEMS = 10_000_000
 _REQUEST_PACERS = {}
 _REQUEST_PACERS_LOCK = Lock()
 ARTWORK_KINDS = {"poster": "poster", "background": "backdrop", "backdrop": "backdrop", "logo": "logo"}
@@ -108,7 +110,7 @@ class SiloMediaServer(MediaServer):
     type_name = "silo"
     type_label = "Silo"
 
-    def __init__(self, url, token, timeout=60, verify_ssl=None, db_cache=None, name=None, profile_id=None, pace_requests=False, profile_name=None):
+    def __init__(self, url, token, timeout=60, verify_ssl=None, db_cache=None, name=None, profile_id=None, pace_requests=False, profile_name=None, collection_scope=None):
         super().__init__(url=url, token=token, timeout=timeout, verify_ssl=verify_ssl, db_cache=db_cache, name=name)
         self.profile_id = profile_id
         if profile_name is not None and (not isinstance(profile_name, str) or not profile_name.strip()):
@@ -119,6 +121,8 @@ class SiloMediaServer(MediaServer):
         if not isinstance(pace_requests, bool):
             raise Failed("Config Error: Silo pace_requests must be a boolean")
         self.pace_requests = pace_requests
+        # Unlike Jellyfin and Emby, Silo allows the same name in each library, so libraries keep their own collections unless told to share.
+        self.collection_scope = parse_collection_scope(collection_scope, self.type_label, default="library")
 
     @property
     def capabilities(self) -> CapabilityMatrix:
@@ -136,6 +140,7 @@ class SiloMediaServer(MediaServer):
             profile_id=profile_id if profile_id is not None else silo_config.get("profile_id"),
             pace_requests=silo_config.get("pace_requests", False),
             profile_name=silo_config.get("profile_name"),
+            collection_scope=silo_config.get("collection_scope"),
         )
 
 
@@ -309,8 +314,9 @@ class SiloClient:
             if saved is not None:
                 self.session.headers["X-Profile-Id"] = saved
 
-    def list_collections(self, library_id):
-        return self._items("GET", "/admin/collections", params={"library_id": library_id})
+    def list_collections(self, library_id=None):
+        """Lists a library's collections, or every collection on the server without ``library_id``."""
+        return self._items("GET", "/admin/collections", params={"library_id": library_id} if library_id else None)
 
     def list_shelves(self, library_id):
         return self._items("GET", f"/admin/libraries/{_path_id(library_id)}/collection-groups")
@@ -477,9 +483,10 @@ class SiloClient:
 
 
 class SiloCollection:
-    def __init__(self, data, etag=None):
+    def __init__(self, data, etag=None, library=None):
         self.data = {}
         self.etag = None
+        self.library = library
         self.apply(data, etag=etag)
 
     def apply(self, data, etag=None):
@@ -492,7 +499,23 @@ class SiloCollection:
             self.etag = etag
         self.smart = self.data.get("collection_type") == "smart"
         self.summary = self.data.get("description") or ""
-        self.childCount = self.data.get("item_count") or 0
+
+    @property
+    def library_ids(self):
+        """The libraries the collection is attached to."""
+        return [str(value) for value in self.data.get("library_ids") or [self.data.get("library_id")] if value]
+
+    @property
+    def childCount(self):
+        """The number of items in the collection; in one shared with other libraries, only the running library's items."""
+        total = self.data.get("item_count") or 0
+        if self.library is None or not self.library.shares_collection(self):
+            return total
+        try:
+            return self.library.shared_collection_count(self)
+        except Failed as e:
+            logger.warning(f"Silo Warning: Could not count this library's items in {self.title}; using the collection's total of {total}. {e}")
+            return total
 
 
 class SiloItem(NativeItemMetadata):
@@ -1059,13 +1082,22 @@ class Silo(Library):
         if any(not (row.get("media_item_id") or row.get("content_id")) or not isinstance(row.get("position"), int) for row in members):
             raise Failed("Silo Error: Invalid collection membership response; sorting aborted before changes")
         members.sort(key=lambda row: row["position"])
-        positions = {str(row.get("media_item_id") or row.get("content_id")): row.get("position", index) for index, row in enumerate(members)}
+        positions = {_member_id(row): row.get("position", index) for index, row in enumerate(members)}
         desired = list(dict.fromkeys(str(item.content_id) for item in (list(reversed(items)) if order == "custom.desc" else items)))
         # Preserve append-mode members absent from the current builder result.
         desired.extend(key for key in positions if key not in desired)
         if any(key not in positions for key in desired):
             raise Failed("Silo Error: Collection membership changed before sorting; rerun to refresh it")
-        for position, key in enumerate(desired):
+        slots = list(range(len(desired)))
+        if self.shares_collection(collection):
+            # Other libraries' items keep their places, and this library's items are ordered around them, so libraries
+            # that order the same collection don't undo each other's work.
+            own = self._member_ids_in_library(positions, self.library_id) | {str(item.content_id) for item in items}
+            ordered = iter([key for key in desired if key in own])
+            desired = [next(ordered) if key in own else key for key in positions]
+            if len(set(positions.values())) == len(positions):
+                slots = list(positions.values())
+        for position, key in zip(slots, desired):
             original_position = positions[key]
             if original_position == position:
                 continue
@@ -1417,8 +1449,108 @@ class Silo(Library):
         target = self._collection(collection)
         self.require(Capability.GET_COLLECTION_ITEMS)
         if target.smart and target.data.get("query_definition"):
-            return [SiloItem(card, self) for card in self.client.preview(target.data.get("query_definition"))]
-        return [SiloItem(member, self) for member in self.client.collection_items(target.id)]
+            return [SiloItem(card, self) for card in self.client.preview(self.smart_filter(target))]
+        members = self.client.collection_items(target.id)
+        if self.shares_collection(target):
+            # The other libraries' items are theirs to sync, so this library never sees or removes them.
+            own = self._member_ids_in_library([_member_id(member) for member in members], self.library_id)
+            members = [member for member in members if _member_id(member) in own]
+        return [SiloItem(member, self) for member in members]
+
+    def shares_collection(self, collection):
+        """Whether ``collection`` belongs to this library and at least one other.
+
+        Applies whatever ``collection_scope`` is, because a collection can also be attached to more libraries in Silo itself.
+        """
+        library_ids = getattr(collection, "library_ids", None) or []
+        return str(self.library_id) in library_ids and len(library_ids) > 1
+
+    def shared_collection_count(self, collection):
+        if collection.smart:
+            return len(self.client.query(self.library_id, self.smart_filter(collection)))
+        return len(self.get_collection_items(collection, False))
+
+    def _member_ids_in_library(self, member_ids, library_id):
+        """Returns the ``member_ids`` that ``library_id`` holds. Seasons and episodes are matched by their show.
+
+        Silo's member rows don't say which library an item is in, and an item can be in several.
+        """
+        if str(library_id) == str(self.library_id):
+            held = {str(item.content_id) for item in self.get_all(ignore_schedule_scope=True)}
+        else:
+            catalogs = vars(self).setdefault("_other_library_item_ids", {})
+            if library_id not in catalogs:
+                catalogs[library_id] = {str(card.get("content_id")) for card in self.client.browse(library_id)}
+            held = catalogs[library_id]
+        found = set()
+        for member_id in member_ids:
+            if member_id in held:
+                found.add(member_id)
+            elif not member_id.startswith(("movie-", "series-")) and str(self._item_detail(member_id).get("series_id") or "") in held:
+                found.add(member_id)
+        return found
+
+    def _attach_shared_collection(self, title, query=None):
+        """With ``collection_scope: shared``, adds this library to the server's collection named ``title``.
+
+        ``query`` is the smart collection's rules, or None for an ordinary collection. Returns None when a separate collection is needed.
+        """
+        if self.server.collection_scope != "shared":
+            return None
+        named = [SiloCollection(record, library=self) for record in self.client.list_collections() if str(record.get("title") or "").casefold() == str(title).casefold()]
+        if not named:
+            return None
+        if query is None:
+            matches = [collection for collection in named if collection.data.get("collection_type") == "manual"]
+        else:
+            matches = [collection for collection in named if collection.smart and self._can_share_rules(collection.data.get("query_definition"), query)]
+        if len(matches) != 1:
+            if matches:
+                reason = f"{len(matches)} other libraries' collections have that name"
+            elif query is not None and any(collection.smart for collection in named):
+                reason = "its rules differ from the existing collection's"
+            else:
+                reason = f"the existing collection is not {'an ordinary' if query is None else 'a smart'} collection"
+            logger.warning(f"Silo Warning: Creating a separate collection {title} for {self.name}, because {reason}")
+            return None
+        collection = matches[0]
+        # Read the current record: the update replaces the whole library list.
+        data, etag = self.client.get_collection(collection.id)
+        collection.apply(data, etag=etag)
+        payload: dict[str, object] = {"library_ids": [*collection.library_ids, str(self.library_id)]}
+        if query is not None:
+            if not self._can_share_rules(collection.data.get("query_definition"), query):
+                raise Failed(f"Silo Error: The rules of collection {title} changed while sharing it; rerun to refresh them")
+            shared_query = self._shared_query(collection, query)
+            if shared_query != collection.data.get("query_definition"):
+                payload["query_definition"] = shared_query
+        data, etag = self.client.update_collection(collection.id, payload, etag)
+        collection.apply({**payload, **(data or {})}, etag=etag)
+        logger.info(f"Collection {collection.title} is now shared with {self.name}")
+        return collection
+
+    def _is_library_query(self, query):
+        """Whether ``query`` selects from this library alone, as the ones Kometa builds do."""
+        return [str(value) for value in query.get("library_ids") or []] == [str(self.library_id)]
+
+    def _can_share_rules(self, stored, query):
+        if not isinstance(stored, dict) or _query_rules(stored) != _query_rules(query):
+            return False
+        if self._is_library_query(query):
+            return bool(stored.get("library_ids")) and {stored.get("media_scope"), query.get("media_scope")} <= {"movie", "series", "video"}
+        # A hand-written query already says which libraries it covers, so it is shared only as it stands.
+        return stored.get("media_scope") == query.get("media_scope") and {str(value) for value in stored.get("library_ids") or []} == {str(value) for value in query.get("library_ids") or []}
+
+    def _shared_query(self, collection, query):
+        """Returns ``query`` widened to the other libraries that ``collection`` already selects from."""
+        stored = collection.data.get("query_definition") or {}
+        if not self._is_library_query(query):
+            return query
+        others = [str(value) for value in stored.get("library_ids") or [] if str(value) in collection.library_ids and str(value) != str(self.library_id)]
+        if not others:
+            return query
+        scope = query.get("media_scope")
+        return _query_document({**query, "library_ids": [*others, str(self.library_id)], "media_scope": scope if stored.get("media_scope") == scope else "video"})
 
     def get_collection_name_and_items(self, collection, smart_label_collection):
         if isinstance(collection, SiloCollection):
@@ -1433,8 +1565,11 @@ class Silo(Library):
             return self.get_collection(title, debug=False)
         except Failed:
             pass
+        shared = self._attach_shared_collection(title)
+        if shared is not None:
+            return shared
         data, etag = self.client.create_collection({"title": title, "library_id": self.library_id, "collection_type": "manual"})
-        return SiloCollection(data, etag=etag)
+        return SiloCollection(data, etag=etag, library=self)
 
     def alter_collection(self, items, collection, smart_label_collection=False, add=True):
         if smart_label_collection:
@@ -1442,11 +1577,15 @@ class Silo(Library):
         self.require(Capability.ADD_COLLECTION_ITEMS if add else Capability.REMOVE_COLLECTION_ITEMS)
         target = self.create_blank_collection(collection) if add and isinstance(collection, str) else self._collection(collection)
         items = list(items)
+        first = 0
+        if add and items and self.shares_collection(target):
+            # After the other libraries' items, instead of between them.
+            first = max((row.get("position") or 0 for row in self.client.collection_items(target.id)), default=-1) + 1
         for index, item in enumerate(items):
             content_id = item.content_id if isinstance(item, SiloItem) else getattr(item, "ratingKey", item)
             if add:
                 logger.ghost(f"Adding ({index + 1}/{len(items)}) {getattr(item, 'title', content_id)} to collection: {target.title}")
-                self.client.add_collection_item(target.id, content_id, position=index)
+                self.client.add_collection_item(target.id, content_id, position=first + index)
             else:
                 logger.ghost(f"Removing ({index + 1}/{len(items)}) {getattr(item, 'title', content_id)} from collection: {target.title}")
                 self.client.remove_collection_item(target.id, content_id)
@@ -1455,6 +1594,8 @@ class Silo(Library):
     def delete_collection(self, obj, notify=True, delete_message=None):
         self.require(Capability.DELETE_COLLECTION)
         target = self._collection(obj)
+        if self.shares_collection(target) and self._leave_shared_collection(target):
+            return False
         # Silo refuses to delete a collection that a Home or library section shows (409), and visible_home,
         # visible_shared and visible_library create those sections.
         sections = CollectionVisibility(self.client, self.library_id).remove(target)
@@ -1469,6 +1610,43 @@ class Silo(Library):
             self.notify_delete(delete_message or f"Collection {target.title} deleted")
         return target
 
+    def _leave_shared_collection(self, collection):
+        """Takes this library and its items out of a collection that other libraries still use.
+
+        Returns False, changing nothing, when no other library has items in it, so the collection can be deleted.
+        """
+        others = [library_id for library_id in collection.library_ids if library_id != str(self.library_id)]
+        removed = []
+        if not collection.smart:
+            members = [_member_id(member) for member in self.client.collection_items(collection.id)]
+            kept = set(members) - self._member_ids_in_library(members, self.library_id)
+            for library_id in others:
+                # An item can be in several libraries, and stays for as long as one of them uses the collection.
+                kept |= self._member_ids_in_library([member for member in members if member not in kept], library_id)
+            if not kept:
+                return False
+            removed = [member for member in members if member not in kept]
+            for member in removed:
+                self.client.remove_collection_item(collection.id, member)
+        CollectionVisibility(self.client, self.library_id).remove(collection, library_only=True)
+        data, etag = self.client.get_collection(collection.id)
+        collection.apply(data, etag=etag)
+        payload: dict[str, object] = {"library_ids": [library_id for library_id in collection.library_ids if library_id != str(self.library_id)]}
+        query = collection.data.get("query_definition")
+        if collection.smart and isinstance(query, dict):
+            remaining = [value for value in query.get("library_ids") or [] if str(value) != str(self.library_id)]
+            if remaining and len(remaining) != len(query["library_ids"]):
+                payload["query_definition"] = _query_document({**query, "library_ids": remaining})
+        if payload["library_ids"]:
+            self.client.update_collection(collection.id, payload, etag)
+        logger.info(f"Collection {collection.title} kept because other libraries use it; removed {self.name}{'' if collection.smart else f' and {len(removed)} of its items'}")
+        return True
+
+    def delete(self, obj, notify=True, delete_message=None):
+        if isinstance(obj, SiloCollection):
+            return self.delete_collection(obj, notify=notify, delete_message=delete_message)
+        self.require(Capability.DELETE_ITEM)
+
     def create_smart_collection(self, title, smart_type, uri_args, ignore_blank_results):
         self.require(Capability.NATIVE_SMART_COLLECTIONS)
         query = _query_document(uri_args)
@@ -1478,8 +1656,11 @@ class Silo(Library):
             return self.get_collection(title, debug=False)
         except Failed:
             pass
+        shared = self._attach_shared_collection(title, query=query)
+        if shared is not None:
+            return shared
         data, etag = self.client.create_collection({"title": title, "library_id": self.library_id, "collection_type": "smart", "query_definition": query})
-        return SiloCollection(data, etag=etag)
+        return SiloCollection(data, etag=etag, library=self)
 
     def build_native_filter(self, definition, default_sort=None):
         """Translate native metadata and relative date filters without Plex URIs."""
@@ -1612,12 +1793,22 @@ class Silo(Library):
         return None, "Silo native query", _query_document(query)
 
     def smart_filter(self, collection):
-        return self._collection(collection).data.get("query_definition")
+        """The collection's rules. For one that Kometa shares between libraries, the rules as this library alone would write them."""
+        target = self._collection(collection)
+        query = target.data.get("query_definition")
+        if isinstance(query, dict):
+            query = _without_default_limit(query)
+        if isinstance(query, dict) and self.shares_collection(target) and {str(value) for value in query.get("library_ids") or []} == set(target.library_ids):
+            scope = query.get("media_scope")
+            return _query_document({**query, "library_ids": [str(self.library_id)], "media_scope": _media_type(self, None) if scope == "video" else scope})
+        return query
 
     def update_smart_collection(self, collection, uri_args):
         self.require(Capability.UPDATE_SMART_FILTER)
         target = self._collection(collection)
         query = _query_document(uri_args)
+        if self.shares_collection(target):
+            query = self._shared_query(target, query)
         etag = target.etag
         if not etag:
             _data, etag = self.client.get_collection(target.id)
@@ -1861,7 +2052,7 @@ class Silo(Library):
         collections = []
         for record in self.client.list_collections(self.library_id):
             if record.get("library_id") in (None, self.library_id) or self.library_id in (record.get("library_ids") or []):
-                collections.append(SiloCollection(record))
+                collections.append(SiloCollection(record, library=self))
         return collections
 
     def _collection(self, collection):
@@ -2036,6 +2227,21 @@ def _media_type(library, builder_level):
     if library.is_show:
         return "series"
     return None
+
+
+def _member_id(row):
+    return str(row.get("media_item_id") or row.get("content_id"))
+
+
+def _query_rules(query):
+    """What a query selects and in what order, apart from its libraries and media scope, for comparing two queries."""
+    groups = [(group.get("match") or "all", [(rule.get("field"), rule.get("op"), rule.get("value")) for rule in group.get("rules") or []]) for group in _query_groups(query)]
+    sort = query.get("sort") or {}
+    return query.get("match") or "all", groups, sort.get("field"), sort.get("order"), _without_default_limit(query).get("limit")
+
+
+def _without_default_limit(query):
+    return {key: value for key, value in query.items() if key != "limit" or value != UNLIMITED_ITEMS}
 
 
 def _query_groups(query_definition):

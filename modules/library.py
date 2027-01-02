@@ -515,7 +515,8 @@ class Library(ABC):
     def collection_belongs_to_other_libraries(self, collection):
         """Whether ``collection`` holds only other libraries' items, so this library's collection operations leave it alone.
 
-        Only Jellyfin and Emby share a collection between libraries (``collection_scope: shared``); elsewhere a collection belongs to one library.
+        Only Jellyfin and Emby list every collection on the server in every library (``collection_scope: shared``). Plex and Silo list a library's
+        own collections, and Silo's ``delete_collection`` protects the other libraries of a collection attached to several.
         """
         return False
 

@@ -2022,7 +2022,7 @@ class Operations:
                     if self.library.collection_belongs_to_other_libraries(col):
                         continue
                     try:
-                        # False: a Jellyfin or Emby collection kept for another library's items, which delete_collection logs.
+                        # False: a collection kept for another library's items, which delete_collection logs.
                         if self.library.delete_collection(col) is not False:
                             logger.info(f"{col.title} Deleted")
                     except Failed as e:

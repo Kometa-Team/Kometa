@@ -7262,7 +7262,7 @@ class CollectionBuilder:
                 continue
             try:
                 del_obj = self.library.get_collection(del_col, force_search=True)
-                # False: a Jellyfin or Emby collection kept for another library's items (collection_scope: shared), which delete_collection logs.
+                # False: a collection kept for another library's items (collection_scope: shared), which delete_collection logs.
                 if self.library.delete_collection(del_obj) is not False:
                     logger.info(f"Collection: {del_obj.title} deleted")
             except Failed as e:
@@ -7294,7 +7294,7 @@ class CollectionBuilder:
                     output += f"\nPlaylist not found on User {user}"
         elif self.obj is not None:
             if self.library.delete_collection(self.obj) is False:
-                # A Jellyfin or Emby collection shared with other libraries keeps their items (collection_scope: shared).
+                # A Jellyfin, Emby or Silo collection shared with other libraries keeps their items (collection_scope: shared).
                 return f"{self.Type} {self.obj.title} kept because other libraries still have items in it"
         if self.obj is not None:
             self.deleted = True
