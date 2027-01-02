@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Convert Sonarr tag names with spaces, accents, or punctuation before adding or editing series, and use the same names for tag lookups and removals.
 - Prevent `mass_added_at_update` from failing with a `TypeError` on the second batch when `plex_bulk_edit_batch_size` splits items sharing the same date across multiple batches.
 - Pass global and per-library `tracearr.server_id` configuration to Tracearr instead of Tautulli so explicit server selection works on multi-server Tracearr setups.
+- Fix `tvdb_movie` builder lookups so numeric TVDb movie IDs resolve to TMDb/IMDb IDs and cached movie URLs keep returning items on subsequent runs.
 
 ## [v3.0.0] - 2026-12-31
 
