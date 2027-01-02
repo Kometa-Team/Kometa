@@ -323,3 +323,20 @@ def test_invalid_search_is_rejected_before_execution(definition):
 def test_empty_search_group_lists_are_rejected(definition, compile_filter):
     with pytest.raises(Failed, match="nonempty"):
         compile_filter(definition)
+
+
+def test_resolution_and_language_count_modifiers():
+    multi = item(
+        versions=[
+            {"resolution": "1080p", "audio_tracks": [{"language": "eng"}]},
+            {"resolution": "2160p", "audio_tracks": [{"language": "jpn"}]},
+        ]
+    )
+    single = item(versions=[{"resolution": "1080p", "audio_tracks": [{"language": "eng"}]}])
+
+    assert compile_silo_selector({"resolution.count_gt": 1})(multi)
+    assert not compile_silo_selector({"resolution.count_gt": 1})(single)
+    assert compile_silo_selector({"resolution.count_lte": 1})(single)
+    assert not compile_silo_selector({"resolution.count_lte": 1})(multi)
+    assert compile_silo_selector({"audio_language.count_gt": 1})(multi)
+    assert not compile_silo_selector({"audio_language.count_gt": 1})(single)
